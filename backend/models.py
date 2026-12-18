@@ -6,7 +6,7 @@ from sqlalchemy import JSON, Boolean, DateTime, Integer, String, UniqueConstrain
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
-from database import Base
+from backend.database import Base
 
 
 class GridSolution(Base):

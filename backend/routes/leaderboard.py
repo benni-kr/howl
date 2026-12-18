@@ -1,20 +1,19 @@
-from typing import List
 from fastapi import APIRouter, Depends
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
-from sqlalchemy import func, case, or_
 
-from database import get_db
-from models import GridSolution
-from schemas import SolutionResponse
-from routes.auth import verify_token
+from backend.database import get_db
+from backend.models import GridSolution
+from backend.routes.auth import verify_token
+from backend.schemas import SolutionResponse
 
 router = APIRouter()
 
 
-@router.get("", response_model=List[SolutionResponse])
+@router.get("", response_model=list[SolutionResponse])
 def get_leaderboard(
     token: str = Depends(verify_token), db: Session = Depends(get_db)
-) -> List[GridSolution]:
+) -> list[GridSolution]:
     return db.query(GridSolution).order_by(GridSolution.m.asc(), GridSolution.n.asc()).all()
 
 
@@ -26,13 +25,16 @@ def is_ai_name(name: str) -> bool:
 
 
 AI_FILTER = or_(
-    GridSolution.solver_name.ilike("%alphawolf%"), GridSolution.solver_name.ilike("%computer%")
+    GridSolution.solver_name.ilike("%alphawolf%"),
+    GridSolution.solver_name.ilike("%computer%"),
 )
 
 
 @router.get("/matrix")
 def get_matrix_leaderboard(
-    solver_type: str = "all", token: str = Depends(verify_token), db: Session = Depends(get_db)
+    solver_type: str = "all",
+    token: str = Depends(verify_token),
+    db: Session = Depends(get_db),
 ):
     """
     Returns the best records for grids up to 100×100.
@@ -75,11 +77,17 @@ def get_matrix_leaderboard(
         results_query.join(
             min_ranks,
             (
-                case((GridSolution.m >= GridSolution.n, GridSolution.m), else_=GridSolution.n)
+                case(
+                    (GridSolution.m >= GridSolution.n, GridSolution.m),
+                    else_=GridSolution.n,
+                )
                 == min_ranks.c.canonical_m
             )
             & (
-                case((GridSolution.m >= GridSolution.n, GridSolution.n), else_=GridSolution.m)
+                case(
+                    (GridSolution.m >= GridSolution.n, GridSolution.n),
+                    else_=GridSolution.m,
+                )
                 == min_ranks.c.canonical_n
             )
             & (GridSolution.rank == min_ranks.c.min_rank),
@@ -149,11 +157,17 @@ def get_top_solvers(
         results_query.join(
             min_ranks,
             (
-                case((GridSolution.m >= GridSolution.n, GridSolution.m), else_=GridSolution.n)
+                case(
+                    (GridSolution.m >= GridSolution.n, GridSolution.m),
+                    else_=GridSolution.n,
+                )
                 == min_ranks.c.canonical_m
             )
             & (
-                case((GridSolution.m >= GridSolution.n, GridSolution.n), else_=GridSolution.m)
+                case(
+                    (GridSolution.m >= GridSolution.n, GridSolution.n),
+                    else_=GridSolution.m,
+                )
                 == min_ranks.c.canonical_n
             )
             & (GridSolution.rank == min_ranks.c.min_rank),
@@ -186,7 +200,7 @@ def get_top_solvers(
     total_grids_map = {row.solver_name: row.total_grids for row in solver_total_grids}
 
     # Ensure all solvers with at least 1 grid solved are included
-    for solver_name in total_grids_map.keys():
+    for solver_name in total_grids_map:
         if solver_name not in counts:
             counts[solver_name] = 0
 
@@ -194,7 +208,11 @@ def get_top_solvers(
         counts.items(), key=lambda x: (x[1], total_grids_map.get(x[0], 0)), reverse=True
     )
     return [
-        {"solver_name": s[0], "first_places": s[1], "total_grids": total_grids_map.get(s[0], 0)}
+        {
+            "solver_name": s[0],
+            "first_places": s[1],
+            "total_grids": total_grids_map.get(s[0], 0),
+        }
         for s in sorted_solvers
     ]
 

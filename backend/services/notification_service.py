@@ -1,8 +1,9 @@
-import os
 import json
-import urllib.request
+import os
 import ssl
-from models import Issue
+import urllib.request
+
+from backend.models import Issue
 
 
 def send_discord_notification(issue: Issue, is_reopen: bool = False):

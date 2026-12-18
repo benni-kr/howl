@@ -1,14 +1,15 @@
-from typing import Optional
 from datetime import datetime, timezone
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
-from database import get_db
-from models import GridSolution, SubgraphDictionary
-from schemas import (
+from backend.database import get_db
+from backend.models import GridSolution, SubgraphDictionary
+from backend.routes.auth import verify_token
+from backend.schemas import (
     CheckShapesRequest,
     CheckShapesResponse,
     ShapeResult,
@@ -16,8 +17,7 @@ from schemas import (
     SolutionResponse,
     SubmitResponse,
 )
-from routes.auth import verify_token
-from services.subgraph_service import update_subgraph_dictionary
+from backend.services.subgraph_service import update_subgraph_dictionary
 from core_engine.hashing import generate_canonical_data
 
 router = APIRouter()
@@ -25,7 +25,9 @@ router = APIRouter()
 
 @router.post("/submit_solution", response_model=SubmitResponse)
 def submit_solution(
-    payload: SolutionCreate, token: str = Depends(verify_token), db: Session = Depends(get_db)
+    payload: SolutionCreate,
+    token: str = Depends(verify_token),
+    db: Session = Depends(get_db),
 ) -> SubmitResponse:
     name_clean = payload.solver_name.strip().lower()
     if name_clean in ["computer", "god"] or "alphawolf" in name_clean:
@@ -104,7 +106,7 @@ def submit_solution(
 def get_solution(
     m: int,
     n: int,
-    solver_name: Optional[str] = None,
+    solver_name: str | None = None,
     token: str = Depends(verify_token),
     db: Session = Depends(get_db),
 ):
@@ -121,7 +123,9 @@ def get_solution(
 
 @router.post("/check_shapes", response_model=CheckShapesResponse)
 def check_shapes(
-    payload: CheckShapesRequest, token: str = Depends(verify_token), db: Session = Depends(get_db)
+    payload: CheckShapesRequest,
+    token: str = Depends(verify_token),
+    db: Session = Depends(get_db),
 ) -> CheckShapesResponse:
     """
     For each subgraph in the request, generate a canonical hash and look up

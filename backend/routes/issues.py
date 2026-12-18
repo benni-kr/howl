@@ -1,18 +1,16 @@
-from typing import List
-
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy import case
+from sqlalchemy.orm import Session
 
-from database import get_db
-from models import Issue
-from schemas import IssueCreate, IssueResponse, IssueUpdate
-from services.notification_service import send_discord_notification
+from backend.database import get_db
+from backend.models import Issue
+from backend.schemas import IssueCreate, IssueResponse, IssueUpdate
+from backend.services.notification_service import send_discord_notification
 
 router = APIRouter()
 
 
-@router.get("/", response_model=List[IssueResponse])
+@router.get("/", response_model=list[IssueResponse])
 def get_issues(db: Session = Depends(get_db)):
     status_order = case(
         (Issue.status == "open", 1),
@@ -25,7 +23,9 @@ def get_issues(db: Session = Depends(get_db)):
 
 @router.post("/", response_model=IssueResponse)
 def create_issue(
-    issue_in: IssueCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)
+    issue_in: IssueCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
 ):
     new_issue = Issue(
         type=issue_in.type,

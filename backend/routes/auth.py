@@ -1,7 +1,9 @@
 import os
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
-from schemas import LoginRequest
+
+from backend.schemas import LoginRequest
 
 router = APIRouter()
 

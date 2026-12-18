@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from dotenv import load_dotenv
-
-load_dotenv()
-
-
 import os
 from typing import Generator
 
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+# Tests and local benchmarks must never read a developer's .env file.
+if os.environ.get("HOWL_LOAD_DOTENV", "1") != "0":
+    load_dotenv()
 
 # Support Render's DATABASE_URL which uses 'postgres://' instead of 'postgresql://'
 SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./howl.db")

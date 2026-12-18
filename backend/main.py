@@ -3,17 +3,21 @@
 import logging
 import traceback
 
-from dotenv import load_dotenv
+# Preserve the existing "cd backend && uvicorn main:app" entry point.
+if not __package__:
+    import sys
+    from pathlib import Path
 
-load_dotenv()
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
-from database import Base, engine
-from routes import auth, game, leaderboard, issues
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from backend.database import Base, engine
+from backend.routes import auth, game, issues, leaderboard
 
 logger = logging.getLogger("howl.main")
 

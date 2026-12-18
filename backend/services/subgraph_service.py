@@ -4,9 +4,8 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
 
-from models import SubgraphDictionary
+from backend.models import SubgraphDictionary
 from core_engine.replay_engine import replay_and_extract_subgraphs
 
 logger = logging.getLogger("howl.submit")
