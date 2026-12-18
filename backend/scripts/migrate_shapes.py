@@ -1,14 +1,15 @@
+import logging
 import os
 import sys
-import logging
 
 # Setup imports to work from scripts directory
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from sqlalchemy.orm import Session
 from sqlalchemy import text
-from database import SessionLocal
-from models import GridSolution, SubgraphDictionary
+from sqlalchemy.orm import Session
+
+from backend.database import SessionLocal
+from backend.models import GridSolution
 from core_engine.replay_engine import replay_and_extract_subgraphs
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")

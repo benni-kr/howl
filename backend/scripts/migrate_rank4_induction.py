@@ -1,13 +1,14 @@
+import logging
 import os
 import sys
-import logging
-from sqlalchemy.orm import Session
+
 from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from database import SQLALCHEMY_DATABASE_URL
-from models import SubgraphDictionary
+from backend.database import SQLALCHEMY_DATABASE_URL
+from backend.models import SubgraphDictionary
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("migrate_rank4")
@@ -20,7 +21,10 @@ def run_migration():
         # Update any shape with best_rank <= 4 to be marked as optimal
         updated_count = (
             session.query(SubgraphDictionary)
-            .filter(SubgraphDictionary.best_rank <= 4, SubgraphDictionary.is_optimal == False)
+            .filter(
+                SubgraphDictionary.best_rank <= 4,
+                SubgraphDictionary.is_optimal.is_(False),
+            )
             .update({"is_optimal": True})
         )
 

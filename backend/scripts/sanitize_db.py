@@ -1,23 +1,22 @@
+import argparse
+import logging
 import os
 import sys
-import json
-import logging
-import argparse
 
 # Setup imports to work from scripts directory
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from sqlalchemy.orm import Session
-from database import SessionLocal
-from models import GridSolution, SubgraphDictionary
+
+from backend.database import SessionLocal
+from backend.models import GridSolution, SubgraphDictionary
+from core_engine.graph_logic import GridGraph
+from core_engine.hashing import generate_canonical_data
 from core_engine.replay_engine import (
-    replay_and_extract_subgraphs,
     TreeNode,
     _normalize_sequence,
     _to_tuples,
 )
-from core_engine.graph_logic import GridGraph
-from core_engine.hashing import generate_canonical_data, get_transformations
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -170,7 +169,6 @@ def replay_and_collect_graphs(m: int, n: int, flat_cut_sequence: list, hash_to_g
             child_ranks = [calc_intrinsic_rank(child) for child in node.children]
             rank = node.cut_size + max(child_ranks)
 
-        is_obliterated = node.original_vertex_count > 1 and not node.children
         if node.canonical_hash and not getattr(node, "ignored", False):
             # Parse the shape_str to get the exact normalized canonical coordinates
             # This ensures that canonical cut sequences match the canonical graph vertices!

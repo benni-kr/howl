@@ -1,11 +1,7 @@
-import networkx as nx
-import json
 import datetime
-import sys
-import os
+import json
 
-# Add parent directory to sys.path so we can import backend modules
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import networkx as nx
 
 from core_engine.hashing import generate_canonical_data, get_transformations
 
@@ -197,5 +193,5 @@ def generate_database_seed():
     print("-- COMMIT;")
 
 
-# Run the seeder
-generate_database_seed()
+if __name__ == "__main__":
+    generate_database_seed()

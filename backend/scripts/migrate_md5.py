@@ -1,13 +1,14 @@
+import hashlib
 import os
 import sys
-import hashlib
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-# Add parent directory to sys.path so we can import backend modules
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Support invoking this script directly.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from models import SubgraphDictionary
+from backend.models import SubgraphDictionary
 
 # Get DATABASE_URL (or fallback to sqlite local)
 SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./howl.db")

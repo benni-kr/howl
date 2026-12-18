@@ -6,8 +6,8 @@ Transposes cut sequence coordinates [x, y] -> [y, x] and preserves the best rank
 
 import json
 import os
-import sys
 import sqlite3
+import sys
 
 _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _ROOT_DIR = os.path.dirname(_BACKEND_DIR)
@@ -17,7 +17,7 @@ for p in [_BACKEND_DIR, _ROOT_DIR, _CORE_DIR]:
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from core_engine.replay_engine import canonicalize_grid_solution
+from core_engine.replay_engine import canonicalize_grid_solution  # noqa: E402
 
 
 def migrate_database(db_path: str = None):

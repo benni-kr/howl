@@ -12,16 +12,13 @@ Usage:
   DATABASE_URL="postgresql://..." python3 scripts/migrate_sequences.py
 """
 
-import os
-import sys
 import json
+import os
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from core_engine.graph_logic import _normalize_sequence
+from core_engine.replay_engine import _normalize_sequence
 
 SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./howl.db")
 if SQLALCHEMY_DATABASE_URL.startswith("postgres://"):
@@ -55,6 +52,14 @@ def _is_verbose(seq: list) -> bool:
     return False
 
 
+def _compact(seq: list) -> list:
+    # Historical replay tolerates unknown actions. A migration must not drop them.
+    compact = _normalize_sequence(seq)
+    if len(compact) != len(seq):
+        raise ValueError("Unrecognized action, preserving the original sequence")
+    return compact
+
+
 def migrate():
     session = SessionLocal()
 
@@ -82,7 +87,7 @@ def migrate():
             continue
 
         try:
-            compact = _normalize_sequence(seq)
+            compact = _compact(seq)
             session.execute(
                 text("UPDATE subgraph_dictionary SET best_cut_sequence = :seq WHERE hash = :h"),
                 {"seq": json.dumps(compact), "h": hash_val},
@@ -116,7 +121,7 @@ def migrate():
             continue
 
         try:
-            compact = _normalize_sequence(seq)
+            compact = _compact(seq)
             session.execute(
                 text("UPDATE grid_solutions SET cut_sequence = :seq WHERE id = :id"),
                 {"seq": json.dumps(compact), "id": sol_id},
@@ -130,7 +135,7 @@ def migrate():
 
     # ── Commit ──────────────────────────────────────────────────────────
     session.commit()
-    print(f"\n✓ Migration complete.")
+    print("\n✓ Migration complete.")
     session.close()
 
 

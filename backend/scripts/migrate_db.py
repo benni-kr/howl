@@ -1,4 +1,5 @@
 import os
+
 from sqlalchemy import create_engine, text
 
 # Get DATABASE_URL (or fallback to sqlite local)
@@ -25,26 +26,26 @@ def run_migration():
             print(f"Migration for best_cut_sequence skipped: {e}")
 
         try:
-            print(f"Adding discovered_by column as VARCHAR...")
-            conn.execute(text(f"ALTER TABLE subgraph_dictionary ADD COLUMN discovered_by VARCHAR;"))
+            print("Adding discovered_by column as VARCHAR...")
+            conn.execute(text("ALTER TABLE subgraph_dictionary ADD COLUMN discovered_by VARCHAR;"))
             print("discovered_by column added.")
         except Exception as e:
             print(f"Migration for discovered_by skipped: {e}")
 
         try:
-            print(f"Adding last_updated column as TIMESTAMP...")
+            print("Adding last_updated column as TIMESTAMP...")
             if is_postgres:
                 conn.execute(
                     text(
-                        f"ALTER TABLE subgraph_dictionary ADD COLUMN last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP;"
+                        "ALTER TABLE subgraph_dictionary ADD COLUMN last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP;"
                     )
                 )
             else:
                 conn.execute(
-                    text(f"ALTER TABLE subgraph_dictionary ADD COLUMN last_updated TIMESTAMP;")
+                    text("ALTER TABLE subgraph_dictionary ADD COLUMN last_updated TIMESTAMP;")
                 )
                 conn.execute(
-                    text(f"UPDATE subgraph_dictionary SET last_updated = CURRENT_TIMESTAMP;")
+                    text("UPDATE subgraph_dictionary SET last_updated = CURRENT_TIMESTAMP;")
                 )
             print("last_updated column added.")
         except Exception as e:

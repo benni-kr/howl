@@ -19,20 +19,20 @@ Usage:
   python backend/scripts/sanitize_ghost_ops.py --execute
 """
 
-import os
-import sys
+import argparse
 import json
+import logging
+import os
 import shutil
 import sqlite3
-import argparse
-import logging
+import sys
 
 # Ensure repo root and core_engine are on path
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, REPO_ROOT)
 sys.path.insert(0, os.path.join(REPO_ROOT, "core_engine"))
 
-from core_engine.replay_engine import replay_and_extract_subgraphs
+from core_engine.replay_engine import replay_and_extract_subgraphs  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S"
