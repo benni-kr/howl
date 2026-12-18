@@ -1,15 +1,17 @@
 import os
 import sys
+
 import torch
-import numpy as np
 
-sys.path.insert(0, os.path.dirname(__file__))
+# Keep direct script execution compatible with package-qualified imports.
+if not __package__:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from envs.howl_env import HowlEnv
-from models.net import AlphaWolfNet
-from train import play_episode
-from core_engine.hashing import generate_canonical_data
-from db.tablebase import validate_and_upsert_solution
+from alphawolf.checkpoint import checkpoint_dir
+from alphawolf.db.tablebase import validate_and_upsert_solution
+from alphawolf.envs.howl_env import HowlEnv
+from alphawolf.models.net import AlphaWolfNet
+from alphawolf.train import play_episode
 
 
 def evaluate_high_simulations(
@@ -18,15 +20,15 @@ def evaluate_high_simulations(
     if n is None:
         n = m
 
-    ckpt_dir = os.path.join(os.path.dirname(__file__), "models/checkpoints")
+    ckpt_dir = checkpoint_dir()
     if model_path is None:
         model_path = os.path.join(ckpt_dir, "best_model.pt")
         if not os.path.exists(model_path):
-            from checkpoint import resolve_checkpoint_path
+            from alphawolf.checkpoint import resolve_checkpoint_path
 
             model_path = resolve_checkpoint_path("best_model.pt", ckpt_dir)
     else:
-        from checkpoint import resolve_checkpoint_path
+        from alphawolf.checkpoint import resolve_checkpoint_path
 
         resolved = resolve_checkpoint_path(model_path, ckpt_dir)
         if resolved:
@@ -41,7 +43,7 @@ def evaluate_high_simulations(
     )
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     net = AlphaWolfNet().to(device)
-    from checkpoint import load_checkpoint
+    from alphawolf.checkpoint import load_checkpoint
 
     load_checkpoint(model_path, net, device=device)
     net.eval()
@@ -67,7 +69,7 @@ def evaluate_high_simulations(
             best_traj = traj
             best_discoveries = discoveries
 
-    print(f"\nEvaluation Finished!")
+    print("\nEvaluation Finished!")
     print(f"Best Final Rank Achieved: {best_rank}")
     print(f"Total Sequence Length (Trajectory Nodes): {len(best_traj)}")
 

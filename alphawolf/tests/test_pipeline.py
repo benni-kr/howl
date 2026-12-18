@@ -3,12 +3,16 @@ Integration Tests for Benchmark Gauntlet and AlphaZero Training Loop.
 """
 
 import os
-import pytest
+
 import torch
 
-from models.net import AlphaWolfNet
-from benchmark import create_gauntlet, evaluate_model, promote_model, _DEFAULT_BEST_MODEL_PATH
-from train import alpha_zero_loop
+from alphawolf.benchmark import (
+    _DEFAULT_BEST_MODEL_PATH,
+    create_gauntlet,
+    evaluate_model,
+)
+from alphawolf.models.net import AlphaWolfNet
+from alphawolf.train import alpha_zero_loop
 
 
 def test_gauntlet_reproducibility():
@@ -33,7 +37,7 @@ def test_model_evaluation_on_mini_gauntlet():
     mini_gauntlet = [{"m": 4, "n": 4, "missing": []}, {"m": 4, "n": 5, "missing": [(0, 0), (1, 1)]}]
 
     cum_rank, node_expansions, exec_time = evaluate_model(
-        ckpt_path, mini_gauntlet, num_simulations=20, mcts_batch_size=1
+        ckpt_path, mini_gauntlet, num_simulations=20, mcts_batch_size=1, use_cache=False
     )
 
     assert cum_rank > 0
@@ -72,7 +76,10 @@ def test_deterministic_greedy_argmax_evaluation(tmp_path):
 
 def test_benchmark_cache_hit_and_invalidation(tmp_path):
     """Verify that benchmark sidecar metadata caches results and invalidates when weights change."""
-    from benchmark import get_benchmark_meta_path, load_benchmark_cache, save_benchmark_cache
+    from alphawolf.benchmark import (
+        get_benchmark_meta_path,
+        load_benchmark_cache,
+    )
 
     ckpt_path = str(tmp_path / "test_model.pt")
     net = AlphaWolfNet()
@@ -144,7 +151,7 @@ def test_promotion_logic_unit_test(tmp_path):
     assert os.path.exists(challenger_pt)
 
 
-def test_alpha_zero_1_generation_dry_run(isolated_db):
+def test_alpha_zero_1_generation_dry_run(isolated_db, tmp_path):
     """
     Execute a full 1-generation AlphaZero loop:
     - Phase 1: Self-play across workers with gatekeeper verification
@@ -164,12 +171,12 @@ def test_alpha_zero_1_generation_dry_run(isolated_db):
         self_play_max_grid=5,
     )
 
-    ckpt_dir = os.path.join(os.path.dirname(__file__), "../models/checkpoints")
+    ckpt_dir = tmp_path / "checkpoints"
     gen1_ckpt = os.path.join(ckpt_dir, "alphawolf_gen_1.pt")
     assert os.path.exists(gen1_ckpt), f"Checkpoint was not saved at {gen1_ckpt}"
 
     net = AlphaWolfNet(m, n)
-    from checkpoint import load_checkpoint
+    from alphawolf.checkpoint import load_checkpoint
 
     gen, meta = load_checkpoint(gen1_ckpt, net)
     assert gen == 1

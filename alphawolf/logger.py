@@ -6,14 +6,14 @@ Provides two-tier logging:
 3. Compact, real-time live console UI with progress tracking and phase summaries.
 """
 
+import json
+import logging
 import os
 import sys
 import time
-import json
-import logging
 import traceback
 from datetime import datetime
-from typing import Optional, Dict, Any
+from typing import Any, Dict, Optional
 
 
 class TrainingLogger:
@@ -27,7 +27,9 @@ class TrainingLogger:
         self.is_interactive = sys.stdout.isatty() if hasattr(sys.stdout, "isatty") else False
 
         if log_dir is None:
-            log_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
+            log_dir = os.path.join(
+                os.getenv("HOWL_RUN_DIR") or os.path.dirname(os.path.abspath(__file__)), "logs"
+            )
         self.log_dir = log_dir
         os.makedirs(self.log_dir, exist_ok=True)
 
@@ -248,7 +250,7 @@ class TrainingLogger:
             )
 
     def log_checkpoint(self, ckpt_path: str):
-        self.log_file_only(f"[PHASE 3] Validation & Checkpointing")
+        self.log_file_only("[PHASE 3] Validation & Checkpointing")
         self.log_file_only(f"  Saved Checkpoint: {ckpt_path}")
         if self.console_enabled:
             self._clear_line_if_needed()
@@ -276,11 +278,6 @@ class TrainingLogger:
                 print(msg)
         else:
             time_str = f"{arena_time:.1f}s" if arena_time is not None else "0.0s"
-            nodes_str = (
-                f"nodes: {challenger_nodes} vs {baseline_nodes}"
-                if challenger_nodes is not None
-                else ""
-            )
             console_msg = f"  [3/3] Arena      : {status.upper()} (Challenger: {challenger_rank} vs Baseline: {baseline_rank}) | {time_str}"
             file_msg = f"Arena Evaluation -> Status: {status.upper()} | Challenger: Rank {challenger_rank}, Nodes {challenger_nodes} | Baseline: Rank {baseline_rank}, Nodes {baseline_nodes} | Time: {time_str}"
 

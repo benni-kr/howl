@@ -3,8 +3,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 try:
-    from torch_geometric.data import Data, Batch
-    from torch_geometric.nn import SAGEConv, global_mean_pool, global_max_pool, global_add_pool
+    from torch_geometric.data import Batch, Data
+    from torch_geometric.nn import SAGEConv, global_add_pool, global_max_pool, global_mean_pool
 
     HAS_PYG = True
 except ImportError:

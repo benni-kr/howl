@@ -8,15 +8,18 @@ import random
 import shutil
 import sys
 import time
+
 import torch
-import numpy as np
 
-sys.path.insert(0, os.path.dirname(__file__))
+# Keep direct script execution compatible with package-qualified imports.
+if not __package__:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from envs.howl_env import HowlEnv
-from core_engine.graph_logic import GridGraph
-from models.net import AlphaWolfNet
-from train import play_episode
+
+from alphawolf.checkpoint import checkpoint_dir
+from alphawolf.envs.howl_env import HowlEnv
+from alphawolf.models.net import AlphaWolfNet
+from alphawolf.train import play_episode
 
 
 def create_gauntlet(
@@ -106,7 +109,10 @@ def get_benchmark_meta_path(model_path: str) -> str:
 
 
 def load_benchmark_cache(
-    model_path: str, gauntlet_boards: list, num_simulations: int = 100, mcts_batch_size: int = 1
+    model_path: str,
+    gauntlet_boards: list,
+    num_simulations: int = 100,
+    mcts_batch_size: int = 1,
 ) -> tuple[int, int, float] | None:
     """
     Loads cached benchmark results if the model file hash and gauntlet config match.
@@ -238,7 +244,7 @@ def evaluate_model(
     # Instantiate the network on CPU to extract state_dict bytes for workers
     net = AlphaWolfNet()
     try:
-        from checkpoint import load_checkpoint
+        from alphawolf.checkpoint import load_checkpoint
 
         load_checkpoint(model_path, net, device=torch.device("cpu"))
     except Exception as e:
@@ -325,7 +331,7 @@ class PromotionResult:
 
 def promote_model(
     new_model_path,
-    best_model_path=_DEFAULT_BEST_MODEL_PATH,
+    best_model_path=None,
     num_workers=5,
     num_simulations=100,
     mcts_batch_size=8,
@@ -337,6 +343,7 @@ def promote_model(
     Promotes challenger if strictly better rank or equal rank with fewer nodes.
     Reuses cached baseline score whenever available.
     """
+    best_model_path = best_model_path or os.path.join(checkpoint_dir(), "best_model.pt")
     gauntlet = create_gauntlet(max_size=max_size)
 
     def _log(msg):
@@ -386,7 +393,7 @@ def promote_model(
         use_cache=True,
     )
 
-    _log(f"--- Benchmark Arena Results ---")
+    _log("--- Benchmark Arena Results ---")
     _log(f"Baseline   -> Rank: {best_rank}, Trajectory Nodes: {best_nodes}, Time: {best_time:.2f}s")
     _log(f"Challenger -> Rank: {new_rank}, Trajectory Nodes: {new_nodes}, Time: {new_time:.2f}s")
 

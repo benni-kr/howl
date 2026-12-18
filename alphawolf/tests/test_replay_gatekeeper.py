@@ -3,13 +3,11 @@ Unit Tests for the Replay Engine Validation Gatekeeper.
 """
 
 import sqlite3
-import pytest
 
-import db.tablebase as tb
-from models.net import AlphaWolfNet
-from envs.howl_env import HowlEnv
-from train import play_episode
-from core_engine.replay_engine import replay_and_extract_subgraphs
+import alphawolf.db.tablebase as tb
+from alphawolf.envs.howl_env import HowlEnv
+from alphawolf.models.net import AlphaWolfNet
+from alphawolf.train import play_episode
 
 
 def test_gatekeeper_accepts_valid_solution(isolated_db):

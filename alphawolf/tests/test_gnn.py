@@ -2,7 +2,6 @@
 Unit Tests for AlphaWolf GNN Architecture, Message Passing, Size-Agnostic Scaling, and Backward Pass.
 """
 
-import pytest
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
@@ -10,8 +9,8 @@ import torch_geometric.utils as pyg_utils
 from torch_geometric.data import Batch
 from torch_geometric.loader import DataLoader
 
-from envs.howl_env import HowlEnv
-from models.net import AlphaWolfGNN, grid_tensor_to_pyg_data
+from alphawolf.envs.howl_env import HowlEnv
+from alphawolf.models.net import AlphaWolfGNN
 
 
 def test_gnn_forward_and_node_level_logits():

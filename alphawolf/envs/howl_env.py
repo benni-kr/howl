@@ -1,15 +1,10 @@
 import math
-import os
-import sys
 from collections import deque
-from typing import Set, Tuple, List, Dict
-import numpy as np
-import gymnasium as gym
-from gymnasium import spaces
+from typing import Dict, List, Set, Tuple
 
-_CORE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../core_engine"))
-if _CORE_DIR not in sys.path:
-    sys.path.insert(0, _CORE_DIR)
+import gymnasium as gym
+import numpy as np
+from gymnasium import spaces
 
 from core_engine.graph_logic import GridGraph, filter_and_deduplicate
 

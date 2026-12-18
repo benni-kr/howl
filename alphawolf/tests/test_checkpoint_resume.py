@@ -3,18 +3,18 @@ Unit Tests for Model Checkpointing and Training Resume Functionality.
 """
 
 import os
+
 import torch
 import torch.optim as optim
-import pytest
 
-from models.net import AlphaWolfNet
-from checkpoint import (
+from alphawolf.checkpoint import (
     find_latest_checkpoint,
-    resolve_checkpoint_path,
     load_checkpoint,
+    resolve_checkpoint_path,
     save_checkpoint,
 )
-from train import alpha_zero_loop
+from alphawolf.models.net import AlphaWolfNet
+from alphawolf.train import alpha_zero_loop
 
 
 def test_save_and_load_full_checkpoint(tmp_path):
@@ -132,12 +132,15 @@ def test_alpha_zero_loop_resume_execution(tmp_path, isolated_db):
         self_play_max_grid=5,
         resume_from=gen1_ckpt,
     )
+    assert (ckpt_dir / "alphawolf_gen_2.pt").is_file()
+    assert (tmp_path / "logs" / "latest_metrics.jsonl").is_file()
 
 
 def test_save_and_load_replay_buffer(tmp_path):
     """Verify save_replay_buffer and load_replay_buffer persist and restore PyG Data objects on CPU."""
     from torch_geometric.data import Data
-    from checkpoint import save_replay_buffer, load_replay_buffer
+
+    from alphawolf.checkpoint import load_replay_buffer, save_replay_buffer
 
     buf_path = str(tmp_path / "replay_buffer.pt")
 

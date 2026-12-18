@@ -2,8 +2,7 @@
 Unit Tests for Mathematical Reference Bounds and Triangulated Targets.
 """
 
-import pytest
-from bounds import get_lower_bound, get_bisection_upper_bound, get_effective_target
+from alphawolf.bounds import get_bisection_upper_bound, get_effective_target, get_lower_bound
 
 
 def test_lower_bound_invariants():

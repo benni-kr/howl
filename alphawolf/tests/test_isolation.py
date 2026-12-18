@@ -1,0 +1,24 @@
+import sqlite3
+
+import pytest
+
+from alphawolf.checkpoint import checkpoint_dir
+from alphawolf.db import tablebase
+from alphawolf.logger import TrainingLogger
+
+
+def test_tablebase_switch_and_read_only_snapshot(isolated_db, tmp_path, monkeypatch):
+    tablebase.upsert_subgraph("fixture", "0,0", 1, [])
+    assert tablebase.query_tablebase(["fixture"])["fixture"]["best_rank"] == 1
+    monkeypatch.setenv("HOWL_TABLEBASE", str(tmp_path / "empty.db"))
+    assert tablebase.query_tablebase(["fixture"]) == {}
+    monkeypatch.setenv("HOWL_TABLEBASE", isolated_db)
+    monkeypatch.setenv("HOWL_TABLEBASE_READONLY", "1")
+    assert tablebase.query_tablebase(["fixture"])["fixture"]["best_rank"] == 1
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        tablebase.upsert_subgraph("another", "0,0", 1, [])
+
+
+def test_run_outputs_are_local(tmp_path):
+    assert checkpoint_dir() == str(tmp_path / "checkpoints")
+    assert TrainingLogger().log_dir == str(tmp_path / "logs")

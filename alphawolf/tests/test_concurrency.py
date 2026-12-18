@@ -3,14 +3,21 @@ Unit Tests for MCTS Tree Concurrency, Virtual Loss, and Multi-Worker Isolation.
 """
 
 import io
-import pytest
+
+import numpy as np
 import torch
 import torch.multiprocessing as mp
-import numpy as np
 
-from models.net import AlphaWolfNet
-from envs.howl_env import HowlEnv, MAX_ROWS, MAX_COLS
-from train import MCTSNode, ucb_score, mcts_search, simulate_game_worker, self_play, play_episode
+from alphawolf.envs.howl_env import MAX_COLS, MAX_ROWS, HowlEnv
+from alphawolf.models.net import AlphaWolfNet
+from alphawolf.train import (
+    MCTSNode,
+    mcts_search,
+    play_episode,
+    self_play,
+    simulate_game_worker,
+    ucb_score,
+)
 from core_engine.replay_engine import replay_and_extract_subgraphs
 
 

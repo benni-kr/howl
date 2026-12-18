@@ -1,32 +1,29 @@
+import collections
 import math
 import os
 import sys
-import collections
+import time
+from datetime import datetime
+
 import numpy as np
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
-from torch.utils.data import DataLoader
-from torch_geometric.data import Batch, Data
 import torch_geometric.utils as pyg_utils
+from torch_geometric.data import Batch
 
-from datetime import datetime
-import time
+# Keep direct script execution compatible with package-qualified imports.
+if not __package__:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-sys.path.insert(0, os.path.dirname(__file__))
-
-from logger import TrainingLogger
-from models.net import AlphaWolfNet, grid_tensor_to_pyg_data
-from envs.howl_env import HowlEnv, MAX_ROWS, MAX_COLS
-from db.tablebase import (
+from alphawolf.db.tablebase import (
     query_tablebase,
-    insert_or_update_rank4_induction,
-    upsert_subgraph,
-    upsert_grid_solution,
     validate_and_upsert_solution,
 )
-from core_engine.hashing import generate_canonical_hash, generate_canonical_data
-from core_engine.graph_logic import GridGraph
+from alphawolf.envs.howl_env import HowlEnv
+from alphawolf.logger import TrainingLogger
+from alphawolf.models.net import AlphaWolfNet
+from core_engine.hashing import generate_canonical_hash
 
 C_PUCT = 1.0
 
@@ -638,7 +635,7 @@ def self_play(
             f"\n[PHASE 1] Self-Play ({num_games} games | {num_workers} workers | solver: '{solver_name}')"
         )
         print("-" * 60)
-        print(f"Game      | Time     | Grid  | Rank | Nodes | Worker")
+        print("Game      | Time     | Grid  | Rank | Nodes | Worker")
         print("-" * 60)
 
     start_time = time.time()
@@ -707,7 +704,6 @@ def train_network(net, replay_buffer, optimizer, epochs=5, batch_size=32, logger
     net.train()
 
     from torch_geometric.loader import DataLoader as PyGDataLoader
-    import torch_geometric.utils as pyg_utils
 
     buffer_list = list(replay_buffer)
 
@@ -777,15 +773,15 @@ def alpha_zero_loop(
     replay_buffer_capacity=60000,
     logger=None,
 ):
-    from checkpoint import (
+    from alphawolf.checkpoint import (
+        checkpoint_dir,
         load_checkpoint,
-        save_checkpoint,
-        save_replay_buffer,
         load_replay_buffer,
         resolve_checkpoint_path,
-        DEFAULT_CHECKPOINT_DIR,
+        save_checkpoint,
+        save_replay_buffer,
     )
-    from curriculum import CurriculumManager
+    from alphawolf.curriculum import CurriculumManager
 
     if logger is None:
         logger = TrainingLogger()
@@ -799,7 +795,7 @@ def alpha_zero_loop(
 
     replay_buffer = collections.deque(maxlen=replay_buffer_capacity)
 
-    ckpt_dir = os.path.join(os.path.dirname(__file__), "models/checkpoints")
+    ckpt_dir = checkpoint_dir()
     os.makedirs(ckpt_dir, exist_ok=True)
 
     # Auto-synchronize self_play_max_grid with curriculum stages ceiling to prevent silent clamping
@@ -951,7 +947,7 @@ def alpha_zero_loop(
             arena_time = 0.0
 
             if is_eval_stage and is_eval_gen:
-                from benchmark import promote_model
+                from alphawolf.benchmark import promote_model
 
                 arena_res = promote_model(
                     ckpt_path,

@@ -10,18 +10,25 @@ import collections
 import glob
 import os
 import re
-import torch
 
+import torch
 
 DEFAULT_CHECKPOINT_DIR = os.path.join(os.path.dirname(__file__), "models/checkpoints")
 
 
-def find_latest_checkpoint(ckpt_dir: str = DEFAULT_CHECKPOINT_DIR) -> str | None:
+def checkpoint_dir() -> str:
+    """Resolve the writable directory at call time, including in spawned workers."""
+    run_dir = os.getenv("HOWL_RUN_DIR")
+    return os.path.join(run_dir, "checkpoints") if run_dir else DEFAULT_CHECKPOINT_DIR
+
+
+def find_latest_checkpoint(ckpt_dir: str | None = None) -> str | None:
     """
         Finds the latest generation checkpoint file (highest integer generation)
     in the specified directory. Falls back to best_model.pt if no generation
     checkpoints exist.
     """
+    ckpt_dir = ckpt_dir or checkpoint_dir()
     if not os.path.exists(ckpt_dir):
         return None
 
@@ -47,7 +54,7 @@ def find_latest_checkpoint(ckpt_dir: str = DEFAULT_CHECKPOINT_DIR) -> str | None
 
 
 def resolve_checkpoint_path(
-    resume_target: str | bool | None, ckpt_dir: str = DEFAULT_CHECKPOINT_DIR
+    resume_target: str | bool | None, ckpt_dir: str | None = None
 ) -> str | None:
     """
     Resolves a user resume argument to an absolute checkpoint path.
@@ -57,6 +64,7 @@ def resolve_checkpoint_path(
     - path string -> explicit path
     - None / False -> None (fresh start)
     """
+    ckpt_dir = ckpt_dir or checkpoint_dir()
     if not resume_target or resume_target is False:
         return None
 

@@ -2,8 +2,7 @@
 Unit Tests for Curriculum Manager.
 """
 
-import pytest
-from curriculum import CurriculumManager
+from alphawolf.curriculum import CurriculumManager
 
 
 def test_uniform_curriculum():

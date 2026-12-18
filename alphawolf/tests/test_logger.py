@@ -1,7 +1,6 @@
-import os
-import sys
 import json
-import pytest
+import os
+
 from alphawolf.logger import TrainingLogger
 
 

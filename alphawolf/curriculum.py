@@ -7,12 +7,11 @@ Frontier-Biased Sampling, and Fast-Track Mastery Advancement.
 
 from __future__ import annotations
 
-import math
 import random
 from typing import Any
 
-from bounds import get_effective_target, get_lower_bound
-from db.tablebase import query_tablebase
+from alphawolf.bounds import get_effective_target
+from alphawolf.db.tablebase import query_tablebase
 from core_engine.hashing import generate_canonical_hash
 
 

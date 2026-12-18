@@ -4,18 +4,16 @@ Provides a clean terminal summary of best-known grid ranks, 2D matrix view, and 
 """
 
 import os
-import sys
 import sqlite3
+import sys
 from collections import Counter
+from pathlib import Path
 
-_ALPHAWOLF_DIR = os.path.dirname(os.path.abspath(__file__))
-_CORE_DIR = os.path.abspath(os.path.join(_ALPHAWOLF_DIR, "../core_engine"))
+# Keep direct script execution compatible with package-qualified imports.
+if not __package__:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-for p in [_ALPHAWOLF_DIR, _CORE_DIR]:
-    if p not in sys.path:
-        sys.path.insert(0, p)
-
-from db.tablebase import get_db_path
+from alphawolf.db.tablebase import get_db_path
 
 
 def print_header(title: str, width: int = 80):
@@ -34,7 +32,7 @@ def run_query():
         print(f"Error: Database not found at {db_path}")
         sys.exit(1)
 
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
     cursor = conn.cursor()
 
     # 1. Fetch grid solutions (including all solvers tied for the best rank)

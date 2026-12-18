@@ -1,24 +1,21 @@
-import sqlite3
 import os
-import sys
-
-_CORE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../core_engine"))
-if _CORE_DIR not in sys.path:
-    sys.path.insert(0, _CORE_DIR)
+import sqlite3
+from pathlib import Path
 
 from core_engine.hashing import generate_canonical_hash
 
-_DEFAULT_DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../backend/howl.db"))
+_DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "backend" / "howl.db"
 
 
 def get_db_path():
-    path = os.environ.get("DATABASE_URL", DB_PATH if "DB_PATH" in globals() else _DEFAULT_DB_PATH)
+    """Use a dedicated tablebase when the web API has a separate database."""
+    path = os.getenv("HOWL_TABLEBASE") or os.getenv("DATABASE_URL") or str(_DEFAULT_DB_PATH)
     if path.startswith("sqlite:///"):
-        path = path.replace("sqlite:///", "")
+        return path.removeprefix("sqlite:///")
+    if "://" in path:
+        raise ValueError("AlphaWolf requires a local SQLite path. Set HOWL_TABLEBASE.")
     return path
 
-
-DB_PATH = get_db_path()
 
 # In-process lookup cache. Positive hits are kept permanently (a best-known
 # rank is always a valid upper bound); misses are kept in a bounded set that
@@ -35,16 +32,30 @@ _read_conn_pid = None
 _read_conn_path = None
 
 
+def reset_cache():
+    """Release the worker's connection before changing databases or snapshots."""
+    global _read_conn, _read_conn_pid, _read_conn_path
+    if _read_conn is not None:
+        _read_conn.close()
+    _read_conn = _read_conn_pid = _read_conn_path = None
+    _hit_cache.clear()
+    _miss_cache.clear()
+
+
 def get_db_connection():
-    return sqlite3.connect(get_db_path())
+    path = get_db_path()
+    if os.getenv("HOWL_TABLEBASE_READONLY") == "1":
+        return sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+    return sqlite3.connect(path)
 
 
 def _get_read_connection():
     global _read_conn, _read_conn_pid, _read_conn_path
     pid = os.getpid()
-    db_path = get_db_path()
+    db_path = (get_db_path(), os.getenv("HOWL_TABLEBASE_READONLY"))
     if _read_conn is None or _read_conn_pid != pid or _read_conn_path != db_path:
-        _read_conn = sqlite3.connect(db_path)
+        reset_cache()
+        _read_conn = get_db_connection()
         _read_conn_pid = pid
         _read_conn_path = db_path
     return _read_conn
@@ -65,6 +76,7 @@ def query_tablebase(fragments: list) -> dict:
     if not fragments:
         return results
 
+    connection = _get_read_connection()
     hashes = []
     for frag in fragments:
         if isinstance(frag, str):
@@ -84,7 +96,7 @@ def query_tablebase(fragments: list) -> dict:
     if not missing:
         return results
 
-    cursor = _get_read_connection().cursor()
+    cursor = connection.cursor()
 
     placeholders = ",".join(["?"] * len(missing))
     query = f"SELECT hash, best_rank, is_optimal FROM subgraph_dictionary WHERE hash IN ({placeholders})"
@@ -102,6 +114,8 @@ def query_tablebase(fragments: list) -> dict:
             _miss_cache.clear()
         _miss_cache.update(h for h in missing if h not in found)
     except sqlite3.OperationalError:
+        if os.getenv("HOWL_TABLEBASE_READONLY") == "1":
+            raise
         # Table might not exist yet if DB is fresh
         pass
 
@@ -117,7 +131,6 @@ def insert_or_update_rank4_induction(shape_hash: str, rank: int, sequence: list)
 
     conn = get_db_connection()
     cursor = conn.cursor()
-    import json
 
     try:
         cursor.execute(
@@ -256,7 +269,7 @@ def validate_and_upsert_solution(
     canonical subgraphs and the full grid solution are persisted.
     Returns True if valid and saved, False if rejected.
     """
-    from core_engine.replay_engine import replay_and_extract_subgraphs, canonicalize_grid_solution
+    from core_engine.replay_engine import canonicalize_grid_solution, replay_and_extract_subgraphs
 
     if not final_sequence or final_rank >= 999999:
         return False
