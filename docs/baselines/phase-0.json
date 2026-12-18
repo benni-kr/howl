@@ -1,0 +1,94 @@
+{
+  "base_commit": "7d79464cd1b9814710180850bfe03d78b6b31599",
+  "machine": [
+    "Darwin",
+    "27.2.0",
+    "arm64",
+    10
+  ],
+  "python": "3.14.2",
+  "versions": {
+    "torch": "2.12.0",
+    "torch-geometric": "2.8.0",
+    "numpy": "2.4.6",
+    "fastapi": "0.104.1",
+    "sqlalchemy": "2.0.32"
+  },
+  "inputs": {
+    "seed": 42,
+    "device": "cpu",
+    "threads": 1,
+    "simulations": 20,
+    "batch": 1,
+    "boards": [
+      [
+        4,
+        4
+      ],
+      [
+        4,
+        5
+      ]
+    ],
+    "greedy": true,
+    "noise": false,
+    "sha256": {
+      "best_model.pt": "fb4ee8b063df8b7ee90ef9890ae8b103f618ea82b6aeb5b2e9375ffb334de899",
+      "config.json": "6178de5b05707f556e253f316562af71e03824a275b92bef7154afe8a4cf3b2c",
+      "seed.sql": "99a20c6cc500eabf32365a161522fdea7c042e0543a83715f47e34cb45607718",
+      "replays.json": "0efa3f908bb0e327129794a73f36166d226249591f680d0e3b103eecaa53a1c6"
+    },
+    "source_sha256": "bfdc62c6a937e20c0d1290999e7f9b794d43887567b4f95c95fe3c0002a06f30",
+    "seed_rows": {
+      "grid_solutions": 0,
+      "issues": 0,
+      "subgraph_dictionary": 2221
+    }
+  },
+  "provisional_scores": {
+    "api_diagonal": 3,
+    "replay_79": 80,
+    "alphawolf_4x4": {
+      "rank": 7,
+      "moves": 5
+    },
+    "alphawolf_4x5": {
+      "rank": 9,
+      "moves": 6
+    }
+  },
+  "milliseconds": {
+    "api_lookup_5": {
+      "first": 9.45,
+      "p50": 1.652,
+      "p95": 2.108
+    },
+    "api_lookup_20": {
+      "first": 3.894,
+      "p50": 2.16,
+      "p95": 2.61
+    },
+    "api_lookup_50": {
+      "first": 12.591,
+      "p50": 3.868,
+      "p95": 4.083
+    },
+    "api_lookup_100": {
+      "first": 44.842,
+      "p50": 9.879,
+      "p95": 23.507
+    },
+    "sqlite_lookup": {
+      "first": 0.02,
+      "p50": 0.007,
+      "p95": 0.009
+    },
+    "replay_79": {
+      "first": 20.169,
+      "p50": 7.696,
+      "p95": 16.534
+    },
+    "alphawolf_4x4": 144.6,
+    "alphawolf_4x5": 155.05
+  }
+}
