@@ -1,5 +1,7 @@
 # AlphaWolf RL Architecture (v2.2)
 
+> For the AlphaWolf 2.3 baseline use the [reproduction instructions](../docs/PHASE_0.md#alphawolf-23-reference). This document describes the earlier 2.2 design. Its historical ranks, flags and timing claims remain provisional. The benchmark currently labels played moves as node expansions. See [the backlog](../docs/BACKLOG.md).
+
 > **Audience:** Future contributors, researchers, and AI agents working on the HOWL reinforcement learning engine.
 
 ---
@@ -124,7 +126,7 @@ On large grids ($10\times 10 \dots 15\times 15$), choosing cuts inside dense sol
 - **Segmented Leaf Batching**: Concurrently expands up to `mcts_batch_size=8` leaves using virtual loss penalties (`VIRTUAL_LOSS_PENALTY = 3.0`), combining all leaf graphs into a single `Batch.from_data_list()` GPU forward pass.
 - **Value Grounding & Clamping**:
   - Terminal states: $Z = \text{cuts\_made}$.
-  - Subgraph Tablebase hits: if a cut fractures the board into known subgraphs, exact tablebase ranks are substituted immediately.
+  - Subgraph Tablebase hits: if a cut fractures the board into known subgraphs, stored ranks can be substituted during search.
   - Unseen shapes: clamped to $\max(v(s), 4.0)$ because all subgraphs with rank $\le 3$ exist in the base tablebase.
 
 ---
@@ -156,14 +158,14 @@ Where $R_{\text{bisect}}(m, n) = \min(m, n) + R_{\text{target}}(\lfloor \max(m, 
 
 ### 7. Tablebase Integration & Replay Gatekeeper (`db/tablebase.py`, `train.py`)
 
-- **Authoritative Gatekeeper**: Every game completed in self-play is re-simulated through `core_engine.replay_engine.replay_and_extract_subgraphs`. If the calculated bottom-up rank does not match the claimed rank, the discovery is rejected with zero database writes.
+- **Replay consistency check**: Every game completed in self-play is re-simulated through `core_engine.replay_engine.replay_and_extract_subgraphs`. If the calculated bottom-up rank does not match the claimed rank, the discovery is rejected with zero database writes.
 - **Base Case & Ghost Operation Prevention**: Single isolated vertices ($1 \times 1$) have an intrinsic rank of 1 and require 0 cuts. In `train.py`, remaining fragments with $\le 1$ vertex are assigned rank 1 directly without issuing redundant tablebase queries or generating explicit vaporize plans (`{"t": "v", "r": 1}`). Duplicate fragments are only emitted as ignore actions (`{"t": "i"}`) if they contain $>1$ vertices. This prevents "ghost operations" in the community replay UI.
 - **Non-Degradation Invariant**: Database entries are updated strictly if $\text{rank}_{\text{new}} < \text{rank}_{\text{db}}$.
-- **Community UI Synchronization**: All valid discoveries automatically populate `grid_solutions` and `subgraph_dictionary` in `backend/howl.db`.
+- **Community UI Synchronization**: The writer targets `grid_solutions` and `subgraph_dictionary` in the configured SQLite database. See [run isolation](../docs/PHASE_0.md#run-alphawolf-on-a-copy). Each upsert can commit separately. The [known optimality issue](../docs/BACKLOG.md#math-01) applies even after a successful replay.
 
 ---
 
-## Benchmark & Database Record Milestones
+## Historical benchmark and record claims
 
 As of **Generation 100** (`alphawolf2.2`), AlphaWolf holds **143 total #1 records** in the global database:
 
@@ -223,7 +225,6 @@ AlphaWolf maintains a comprehensive test suite in `alphawolf/tests/`:
 # Run all fast mathematical invariant, concurrency, and pipeline tests
 pytest alphawolf/tests/ -k "not test_alpha_zero_1_generation_dry_run" -v
 
-# Full suite including backend tests
-pytest alphawolf/tests/ -v
-pytest backend/tests/ -v
+# Full project checks from the repository root
+python -m tools.check
 ```

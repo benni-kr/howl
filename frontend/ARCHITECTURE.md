@@ -6,6 +6,8 @@
 
 The HOWL frontend is a Single Page Application (SPA) built with **React**, **TypeScript**, and **Vite**. It uses **Redux Toolkit** for state management and **PixiJS** for high-performance 2D WebGL rendering of the graph puzzles.
 
+See the [shared examples](../docs/PHASE_0.md#shared-examples), [browser checks](../docs/PHASE_0.md#browser-and-device-checks) and [open interface issues](../docs/BACKLOG.md#player-experience-and-design) for current test coverage.
+
 ## Tech Stack
 
 - **Framework**: React 18
@@ -111,7 +113,7 @@ All backend communication is centralized in `src/api/api.ts`. The frontend expec
 ### The Polling Loop
 When the graph state changes in Redux (e.g., after a cut or an undo), a `useEffect` hook in `GamePage.tsx` fires.
 1. It extracts the raw coordinates of every disconnected subgraph currently on the board.
-2. It sends these coordinates to `POST /api/game/check_shapes`.
+2. It sends these coordinates to `POST /api/check_shapes`.
 3. The backend calculates canonical hashes and responds with any known optimal bounds and an `is_optimal` boolean.
 4. The frontend stores these optimal ranks in a local React state (`optimalRanks` Map) mapped by a local, non-canonical fingerprint.
 5. `PixiVisualizer` reads this map to overlay the Magic Wand / Abacus icons.
