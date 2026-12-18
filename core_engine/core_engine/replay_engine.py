@@ -1,6 +1,7 @@
 from core_engine.graph_logic import GridGraph
 from core_engine.hashing import generate_canonical_data, get_transformations
 
+
 class TreeNode:
     """A node in the replay tree built during solution replay.
 
@@ -29,11 +30,13 @@ class TreeNode:
         self.vaporized_rank: int | None = None
         self.ignored: bool = False
 
+
 def _to_tuples(vertices: list) -> list[tuple[int, int]]:
     """Convert a vertex list of [x, y] pairs to (x, y) tuples."""
     if not vertices:
         return []
     return [(v[0], v[1]) for v in vertices]
+
 
 def _normalize_action(action: dict) -> dict | None:
     """Convert a single action from any known format to compact format.
@@ -76,6 +79,7 @@ def _normalize_action(action: dict) -> dict | None:
         compact["r"] = action["r"]
     return compact
 
+
 def _normalize_sequence(sequence: list) -> list:
     """Normalize a full cut sequence to compact format."""
     result = []
@@ -84,6 +88,7 @@ def _normalize_sequence(sequence: list) -> list:
         if normalized:
             result.append(normalized)
     return result
+
 
 def replay_and_extract_subgraphs(m: int, n: int, flat_cut_sequence: list) -> dict[str, dict]:
     """
@@ -96,7 +101,7 @@ def replay_and_extract_subgraphs(m: int, n: int, flat_cut_sequence: list) -> dic
       ``{t: "i", v: [[x,y], ...]}``           — ignore (duplicate removal)
 
     Returns:
-        tuple[dict[str, dict], int]: A tuple containing the mapping of canonical_hash to rank/sequence dict, 
+        tuple[dict[str, dict], int]: A tuple containing the mapping of canonical_hash to rank/sequence dict,
         and the total intrinsic rank of the root graph (which will be >= 999999 if the solution is incomplete).
     """
     root = TreeNode(GridGraph(m, n, generate=True))
@@ -115,15 +120,15 @@ def replay_and_extract_subgraphs(m: int, n: int, flat_cut_sequence: list) -> dic
             vap_tuples = _to_tuples(raw_vertices)
             if not vap_tuples:
                 continue
-                
+
             vap_set = set(vap_tuples)
             target_node = None
-            
+
             for node in active_nodes:
                 if vap_set == node.graph.vertices:
                     target_node = node
                     break
-                    
+
             if not target_node:
                 for node in active_nodes:
                     if vap_tuples[0] in node.graph.vertices:
@@ -163,13 +168,15 @@ def replay_and_extract_subgraphs(m: int, n: int, flat_cut_sequence: list) -> dic
             target_node.children.append(child)
             active_nodes.append(child)
 
-    def extract_local_sequence(original_vertices: set[tuple[int, int]], global_sequence: list) -> list:
+    def extract_local_sequence(
+        original_vertices: set[tuple[int, int]], global_sequence: list
+    ) -> list:
         local_seq = []
         for action in global_sequence:
             if not action:
                 continue
             action_vertices = set((x, y) for x, y in action.get("v", []))
-            
+
             if action_vertices and action_vertices.issubset(original_vertices):
                 local_seq.append(action)
         return local_seq
@@ -209,14 +216,22 @@ def replay_and_extract_subgraphs(m: int, n: int, flat_cut_sequence: list) -> dic
             rank = node.cut_size + max(child_ranks)
 
         is_obliterated = node.original_vertex_count > 1 and not node.children
-        if rank < 999999 and node.canonical_hash and not is_obliterated and not getattr(node, "ignored", False):
-            if node.canonical_hash not in ranks_dict or rank < ranks_dict[node.canonical_hash]["rank"]:
+        if (
+            rank < 999999
+            and node.canonical_hash
+            and not is_obliterated
+            and not getattr(node, "ignored", False)
+        ):
+            if (
+                node.canonical_hash not in ranks_dict
+                or rank < ranks_dict[node.canonical_hash]["rank"]
+            ):
                 local_seq = extract_local_sequence(node.original_vertices, flat_cut_sequence)
                 transformed_seq = transform_sequence(local_seq, node.canonical_data)
                 ranks_dict[node.canonical_hash] = {
                     "rank": rank,
                     "sequence": transformed_seq,
-                    "shape_str": node.canonical_data["shape_str"]
+                    "shape_str": node.canonical_data["shape_str"],
                 }
 
         return rank
@@ -243,4 +258,3 @@ def canonicalize_grid_solution(m: int, n: int, cut_sequence: list) -> tuple[int,
             act["v"] = [[y, x] for x, y in act["v"]]
         transposed_seq.append(act)
     return n, m, transposed_seq
-

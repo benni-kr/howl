@@ -17,7 +17,7 @@ def test_gatekeeper_accepts_valid_solution(isolated_db):
     valid_seq_1x3 = [
         {"t": "c", "v": [[0, 1]]},
         {"t": "i", "v": [[0, 2]]},
-        {"t": "c", "v": [[0, 0]]}
+        {"t": "c", "v": [[0, 0]]},
     ]
     success = tb.validate_and_upsert_solution(1, 3, 2, valid_seq_1x3, solver_name="alphawolf")
     assert success is True
@@ -40,7 +40,7 @@ def test_gatekeeper_rejects_rank_mismatch(isolated_db):
         {"t": "c", "v": [[0, 0]]},
         {"t": "c", "v": [[1, 1]]},
         {"t": "i", "v": [[1, 0]]},
-        {"t": "c", "v": [[0, 1]]}
+        {"t": "c", "v": [[0, 1]]},
     ]
     # Sequence achieves rank 3, but falsely claims rank 2
     success = tb.validate_and_upsert_solution(2, 2, 2, valid_seq_2x2, solver_name="rogue_agent")
@@ -89,7 +89,9 @@ def test_gatekeeper_end_to_end_selfplay_integration(isolated_db):
         assert len(discoveries) > 0
         final_sequence = discoveries[0][2]
 
-        saved = tb.validate_and_upsert_solution(m, n, final_rank, final_sequence, solver_name="alphawolf")
+        saved = tb.validate_and_upsert_solution(
+            m, n, final_rank, final_sequence, solver_name="alphawolf"
+        )
         assert saved is True
 
     conn = sqlite3.connect(isolated_db)

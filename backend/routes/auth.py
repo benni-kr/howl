@@ -9,10 +9,12 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/auth/login")
 AUTH_SECRET = os.getenv("AUTH_SECRET", "howl2026")
 GUEST_SECRET = os.getenv("GUEST_SECRET", "howl-guest")
 
+
 def verify_token(token: str = Depends(oauth2_scheme)):
     if token not in (AUTH_SECRET, GUEST_SECRET):
         raise HTTPException(status_code=401, detail="Invalid token")
     return token
+
 
 @router.post("/login")
 def login(req: LoginRequest):

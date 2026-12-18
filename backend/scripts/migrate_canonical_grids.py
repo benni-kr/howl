@@ -33,7 +33,9 @@ def migrate_database(db_path: str = None):
     cursor = conn.cursor()
 
     # Fetch all rows where m < n
-    cursor.execute("SELECT id, m, n, rank, solver_name, cut_sequence, created_at FROM grid_solutions WHERE m < n")
+    cursor.execute(
+        "SELECT id, m, n, rank, solver_name, cut_sequence, created_at FROM grid_solutions WHERE m < n"
+    )
     non_canonical_rows = cursor.fetchall()
     print(f"Found {len(non_canonical_rows)} rows where m < n to canonicalize.")
 
@@ -48,7 +50,7 @@ def migrate_database(db_path: str = None):
         # Check if a canonical entry (canon_m, canon_n, solver) already exists
         cursor.execute(
             "SELECT id, rank, cut_sequence, created_at FROM grid_solutions WHERE m = ? AND n = ? AND solver_name = ?",
-            (canon_m, canon_n, solver)
+            (canon_m, canon_n, solver),
         )
         existing = cursor.fetchone()
 
@@ -56,7 +58,7 @@ def migrate_database(db_path: str = None):
             # Update this row in-place to canonical dimensions and transposed sequence
             cursor.execute(
                 "UPDATE grid_solutions SET m = ?, n = ?, cut_sequence = ? WHERE id = ?",
-                (canon_m, canon_n, canon_seq_json, row_id)
+                (canon_m, canon_n, canon_seq_json, row_id),
             )
             migrated_count += 1
         else:
@@ -65,7 +67,7 @@ def migrate_database(db_path: str = None):
             if rank < exist_rank:
                 cursor.execute(
                     "UPDATE grid_solutions SET rank = ?, cut_sequence = ?, created_at = ? WHERE id = ?",
-                    (rank, canon_seq_json, created_at, exist_id)
+                    (rank, canon_seq_json, created_at, exist_id),
                 )
             # Delete the redundant non-canonical row
             cursor.execute("DELETE FROM grid_solutions WHERE id = ?", (row_id,))

@@ -11,20 +11,20 @@ _canonical_cache: dict = {}
 def get_transformations():
     """Returns the 8 D4 transformations as lambda functions."""
     return [
-        lambda x, y: (x, y),           # Identity
-        lambda x, y: (-y, x),          # Rot 90
-        lambda x, y: (-x, -y),         # Rot 180
-        lambda x, y: (y, -x),          # Rot 270
-        lambda x, y: (-x, y),          # Reflect X
-        lambda x, y: (-y, -x),         # Reflect X + Rot 90
-        lambda x, y: (x, -y),          # Reflect X + Rot 180
-        lambda x, y: (y, x),           # Reflect X + Rot 270
+        lambda x, y: (x, y),  # Identity
+        lambda x, y: (-y, x),  # Rot 90
+        lambda x, y: (-x, -y),  # Rot 180
+        lambda x, y: (y, -x),  # Rot 270
+        lambda x, y: (-x, y),  # Reflect X
+        lambda x, y: (-y, -x),  # Reflect X + Rot 90
+        lambda x, y: (x, -y),  # Reflect X + Rot 180
+        lambda x, y: (y, x),  # Reflect X + Rot 270
     ]
 
 
 def generate_canonical_data(vertices: list[dict]) -> dict:
     """
-    Generate a canonical hash and the metadata required to transform 
+    Generate a canonical hash and the metadata required to transform
     any other coordinates into this exact canonical space.
     """
     if not vertices:
@@ -39,30 +39,28 @@ def generate_canonical_data(vertices: list[dict]) -> dict:
         return dict(cached)
 
     transforms = get_transformations()
-    
+
     best_string = None
     best_meta = {}
 
     for idx, transform in enumerate(transforms):
         transformed = [transform(x, y) for x, y in coords]
-        
-        min_x = min_y = float('inf')
+
+        min_x = min_y = float("inf")
         for x, y in transformed:
-            if x < min_x: min_x = x
-            if y < min_y: min_y = y
-        
+            if x < min_x:
+                min_x = x
+            if y < min_y:
+                min_y = y
+
         normalized = sorted((x - min_x, y - min_y) for x, y in transformed)
         candidate_string = "|".join(f"{x},{y}" for x, y in normalized)
-        
+
         if best_string is None or candidate_string < best_string:
             best_string = candidate_string
-            best_meta = {
-                "transform_idx": idx,
-                "shift_x": min_x,
-                "shift_y": min_y
-            }
+            best_meta = {"transform_idx": idx, "shift_x": min_x, "shift_y": min_y}
 
-    md5_hash = hashlib.md5(best_string.encode('utf-8')).hexdigest()
+    md5_hash = hashlib.md5(best_string.encode("utf-8")).hexdigest()
     best_meta["hash"] = md5_hash
     best_meta["shape_str"] = best_string
 

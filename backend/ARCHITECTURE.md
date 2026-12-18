@@ -65,9 +65,9 @@ To save bandwidth and storage, the frontend submits a highly compact JSON payloa
 ```python
 # Compact DTO Format (frontend sends this):
 [
-    {"t": "c", "v": [[0, 0], [0, 1]]},          # t="c" -> "cut"
-    {"t": "v", "v": [[2, 0]], "r": 1},          # t="v" -> "vaporize"
-    {"t": "i", "v": [[3, 3]]}                   # t="i" -> "ignore/duplicate"
+    {"t": "c", "v": [[0, 0], [0, 1]]},  # t="c" -> "cut"
+    {"t": "v", "v": [[2, 0]], "r": 1},  # t="v" -> "vaporize"
+    {"t": "i", "v": [[3, 3]]},  # t="i" -> "ignore/duplicate"
 ]
 ```
 The internal engine normalizes the flat `[x, y]` coordinates into `list[tuple[int, int]]` for processing.

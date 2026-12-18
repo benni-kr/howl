@@ -30,10 +30,7 @@ def test_model_evaluation_on_mini_gauntlet():
     ckpt_path = _DEFAULT_BEST_MODEL_PATH
     assert os.path.exists(ckpt_path), f"{ckpt_path} not found"
 
-    mini_gauntlet = [
-        {"m": 4, "n": 4, "missing": []},
-        {"m": 4, "n": 5, "missing": [(0, 0), (1, 1)]}
-    ]
+    mini_gauntlet = [{"m": 4, "n": 4, "missing": []}, {"m": 4, "n": 5, "missing": [(0, 0), (1, 1)]}]
 
     cum_rank, node_expansions, exec_time = evaluate_model(
         ckpt_path, mini_gauntlet, num_simulations=20, mcts_batch_size=1
@@ -50,13 +47,24 @@ def test_deterministic_greedy_argmax_evaluation(tmp_path):
     net = AlphaWolfNet()
     torch.save(net.state_dict(), ckpt_path)
 
-    mini_gauntlet = [
-        {"m": 4, "n": 4, "missing": []},
-        {"m": 4, "n": 5, "missing": [(0, 0)]}
-    ]
+    mini_gauntlet = [{"m": 4, "n": 4, "missing": []}, {"m": 4, "n": 5, "missing": [(0, 0)]}]
 
-    r1, n1, _ = evaluate_model(ckpt_path, mini_gauntlet, num_simulations=30, mcts_batch_size=1, num_workers=1, use_cache=False)
-    r2, n2, _ = evaluate_model(ckpt_path, mini_gauntlet, num_simulations=30, mcts_batch_size=1, num_workers=1, use_cache=False)
+    r1, n1, _ = evaluate_model(
+        ckpt_path,
+        mini_gauntlet,
+        num_simulations=30,
+        mcts_batch_size=1,
+        num_workers=1,
+        use_cache=False,
+    )
+    r2, n2, _ = evaluate_model(
+        ckpt_path,
+        mini_gauntlet,
+        num_simulations=30,
+        mcts_batch_size=1,
+        num_workers=1,
+        use_cache=False,
+    )
 
     assert r1 == r2, f"Ranks differed across runs: {r1} vs {r2}"
     assert n1 == n2, f"Nodes differed across runs: {n1} vs {n2}"
@@ -73,7 +81,9 @@ def test_benchmark_cache_hit_and_invalidation(tmp_path):
     mini_gauntlet = [{"m": 4, "n": 4, "missing": []}]
 
     # 1. First run: generates cache
-    r1, n1, t1 = evaluate_model(ckpt_path, mini_gauntlet, num_simulations=10, mcts_batch_size=1, use_cache=True)
+    r1, n1, t1 = evaluate_model(
+        ckpt_path, mini_gauntlet, num_simulations=10, mcts_batch_size=1, use_cache=True
+    )
     meta_path = get_benchmark_meta_path(ckpt_path)
     assert os.path.exists(meta_path)
 
@@ -91,7 +101,9 @@ def test_benchmark_cache_hit_and_invalidation(tmp_path):
     torch.save(net2.state_dict(), ckpt_path)
 
     # Cache should be invalidated because sha256 changed
-    invalidated = load_benchmark_cache(ckpt_path, mini_gauntlet, num_simulations=10, mcts_batch_size=1)
+    invalidated = load_benchmark_cache(
+        ckpt_path, mini_gauntlet, num_simulations=10, mcts_batch_size=1
+    )
     assert invalidated is None
 
 
@@ -104,11 +116,15 @@ def test_parallel_multi_worker_evaluation(tmp_path):
     mini_gauntlet = [
         {"m": 4, "n": 4, "missing": []},
         {"m": 4, "n": 5, "missing": [(0, 0)]},
-        {"m": 5, "n": 5, "missing": []}
+        {"m": 5, "n": 5, "missing": []},
     ]
 
-    r_seq, n_seq, _ = evaluate_model(ckpt_path, mini_gauntlet, num_simulations=30, num_workers=1, use_cache=False)
-    r_par, n_par, _ = evaluate_model(ckpt_path, mini_gauntlet, num_simulations=30, num_workers=3, use_cache=False)
+    r_seq, n_seq, _ = evaluate_model(
+        ckpt_path, mini_gauntlet, num_simulations=30, num_workers=1, use_cache=False
+    )
+    r_par, n_par, _ = evaluate_model(
+        ckpt_path, mini_gauntlet, num_simulations=30, num_workers=3, use_cache=False
+    )
 
     assert abs(r_seq - r_par) <= 1
 
@@ -145,7 +161,7 @@ def test_alpha_zero_1_generation_dry_run(isolated_db):
         num_workers=2,
         mcts_batch_size=4,
         self_play_min_grid=4,
-        self_play_max_grid=5
+        self_play_max_grid=5,
     )
 
     ckpt_dir = os.path.join(os.path.dirname(__file__), "../models/checkpoints")
@@ -154,6 +170,7 @@ def test_alpha_zero_1_generation_dry_run(isolated_db):
 
     net = AlphaWolfNet(m, n)
     from checkpoint import load_checkpoint
+
     gen, meta = load_checkpoint(gen1_ckpt, net)
     assert gen == 1
 

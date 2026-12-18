@@ -9,8 +9,8 @@ from bounds import get_lower_bound, get_bisection_upper_bound, get_effective_tar
 def test_lower_bound_invariants():
     """Verify lower bound invariants across various grid shapes."""
     assert get_lower_bound(1, 1) == 1
-    assert get_lower_bound(1, 4) == 3   # 1D path of 4 nodes: rank 3
-    assert get_lower_bound(2, 2) == 3   # 2x2 cycle: rank 3
+    assert get_lower_bound(1, 4) == 3  # 1D path of 4 nodes: rank 3
+    assert get_lower_bound(2, 2) == 3  # 2x2 cycle: rank 3
     assert get_lower_bound(3, 3) == 5
     assert get_lower_bound(4, 4) == 7
     assert get_lower_bound(5, 5) == 8

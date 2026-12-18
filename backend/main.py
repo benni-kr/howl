@@ -4,6 +4,7 @@ import logging
 import traceback
 
 from dotenv import load_dotenv
+
 load_dotenv()
 
 from fastapi import FastAPI, Request
@@ -16,12 +17,14 @@ from routes import auth, game, leaderboard, issues
 
 logger = logging.getLogger("howl.main")
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
     Base.metadata.create_all(bind=engine)
     yield
     # Shutdown
+
 
 app = FastAPI(lifespan=lifespan)
 
@@ -33,11 +36,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     tb_str = traceback.format_exc()
     logger.error(f"Exception on {request.url}:\n{tb_str}")
-    
+
     return JSONResponse(
         status_code=500,
         content={"detail": f"Internal Server Error: {str(exc)}", "traceback": tb_str},
@@ -47,6 +51,7 @@ async def global_exception_handler(request: Request, exc: Exception):
             "Access-Control-Allow-Headers": "*",
         },
     )
+
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(game.router, prefix="/api", tags=["game"])

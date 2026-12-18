@@ -8,7 +8,11 @@ import numpy as np
 import pytest
 
 from core_engine.graph_logic import GridGraph, filter_and_deduplicate
-from core_engine.hashing import generate_canonical_data, generate_canonical_hash, get_transformations
+from core_engine.hashing import (
+    generate_canonical_data,
+    generate_canonical_hash,
+    get_transformations,
+)
 from core_engine.replay_engine import replay_and_extract_subgraphs
 from envs.howl_env import HowlEnv, MAX_ROWS, MAX_COLS
 from models.net import AlphaWolfNet, AlphaWolfGNN
@@ -20,6 +24,7 @@ import db.tablebase as tb
 # 1. D4 CANONICAL HASHING & CACHE INTEGRITY
 # ============================================================================
 
+
 def test_d4_transformations_completeness():
     """Verify all 8 transformations in get_transformations() are distinct and form D4."""
     transforms = get_transformations()
@@ -27,7 +32,9 @@ def test_d4_transformations_completeness():
 
     test_pt = (3, 7)
     results = [t(test_pt[0], test_pt[1]) for t in transforms]
-    assert len(set(results)) == 8, f"D4 transformations did not produce 8 distinct coordinates for {test_pt}: {results}"
+    assert len(set(results)) == 8, (
+        f"D4 transformations did not produce 8 distinct coordinates for {test_pt}: {results}"
+    )
 
 
 def test_d4_invariance_on_asymmetric_shapes():
@@ -35,13 +42,8 @@ def test_d4_invariance_on_asymmetric_shapes():
     Assert that an asymmetric shape produces the EXACT same canonical hash
     and shape_str across all 8 D4 transformations and translations.
     """
-    f_shape = [
-        (0, 0), (1, 0), (2, 0),
-        (0, 1),
-        (0, 2), (1, 2),
-        (0, 3)
-    ]
-    
+    f_shape = [(0, 0), (1, 0), (2, 0), (0, 1), (0, 2), (1, 2), (0, 3)]
+
     transforms = get_transformations()
     canonical_hashes = []
     shape_strings = []
@@ -49,13 +51,19 @@ def test_d4_invariance_on_asymmetric_shapes():
     for t in transforms:
         for shift_x in [-15, 0, 42]:
             for shift_y in [-8, 0, 99]:
-                transformed = [{"x": t(x, y)[0] + shift_x, "y": t(x, y)[1] + shift_y} for x, y in f_shape]
+                transformed = [
+                    {"x": t(x, y)[0] + shift_x, "y": t(x, y)[1] + shift_y} for x, y in f_shape
+                ]
                 data = generate_canonical_data(transformed)
                 canonical_hashes.append(data["hash"])
                 shape_strings.append(data["shape_str"])
 
-    assert len(set(canonical_hashes)) == 1, f"D4 hashing produced multiple hashes: {set(canonical_hashes)}"
-    assert len(set(shape_strings)) == 1, f"D4 hashing produced multiple shape strings: {set(shape_strings)}"
+    assert len(set(canonical_hashes)) == 1, (
+        f"D4 hashing produced multiple hashes: {set(canonical_hashes)}"
+    )
+    assert len(set(shape_strings)) == 1, (
+        f"D4 hashing produced multiple shape strings: {set(shape_strings)}"
+    )
 
 
 def test_randomized_shapes_d4_invariance():
@@ -82,13 +90,17 @@ def test_randomized_shapes_d4_invariance():
         for t in transforms:
             offset_x = rng.randint(-50, 50)
             offset_y = rng.randint(-50, 50)
-            transformed = [{"x": t(x, y)[0] + offset_x, "y": t(x, y)[1] + offset_y} for x, y in shape_cells]
+            transformed = [
+                {"x": t(x, y)[0] + offset_x, "y": t(x, y)[1] + offset_y} for x, y in shape_cells
+            ]
             data = generate_canonical_data(transformed)
             hashes.add(data["hash"])
             shape_strs.add(data["shape_str"])
 
         assert len(hashes) == 1, f"Random shape #{shape_idx} yielded inconsistent hashes: {hashes}"
-        assert len(shape_strs) == 1, f"Random shape #{shape_idx} yielded inconsistent shape strings: {shape_strs}"
+        assert len(shape_strs) == 1, (
+            f"Random shape #{shape_idx} yielded inconsistent shape strings: {shape_strs}"
+        )
 
 
 def test_canonical_cache_immutability():
@@ -96,10 +108,10 @@ def test_canonical_cache_immutability():
     shape = [{"x": 1, "y": 2}, {"x": 2, "y": 2}, {"x": 2, "y": 3}]
     data1 = generate_canonical_data(shape)
     orig_hash = data1["hash"]
-    
+
     data1["hash"] = "CORRUPTED_HASH"
     data1["shift_x"] = 999999
-    
+
     data2 = generate_canonical_data(shape)
     assert data2["hash"] == orig_hash, "Canonical cache was mutated by caller!"
     assert data2["shift_x"] != 999999, "Canonical cache metadata was mutated by caller!"
@@ -108,6 +120,7 @@ def test_canonical_cache_immutability():
 # ============================================================================
 # 2. GRAPH LOGIC & COMPONENT DECOMPOSITION
 # ============================================================================
+
 
 def test_component_vertex_sets_equivalence():
     """Verify get_component_vertex_sets() partitions the vertices identically to get_disconnected_subgraphs()."""
@@ -119,7 +132,7 @@ def test_component_vertex_sets_equivalence():
     subgraphs = g.get_disconnected_subgraphs()
 
     assert len(vertex_sets) == len(subgraphs)
-    
+
     set_of_frozensets_1 = {frozenset(s) for s in vertex_sets}
     set_of_frozensets_2 = {frozenset(sg.vertices) for sg in subgraphs}
     assert set_of_frozensets_1 == set_of_frozensets_2
@@ -149,6 +162,7 @@ def test_filter_and_deduplicate_symmetry():
 # 3. TARJAN ARTICULATION POINTS INVARIANTS
 # ============================================================================
 
+
 def test_tarjan_articulation_points_intact_grid():
     """An intact m x n grid (m, n >= 2) is 2-connected and has 0 articulation points."""
     for m in [2, 3, 5, 8]:
@@ -170,20 +184,20 @@ def test_tarjan_articulation_points_path_graph():
 def test_tarjan_articulation_points_barbell():
     """A barbell graph (two 2x2 squares joined by a bridge node) must identify the bridge."""
     env = HowlEnv(5, 5, generate=False)
-    left_sq = [(0,0), (0,1), (1,0), (1,1)]
-    bridge = [(2,1)]
-    right_sq = [(3,0), (3,1), (4,0), (4,1)]
-    
+    left_sq = [(0, 0), (0, 1), (1, 0), (1, 1)]
+    bridge = [(2, 1)]
+    right_sq = [(3, 0), (3, 1), (4, 0), (4, 1)]
+
     for v in left_sq + bridge + right_sq:
         env.graph._add_vertex(v)
-    
+
     for sq in [left_sq, right_sq]:
         for v in sq:
             for dx, dy in [(0, 1), (1, 0)]:
                 nb = (v[0] + dx, v[1] + dy)
                 if nb in sq:
                     env.graph._add_edge(v, nb)
-    
+
     env.graph._add_edge((1, 1), (2, 1))
     env.graph._add_edge((2, 1), (3, 1))
 
@@ -197,17 +211,14 @@ def test_tarjan_articulation_points_barbell():
 # 4. TREEDEPTH RECURRENCE & BASE CASES
 # ============================================================================
 
+
 def test_treedepth_base_cases():
     """Validate known theoretical rank numbers: 1x1->1, 1x3->2, 2x2->3."""
     seq_1x1 = [{"t": "c", "v": [[0, 0]]}]
     _, root_rank = replay_and_extract_subgraphs(1, 1, seq_1x1)
     assert root_rank == 1
 
-    seq_1x3 = [
-        {"t": "c", "v": [[0, 1]]},
-        {"t": "i", "v": [[0, 2]]},
-        {"t": "c", "v": [[0, 0]]}
-    ]
+    seq_1x3 = [{"t": "c", "v": [[0, 1]]}, {"t": "i", "v": [[0, 2]]}, {"t": "c", "v": [[0, 0]]}]
     _, root_rank = replay_and_extract_subgraphs(1, 3, seq_1x3)
     assert root_rank == 2
 
@@ -215,7 +226,7 @@ def test_treedepth_base_cases():
         {"t": "c", "v": [[0, 0]]},
         {"t": "c", "v": [[1, 1]]},
         {"t": "i", "v": [[1, 0]]},
-        {"t": "c", "v": [[0, 1]]}
+        {"t": "c", "v": [[0, 1]]},
     ]
     _, root_rank = replay_and_extract_subgraphs(2, 2, seq_2x2)
     assert root_rank == 3
@@ -225,17 +236,21 @@ def test_tablebase_induction_and_non_degradation(isolated_db):
     """Verify tablebase upserts set is_optimal for rank <= 4 and never degrade better scores."""
     dummy_hash = "abc123canonical"
     dummy_str = "0,0|1,0"
-    
-    tb.upsert_subgraph(dummy_hash, dummy_str, 5, [{"t": "c", "v": [[0,0]]}], discovered_by="test")
+
+    tb.upsert_subgraph(dummy_hash, dummy_str, 5, [{"t": "c", "v": [[0, 0]]}], discovered_by="test")
     res = tb.query_tablebase([dummy_hash])
     assert res[dummy_hash]["best_rank"] == 5
     assert res[dummy_hash]["is_optimal"] is False
 
-    tb.upsert_subgraph(dummy_hash, dummy_str, 6, [{"t": "c", "v": [[0,0]]}], discovered_by="test_worse")
+    tb.upsert_subgraph(
+        dummy_hash, dummy_str, 6, [{"t": "c", "v": [[0, 0]]}], discovered_by="test_worse"
+    )
     res = tb.query_tablebase([dummy_hash])
     assert res[dummy_hash]["best_rank"] == 5
 
-    tb.upsert_subgraph(dummy_hash, dummy_str, 4, [{"t": "c", "v": [[0,0]]}], discovered_by="test_better")
+    tb.upsert_subgraph(
+        dummy_hash, dummy_str, 4, [{"t": "c", "v": [[0, 0]]}], discovered_by="test_better"
+    )
     res = tb.query_tablebase([dummy_hash])
     assert res[dummy_hash]["best_rank"] == 4
     assert res[dummy_hash]["is_optimal"] is True
@@ -245,17 +260,13 @@ def test_tablebase_induction_and_non_degradation(isolated_db):
 # 5. 9-CHANNEL D4-INVARIANT FEATURES & ACTION MASKING INVARIANTS
 # ============================================================================
 
+
 def test_9_channel_features_d4_invariance():
     """
     Assert that all 8 node features extracted on an asymmetric shape are bit-identical /
     strictly invariant under all 8 D4 rotations and reflections.
     """
-    f_shape = {
-        (0, 0), (1, 0), (2, 0),
-        (0, 1),
-        (0, 2), (1, 2),
-        (0, 3)
-    }
+    f_shape = {(0, 0), (1, 0), (2, 0), (0, 1), (0, 2), (1, 2), (0, 3)}
     transforms = get_transformations()
 
     # Base features on original shape
@@ -287,19 +298,35 @@ def test_9_channel_features_d4_invariance():
         feats_t = env_t._compute_component_features(shifted_verts)
 
         # Global scalars
-        assert math.isclose(feats_base["ar"], feats_t["ar"], abs_tol=1e-5), f"Aspect ratio mismatch on transform #{t_idx}"
-        assert math.isclose(feats_base["solidity"], feats_t["solidity"], abs_tol=1e-5), f"Solidity mismatch on transform #{t_idx}"
+        assert math.isclose(feats_base["ar"], feats_t["ar"], abs_tol=1e-5), (
+            f"Aspect ratio mismatch on transform #{t_idx}"
+        )
+        assert math.isclose(feats_base["solidity"], feats_t["solidity"], abs_tol=1e-5), (
+            f"Solidity mismatch on transform #{t_idx}"
+        )
 
         # Per-node features: map original vertex to transformed vertex
         for orig_v in f_shape:
             tx, ty = t(orig_v[0], orig_v[1])
             mapped_v = (tx - min_x, ty - min_y)
 
-            assert math.isclose(feats_base["deg_orth"][orig_v], feats_t["deg_orth"][mapped_v], abs_tol=1e-5)
-            assert math.isclose(feats_base["deg_diag"][orig_v], feats_t["deg_diag"][mapped_v], abs_tol=1e-5)
-            assert math.isclose(feats_base["depth"][orig_v], feats_t["depth"][mapped_v], abs_tol=1e-5)
-            assert math.isclose(feats_base["radial"][orig_v], feats_t["radial"][mapped_v], abs_tol=1e-5)
-            assert math.isclose(feats_base["split_balance"][orig_v], feats_t["split_balance"][mapped_v], abs_tol=1e-5)
+            assert math.isclose(
+                feats_base["deg_orth"][orig_v], feats_t["deg_orth"][mapped_v], abs_tol=1e-5
+            )
+            assert math.isclose(
+                feats_base["deg_diag"][orig_v], feats_t["deg_diag"][mapped_v], abs_tol=1e-5
+            )
+            assert math.isclose(
+                feats_base["depth"][orig_v], feats_t["depth"][mapped_v], abs_tol=1e-5
+            )
+            assert math.isclose(
+                feats_base["radial"][orig_v], feats_t["radial"][mapped_v], abs_tol=1e-5
+            )
+            assert math.isclose(
+                feats_base["split_balance"][orig_v],
+                feats_t["split_balance"][mapped_v],
+                abs_tol=1e-5,
+            )
 
 
 def test_division_by_zero_guards():
@@ -347,7 +374,7 @@ def test_tarjan_split_balance_quantitative_scores():
 def test_cut_frontier_proximity():
     """Verify cut frontier proximity BFS gradient from active cuts."""
     env = HowlEnv(5, 5)
-    
+
     # Before any cut: all 0.0
     obs, _ = env.reset()
     assert (obs[6] == 0.0).all()
@@ -395,12 +422,8 @@ def test_perimeter_action_masking_legality():
 def test_gnn_d4_invariance_with_virtual_node_and_multiscale_pooling():
     """Verify that AlphaWolfGNN with Virtual Supernode and Multi-Scale Value Pooling preserves 100% D4 invariance."""
     import torch
-    f_shape = {
-        (0, 0), (1, 0), (2, 0),
-        (0, 1),
-        (0, 2), (1, 2),
-        (0, 3)
-    }
+
+    f_shape = {(0, 0), (1, 0), (2, 0), (0, 1), (0, 2), (1, 2), (0, 3)}
     transforms = get_transformations()
 
     env_base = HowlEnv(10, 10, generate=False)
@@ -442,7 +465,9 @@ def test_gnn_d4_invariance_with_virtual_node_and_multiscale_pooling():
         with torch.no_grad():
             p_t, v_t = net(pyg_t)
 
-        assert torch.isclose(v_base, v_t, atol=1e-4), f"Value mismatch on transform {t_idx}: {v_base.item()} vs {v_t.item()}"
+        assert torch.isclose(v_base, v_t, atol=1e-4), (
+            f"Value mismatch on transform {t_idx}: {v_base.item()} vs {v_t.item()}"
+        )
 
         for orig_v in f_shape:
             tx, ty = t(orig_v[0], orig_v[1])
@@ -451,5 +476,6 @@ def test_gnn_d4_invariance_with_virtual_node_and_multiscale_pooling():
             idx_t = coord_to_idx_t[mapped_v]
             val_base = p_base[idx_base].item()
             val_t = p_t[idx_t].item()
-            assert math.isclose(val_base, val_t, abs_tol=1e-4), f"Policy mismatch at {orig_v} -> {mapped_v} on transform {t_idx}: {val_base} vs {val_t}"
-
+            assert math.isclose(val_base, val_t, abs_tol=1e-4), (
+                f"Policy mismatch at {orig_v} -> {mapped_v} on transform {t_idx}: {val_base} vs {val_t}"
+            )

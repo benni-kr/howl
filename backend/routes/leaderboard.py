@@ -10,9 +10,13 @@ from routes.auth import verify_token
 
 router = APIRouter()
 
+
 @router.get("", response_model=List[SolutionResponse])
-def get_leaderboard(token: str = Depends(verify_token), db: Session = Depends(get_db)) -> List[GridSolution]:
+def get_leaderboard(
+    token: str = Depends(verify_token), db: Session = Depends(get_db)
+) -> List[GridSolution]:
     return db.query(GridSolution).order_by(GridSolution.m.asc(), GridSolution.n.asc()).all()
+
 
 def is_ai_name(name: str) -> bool:
     if not name:
@@ -20,13 +24,16 @@ def is_ai_name(name: str) -> bool:
     n = name.lower()
     return "alphawolf" in n or "computer" in n
 
+
 AI_FILTER = or_(
-    GridSolution.solver_name.ilike("%alphawolf%"),
-    GridSolution.solver_name.ilike("%computer%")
+    GridSolution.solver_name.ilike("%alphawolf%"), GridSolution.solver_name.ilike("%computer%")
 )
 
+
 @router.get("/matrix")
-def get_matrix_leaderboard(solver_type: str = "all", token: str = Depends(verify_token), db: Session = Depends(get_db)):
+def get_matrix_leaderboard(
+    solver_type: str = "all", token: str = Depends(verify_token), db: Session = Depends(get_db)
+):
     """
     Returns the best records for grids up to 100×100.
     Groups (m, n) and (n, m) as the same canonical grid and returns
@@ -34,13 +41,11 @@ def get_matrix_leaderboard(solver_type: str = "all", token: str = Depends(verify
     solver_type: 'all' | 'humans' | 'ai'
     """
     canonical_m = case(
-        (GridSolution.m >= GridSolution.n, GridSolution.m),
-        else_=GridSolution.n
+        (GridSolution.m >= GridSolution.n, GridSolution.m), else_=GridSolution.n
     ).label("canonical_m")
 
     canonical_n = case(
-        (GridSolution.m >= GridSolution.n, GridSolution.n),
-        else_=GridSolution.m
+        (GridSolution.m >= GridSolution.n, GridSolution.n), else_=GridSolution.m
     ).label("canonical_n")
 
     # Subquery: best rank per canonical grid
@@ -67,11 +72,16 @@ def get_matrix_leaderboard(solver_type: str = "all", token: str = Depends(verify
 
     # Join back to get solver details for the best rank.
     results = (
-        results_query
-        .join(
+        results_query.join(
             min_ranks,
-            (case((GridSolution.m >= GridSolution.n, GridSolution.m), else_=GridSolution.n) == min_ranks.c.canonical_m)
-            & (case((GridSolution.m >= GridSolution.n, GridSolution.n), else_=GridSolution.m) == min_ranks.c.canonical_n)
+            (
+                case((GridSolution.m >= GridSolution.n, GridSolution.m), else_=GridSolution.n)
+                == min_ranks.c.canonical_m
+            )
+            & (
+                case((GridSolution.m >= GridSolution.n, GridSolution.n), else_=GridSolution.m)
+                == min_ranks.c.canonical_n
+            )
             & (GridSolution.rank == min_ranks.c.min_rank),
         )
         .order_by(GridSolution.created_at.asc())
@@ -96,7 +106,12 @@ def get_matrix_leaderboard(solver_type: str = "all", token: str = Depends(verify
 
 
 @router.get("/top_solvers")
-def get_top_solvers(solver_type: str = "all", square_only: bool = False, token: str = Depends(verify_token), db: Session = Depends(get_db)):
+def get_top_solvers(
+    solver_type: str = "all",
+    square_only: bool = False,
+    token: str = Depends(verify_token),
+    db: Session = Depends(get_db),
+):
     """
     Returns a list of players ranked by the total number of "First Place" records
     they hold.  All first places count, even ties.
@@ -104,13 +119,11 @@ def get_top_solvers(solver_type: str = "all", square_only: bool = False, token: 
     solver_type: 'all' | 'humans' | 'ai'
     """
     canonical_m = case(
-        (GridSolution.m >= GridSolution.n, GridSolution.m),
-        else_=GridSolution.n
+        (GridSolution.m >= GridSolution.n, GridSolution.m), else_=GridSolution.n
     ).label("canonical_m")
 
     canonical_n = case(
-        (GridSolution.m >= GridSolution.n, GridSolution.n),
-        else_=GridSolution.m
+        (GridSolution.m >= GridSolution.n, GridSolution.n), else_=GridSolution.m
     ).label("canonical_n")
 
     query = db.query(
@@ -133,11 +146,16 @@ def get_top_solvers(solver_type: str = "all", square_only: bool = False, token: 
     min_ranks = query.group_by("canonical_m", "canonical_n").subquery()
 
     results = (
-        results_query
-        .join(
+        results_query.join(
             min_ranks,
-            (case((GridSolution.m >= GridSolution.n, GridSolution.m), else_=GridSolution.n) == min_ranks.c.canonical_m)
-            & (case((GridSolution.m >= GridSolution.n, GridSolution.n), else_=GridSolution.m) == min_ranks.c.canonical_n)
+            (
+                case((GridSolution.m >= GridSolution.n, GridSolution.m), else_=GridSolution.n)
+                == min_ranks.c.canonical_m
+            )
+            & (
+                case((GridSolution.m >= GridSolution.n, GridSolution.n), else_=GridSolution.m)
+                == min_ranks.c.canonical_n
+            )
             & (GridSolution.rank == min_ranks.c.min_rank),
         )
         .order_by(GridSolution.created_at.asc())
@@ -157,8 +175,7 @@ def get_top_solvers(solver_type: str = "all", square_only: bool = False, token: 
 
     # Fetch total grids solved per user
     total_grids_query = db.query(
-        GridSolution.solver_name,
-        func.count(GridSolution.id).label("total_grids")
+        GridSolution.solver_name, func.count(GridSolution.id).label("total_grids")
     )
     if solver_type == "humans":
         total_grids_query = total_grids_query.filter(~AI_FILTER)
@@ -167,25 +184,25 @@ def get_top_solvers(solver_type: str = "all", square_only: bool = False, token: 
 
     solver_total_grids = total_grids_query.group_by(GridSolution.solver_name).all()
     total_grids_map = {row.solver_name: row.total_grids for row in solver_total_grids}
-    
+
     # Ensure all solvers with at least 1 grid solved are included
     for solver_name in total_grids_map.keys():
         if solver_name not in counts:
             counts[solver_name] = 0
 
-    sorted_solvers = sorted(counts.items(), key=lambda x: (x[1], total_grids_map.get(x[0], 0)), reverse=True)
+    sorted_solvers = sorted(
+        counts.items(), key=lambda x: (x[1], total_grids_map.get(x[0], 0)), reverse=True
+    )
     return [
-        {
-            "solver_name": s[0], 
-            "first_places": s[1],
-            "total_grids": total_grids_map.get(s[0], 0)
-        } 
+        {"solver_name": s[0], "first_places": s[1], "total_grids": total_grids_map.get(s[0], 0)}
         for s in sorted_solvers
     ]
 
 
 @router.get("/grid/{m}/{n}")
-def get_grid_leaderboard(m: int, n: int, token: str = Depends(verify_token), db: Session = Depends(get_db)):
+def get_grid_leaderboard(
+    m: int, n: int, token: str = Depends(verify_token), db: Session = Depends(get_db)
+):
     """
     Drill-down view: returns all solutions for a specific canonical grid.
     Queries both (m, n) and (n, m) orientations.

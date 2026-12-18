@@ -10,14 +10,7 @@ import numpy as np
 
 from models.net import AlphaWolfNet
 from envs.howl_env import HowlEnv, MAX_ROWS, MAX_COLS
-from train import (
-    MCTSNode,
-    ucb_score,
-    mcts_search,
-    simulate_game_worker,
-    self_play,
-    play_episode
-)
+from train import MCTSNode, ucb_score, mcts_search, simulate_game_worker, self_play, play_episode
 from core_engine.replay_engine import replay_and_extract_subgraphs
 
 
@@ -35,7 +28,14 @@ def test_virtual_loss_zero_leakage_and_visit_count_balance(isolated_db):
 
     for batch_sz in [1, 4, 8, 16]:
         num_sims = 64
-        root = mcts_search(obs, net, env, num_simulations=num_sims, add_exploration_noise=False, batch_size=batch_sz)
+        root = mcts_search(
+            obs,
+            net,
+            env,
+            num_simulations=num_sims,
+            add_exploration_noise=False,
+            batch_size=batch_sz,
+        )
 
         total_child_visits = sum(child.visit_count for child in root.children.values())
         assert total_child_visits == num_sims
@@ -104,12 +104,12 @@ def test_simulate_game_worker_spawn_isolation(isolated_db):
     model_bytes = buf.getvalue()
     worker_args = (3, 3, model_bytes, 40, 1, 4, True, True)
 
-    ctx = mp.get_context('spawn')
+    ctx = mp.get_context("spawn")
     with ctx.Pool(1) as pool:
         result = pool.apply(simulate_game_worker, (worker_args,))
 
     game_id, m, n, traj_bytes, final_rank, discoveries = result
-    traj = torch.load(io.BytesIO(traj_bytes), map_location='cpu', weights_only=False)
+    traj = torch.load(io.BytesIO(traj_bytes), map_location="cpu", weights_only=False)
 
     assert game_id == 1
     assert m == 3 and n == 3
@@ -133,13 +133,7 @@ def test_multi_worker_self_play_end_to_end(isolated_db):
     net = AlphaWolfNet()
     grids = [(2, 2), (2, 3), (3, 3)]
 
-    replay_buffer = self_play(
-        net,
-        grids,
-        num_simulations=40,
-        num_workers=3,
-        mcts_batch_size=4
-    )
+    replay_buffer = self_play(net, grids, num_simulations=40, num_workers=3, mcts_batch_size=4)
 
     assert len(replay_buffer) > 0
 
@@ -166,4 +160,3 @@ def test_bottleneck_simulation_allocation_execution(isolated_db):
     assert rank > 0
     assert len(traj) > 0
     assert len(discoveries) > 0
-

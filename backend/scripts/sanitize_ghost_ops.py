@@ -35,9 +35,7 @@ sys.path.insert(0, os.path.join(REPO_ROOT, "core_engine"))
 from core_engine.replay_engine import replay_and_extract_subgraphs
 
 logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    datefmt="%H:%M:%S"
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S"
 )
 logger = logging.getLogger("sanitize_ghost_ops")
 
@@ -70,7 +68,9 @@ def backup_database(db_path: str, backup_path: str) -> None:
     shutil.copyfile(db_path, backup_path)
     db_size = os.path.getsize(db_path)
     bak_size = os.path.getsize(backup_path)
-    logger.info(f"Backup created successfully (DB size: {db_size:,} bytes, Backup size: {bak_size:,} bytes).")
+    logger.info(
+        f"Backup created successfully (DB size: {db_size:,} bytes, Backup size: {bak_size:,} bytes)."
+    )
 
 
 def sanitize_database(db_path: str, execute: bool = False, backup_path: str = None) -> None:
@@ -130,7 +130,9 @@ def sanitize_database(db_path: str, execute: bool = False, backup_path: str = No
 
         # 2. Process subgraph_dictionary
         logger.info("--- Auditing `subgraph_dictionary` ---")
-        cursor.execute("SELECT hash, best_cut_sequence FROM subgraph_dictionary WHERE best_cut_sequence IS NOT NULL")
+        cursor.execute(
+            "SELECT hash, best_cut_sequence FROM subgraph_dictionary WHERE best_cut_sequence IS NOT NULL"
+        )
         subgraph_rows = cursor.fetchall()
 
         subgraph_updates = []
@@ -158,14 +160,13 @@ def sanitize_database(db_path: str, execute: bool = False, backup_path: str = No
         if execute:
             logger.info("Writing changes within atomic database transaction...")
             cursor.executemany(
-                "UPDATE grid_solutions SET cut_sequence = ? WHERE id = ?",
-                grid_updates
+                "UPDATE grid_solutions SET cut_sequence = ? WHERE id = ?", grid_updates
             )
             logger.info(f"Updated {len(grid_updates)} rows in `grid_solutions`.")
 
             cursor.executemany(
                 "UPDATE subgraph_dictionary SET best_cut_sequence = ? WHERE hash = ?",
-                subgraph_updates
+                subgraph_updates,
             )
             logger.info(f"Updated {len(subgraph_updates)} rows in `subgraph_dictionary`.")
 
@@ -175,18 +176,24 @@ def sanitize_database(db_path: str, execute: bool = False, backup_path: str = No
             # 4. Post-verification audit
             cursor.execute("SELECT cut_sequence FROM grid_solutions")
             post_grid_ghosts = sum(
-                clean_sequence(json.loads(row[0]))[1]
-                for row in cursor.fetchall()
+                clean_sequence(json.loads(row[0]))[1] for row in cursor.fetchall()
             )
-            cursor.execute("SELECT best_cut_sequence FROM subgraph_dictionary WHERE best_cut_sequence IS NOT NULL")
+            cursor.execute(
+                "SELECT best_cut_sequence FROM subgraph_dictionary WHERE best_cut_sequence IS NOT NULL"
+            )
             post_sub_ghosts = sum(
-                clean_sequence(json.loads(row[0]))[1]
-                for row in cursor.fetchall()
+                clean_sequence(json.loads(row[0]))[1] for row in cursor.fetchall()
             )
 
-            assert post_grid_ghosts == 0, f"Remaining ghost ops in grid_solutions: {post_grid_ghosts}"
-            assert post_sub_ghosts == 0, f"Remaining ghost ops in subgraph_dictionary: {post_sub_ghosts}"
-            logger.info("POST-VERIFICATION PASSED: 0 ghost operations remain across all tables in howl.db.")
+            assert post_grid_ghosts == 0, (
+                f"Remaining ghost ops in grid_solutions: {post_grid_ghosts}"
+            )
+            assert post_sub_ghosts == 0, (
+                f"Remaining ghost ops in subgraph_dictionary: {post_sub_ghosts}"
+            )
+            logger.info(
+                "POST-VERIFICATION PASSED: 0 ghost operations remain across all tables in howl.db."
+            )
         else:
             logger.info("Dry run complete. Use --execute to apply these verified updates.")
 
@@ -207,22 +214,20 @@ def main():
     parser.add_argument(
         "--db",
         default=os.path.join(REPO_ROOT, "backend", "howl.db"),
-        help="Path to howl.db SQLite database"
+        help="Path to howl.db SQLite database",
     )
     parser.add_argument(
-        "--backup",
-        default=None,
-        help="Path to write database backup (defaults to <db>.bak)"
+        "--backup", default=None, help="Path to write database backup (defaults to <db>.bak)"
     )
     parser.add_argument(
         "--execute",
         action="store_true",
-        help="Actually apply changes to the database (defaults to dry run)"
+        help="Actually apply changes to the database (defaults to dry run)",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Perform dry run without modifying database (default)"
+        help="Perform dry run without modifying database (default)",
     )
 
     args = parser.parse_args()
@@ -231,7 +236,7 @@ def main():
     sanitize_database(
         db_path=os.path.abspath(args.db),
         execute=execute_mode,
-        backup_path=os.path.abspath(args.backup) if args.backup else None
+        backup_path=os.path.abspath(args.backup) if args.backup else None,
     )
 
 

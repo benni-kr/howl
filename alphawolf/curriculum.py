@@ -49,7 +49,11 @@ class CurriculumManager:
             self.stages = [
                 {"max_size": 5, "fraction": 0.25, "name": "Foundations (4x4-5x5)"},
                 {"max_size": 7, "fraction": 0.35, "name": "Intermediate (4x4-7x7)"},
-                {"max_size": self.max_grid, "fraction": 0.40, "name": f"Full Scale (4x4-{self.max_grid}x{self.max_grid})"},
+                {
+                    "max_size": self.max_grid,
+                    "fraction": 0.40,
+                    "name": f"Full Scale (4x4-{self.max_grid}x{self.max_grid})",
+                },
             ]
         else:
             self.stages = stages
@@ -81,7 +85,10 @@ class CurriculumManager:
         """
         if self.mode == "uniform":
             return [
-                (random.randint(self.min_grid, self.max_grid), random.randint(self.min_grid, self.max_grid))
+                (
+                    random.randint(self.min_grid, self.max_grid),
+                    random.randint(self.min_grid, self.max_grid),
+                )
                 for _ in range(count)
             ]
 
@@ -89,7 +96,9 @@ class CurriculumManager:
             if self.total_generations <= 1:
                 cur_max = self.max_grid
             else:
-                progress = max(0.0, min(1.0, (current_generation - 1) / (self.total_generations - 1)))
+                progress = max(
+                    0.0, min(1.0, (current_generation - 1) / (self.total_generations - 1))
+                )
                 cur_max = round(self.min_grid + progress * (self.max_grid - self.min_grid))
             return [
                 (random.randint(self.min_grid, cur_max), random.randint(self.min_grid, cur_max))
@@ -153,7 +162,9 @@ class CurriculumManager:
             db_rec = db_records.get((canon_m, canon_n))
             if db_rec is None:
                 # Query tablebase for canonical rectangle if available
-                can_hash = generate_canonical_hash([{"x": x, "y": y} for x in range(canon_m) for y in range(canon_n)])
+                can_hash = generate_canonical_hash(
+                    [{"x": x, "y": y} for x in range(canon_m) for y in range(canon_n)]
+                )
                 hit = query_tablebase([can_hash]).get(can_hash)
                 if hit:
                     db_rec = hit["best_rank"]
@@ -161,18 +172,20 @@ class CurriculumManager:
             target_info = get_effective_target(canon_m, canon_n, db_record=db_rec)
             target_rank = target_info["target_rank"]
 
-            met = (rank <= target_rank)
+            met = rank <= target_rank
             if met:
                 games_met_target += 1
 
-            game_details.append({
-                "m": m,
-                "n": n,
-                "achieved_rank": rank,
-                "target_rank": target_rank,
-                "lower_bound": target_info["lower_bound"],
-                "met_target": met,
-            })
+            game_details.append(
+                {
+                    "m": m,
+                    "n": n,
+                    "achieved_rank": rank,
+                    "target_rank": target_rank,
+                    "lower_bound": target_info["lower_bound"],
+                    "met_target": met,
+                }
+            )
 
         success_rate = games_met_target / total_games if total_games > 0 else 0.0
         self.stage_generations_spent += 1
@@ -226,5 +239,7 @@ class CurriculumManager:
         if not state:
             return
         self.current_stage_idx = state.get("current_stage_idx", self.current_stage_idx)
-        self.stage_generations_spent = state.get("stage_generations_spent", self.stage_generations_spent)
+        self.stage_generations_spent = state.get(
+            "stage_generations_spent", self.stage_generations_spent
+        )
         self.history = state.get("history", self.history)

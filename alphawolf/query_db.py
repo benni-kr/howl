@@ -81,7 +81,9 @@ def run_query():
     # HEADER & OVERVIEW
     # ------------------------------------------------------------------------
     print_header("HOWL Leaderboard & Tablebase Summary")
-    print(f"  * Database Path      : {os.path.relpath(db_path, os.getcwd()) if os.path.isabs(db_path) else db_path}")
+    print(
+        f"  * Database Path      : {os.path.relpath(db_path, os.getcwd()) if os.path.isabs(db_path) else db_path}"
+    )
     print(f"  * Unique Grids Solved: {total_grids:,}")
     print(f"  * Tablebase Shapes   : {total_subgraphs:,} ({optimal_subgraphs:,} verified optimal)")
     print(f"  * Total Solvers      : {len(solver_counts):,}")
@@ -89,9 +91,16 @@ def run_query():
     # ------------------------------------------------------------------------
     # MATRIX VIEW (Clamped to 15x15 for display sanity)
     # ------------------------------------------------------------------------
-    max_dim = min(15, max([m for m, n in grid_map.keys() if m <= 15] + [n for m, n in grid_map.keys() if n <= 15] + [10]))
+    max_dim = min(
+        15,
+        max(
+            [m for m, n in grid_map.keys() if m <= 15]
+            + [n for m, n in grid_map.keys() if n <= 15]
+            + [10]
+        ),
+    )
     print_section(f"{max_dim}x{max_dim} Grid Best-Rank Matrix")
-    
+
     col_headers = "".join(f"{n:>4}" for n in range(1, max_dim + 1))
     print(f"   m\\n {col_headers}")
     print("   ----" + "----" * max_dim)
@@ -131,9 +140,11 @@ def run_query():
     print_section(f"AlphaWolf Records Held ({len(alphawolf_records)} Grids -- Largest First)")
     if alphawolf_records:
         print(f"  AlphaWolf agents hold the best-known rank on {len(alphawolf_records)} boards:")
-        formatted_grids = [f"{m}x{n} (r={rank} by {solver})" for m, n, rank, solver in alphawolf_records]
+        formatted_grids = [
+            f"{m}x{n} (r={rank} by {solver})" for m, n, rank, solver in alphawolf_records
+        ]
         for i in range(0, len(formatted_grids), 3):
-            chunk = formatted_grids[i:i+3]
+            chunk = formatted_grids[i : i + 3]
             print("    * " + "   ".join(f"{item:<26}" for item in chunk))
     else:
         print("  No records currently held by AlphaWolf in this database.")

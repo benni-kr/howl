@@ -46,3 +46,13 @@ alphawolf/models/checkpoints/alphawolf_gen_*.pt
 alphawolf/models/checkpoints/*.meta.json
 alphawolf/models/checkpoints/replay_buffer.pt
 alphawolf/models/checkpoints/*.tmp
+
+# Local-only snapshots, browser output and measurement reports
+/.howl/
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Root virtual environment and Ruff
+/.venv
+.ruff_cache/

@@ -46,7 +46,9 @@ def find_latest_checkpoint(ckpt_dir: str = DEFAULT_CHECKPOINT_DIR) -> str | None
     return None
 
 
-def resolve_checkpoint_path(resume_target: str | bool | None, ckpt_dir: str = DEFAULT_CHECKPOINT_DIR) -> str | None:
+def resolve_checkpoint_path(
+    resume_target: str | bool | None, ckpt_dir: str = DEFAULT_CHECKPOINT_DIR
+) -> str | None:
     """
     Resolves a user resume argument to an absolute checkpoint path.
 
@@ -87,15 +89,15 @@ def load_checkpoint(
     net: torch.nn.Module,
     optimizer: torch.optim.Optimizer | None = None,
     scheduler: torch.optim.lr_scheduler.LRScheduler | None = None,
-    device: torch.device | str = "cpu"
+    device: torch.device | str = "cpu",
 ) -> tuple[int, dict]:
     """
     Loads a checkpoint into `net` (and optionally `optimizer` and `scheduler`).
-    
+
     Supports:
     1. Full checkpoint dicts: {"generation": int, "model_state_dict": dict, "optimizer_state_dict": dict, ...}
     2. Raw PyTorch state_dict files: OrderedDict of layer weights.
-    
+
     Returns:
         (last_completed_generation: int, metadata: dict)
     """
@@ -157,7 +159,7 @@ def save_checkpoint(
     solver_name: str = "alphawolf2",
     metrics: dict | None = None,
     curriculum_state: dict | None = None,
-    extra: dict | None = None
+    extra: dict | None = None,
 ) -> str:
     """
     Saves a comprehensive training checkpoint with weights, optimizer state,
@@ -190,7 +192,7 @@ def save_replay_buffer(buffer: list, buffer_path: str, max_samples: int | None =
     samples = list(buffer)
     if max_samples is not None and len(samples) > max_samples:
         samples = samples[-max_samples:]
-        
+
     for data in samples:
         if hasattr(data, "x") and data.x is not None:
             data.x = data.x.cpu()
@@ -216,7 +218,9 @@ def save_replay_buffer(buffer: list, buffer_path: str, max_samples: int | None =
     return buffer_path
 
 
-def load_replay_buffer(buffer_path: str, max_samples: int | None = None, expected_features: int = 8) -> list:
+def load_replay_buffer(
+    buffer_path: str, max_samples: int | None = None, expected_features: int = 8
+) -> list:
     """
     Loads a persisted replay buffer from disk, filtering out samples with incompatible feature dimensions.
     """
@@ -236,5 +240,7 @@ def load_replay_buffer(buffer_path: str, max_samples: int | None = None, expecte
                 valid_samples = valid_samples[-max_samples:]
             return valid_samples
     except Exception as e:
-        print(f"Warning: Could not load replay buffer from {buffer_path} ({e}). Starting with empty buffer.")
+        print(
+            f"Warning: Could not load replay buffer from {buffer_path} ({e}). Starting with empty buffer."
+        )
     return []

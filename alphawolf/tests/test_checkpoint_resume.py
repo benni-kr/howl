@@ -40,7 +40,7 @@ def test_save_and_load_full_checkpoint(tmp_path):
         scheduler=sch1,
         generation=5,
         solver_name="alphawolf_test",
-        metrics={"policy_loss": 1.23, "value_loss": 4.56}
+        metrics={"policy_loss": 1.23, "value_loss": 4.56},
     )
 
     assert os.path.exists(ckpt_path)
@@ -140,7 +140,7 @@ def test_save_and_load_replay_buffer(tmp_path):
     from checkpoint import save_replay_buffer, load_replay_buffer
 
     buf_path = str(tmp_path / "replay_buffer.pt")
-    
+
     # Create sample Data items
     sample_buffer = []
     for i in range(10):
@@ -149,7 +149,7 @@ def test_save_and_load_replay_buffer(tmp_path):
             edge_index=torch.tensor([[0, 1], [1, 0]], dtype=torch.long),
             flat_indices=torch.tensor([0, 1, 2, 3], dtype=torch.long),
             pi=torch.zeros(100),
-            v=torch.tensor([float(i)])
+            v=torch.tensor([float(i)]),
         )
         sample_buffer.append(d)
 

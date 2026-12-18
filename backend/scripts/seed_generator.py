@@ -23,22 +23,27 @@ def get_vertex_rank(G):
             if nx.is_isomorphic(G, cached_G):
                 return cached_rank
 
-    if n_count == 0: return 0
-    if n_count == 1: return 1
+    if n_count == 0:
+        return 0
+    if n_count == 1:
+        return 1
 
     if not nx.is_connected(G):
         res = max(get_vertex_rank(G.subgraph(c).copy()) for c in nx.connected_components(G))
         ROBUST_CACHE.setdefault(cache_key, []).append((G.copy(), res))
         return res
 
-    min_highest_subrank = float('inf')
+    min_highest_subrank = float("inf")
     for v in G.nodes():
         subgraph = G.copy()
         subgraph.remove_node(v)
         if subgraph.number_of_nodes() == 0:
             subrank = 0
         else:
-            subrank = max(get_vertex_rank(subgraph.subgraph(c).copy()) for c in nx.connected_components(subgraph))
+            subrank = max(
+                get_vertex_rank(subgraph.subgraph(c).copy())
+                for c in nx.connected_components(subgraph)
+            )
         if subrank < min_highest_subrank:
             min_highest_subrank = subrank
 
@@ -50,8 +55,10 @@ def get_vertex_rank(G):
 def get_optimal_coloring(G):
     """Recursively finds a valid coloring layout."""
     rank = get_vertex_rank(G)
-    if rank == 0: return {}
-    if rank == 1: return {list(G.nodes())[0]: 1}
+    if rank == 0:
+        return {}
+    if rank == 1:
+        return {list(G.nodes())[0]: 1}
 
     for v in G.nodes():
         subgraph = G.copy()
@@ -68,23 +75,26 @@ def get_optimal_coloring(G):
 
 def coloring_to_cut_sequence(colored_nodes):
     """Converts a list of colored nodes into a valid cut sequence (compact format)."""
-    if not colored_nodes: return []
-    
+    if not colored_nodes:
+        return []
+
     sorted_nodes = sorted(colored_nodes, key=lambda n: n["rank"], reverse=True)
-    
+
     cut_sequence = []
     for node in sorted_nodes:
         if node["rank"] > 1:
-            cut_sequence.append({
-                "t": "c",
-                "v": [[node["x"], node["y"]]]
-            })
-            
+            cut_sequence.append({"t": "c", "v": [[node["x"], node["y"]]]})
+
     return cut_sequence
 
 
 def get_neighbors(node):
-    return [(node[0] + 1, node[1]), (node[0] - 1, node[1]), (node[0], node[1] + 1), (node[0], node[1] - 1)]
+    return [
+        (node[0] + 1, node[1]),
+        (node[0] - 1, node[1]),
+        (node[0], node[1] + 1),
+        (node[0], node[1] - 1),
+    ]
 
 
 def normalize_coordinates(node_set):
@@ -102,7 +112,7 @@ def export_to_sqlite(G, canonical_data, rank):
 
     # 2. Generate the JSON string
     cut_seq = coloring_to_cut_sequence(colored_nodes)
-    
+
     # Transform cut_seq to match canonical shape
     transform = get_transformations()[canonical_data["transform_idx"]]
     dx = canonical_data["shift_x"]

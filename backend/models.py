@@ -13,7 +13,9 @@ class GridSolution(Base):
     """Best-known solution for a specific grid size."""
 
     __tablename__ = "grid_solutions"
-    __table_args__ = (UniqueConstraint("m", "n", "solver_name", name="uq_grid_solutions_m_n_solver"),)
+    __table_args__ = (
+        UniqueConstraint("m", "n", "solver_name", name="uq_grid_solutions_m_n_solver"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     m: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -35,7 +37,9 @@ class SubgraphDictionary(Base):
     is_optimal: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     best_cut_sequence: Mapped[object] = mapped_column(JSON, nullable=True)
     discovered_by: Mapped[str] = mapped_column(String, nullable=True)
-    last_updated = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=True)
+    last_updated = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now(), nullable=True
+    )
 
 
 class Issue(Base):

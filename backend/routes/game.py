@@ -23,16 +23,19 @@ from core_engine.hashing import generate_canonical_data
 router = APIRouter()
 
 
-
-
 @router.post("/submit_solution", response_model=SubmitResponse)
-def submit_solution(payload: SolutionCreate, token: str = Depends(verify_token), db: Session = Depends(get_db)) -> SubmitResponse:
+def submit_solution(
+    payload: SolutionCreate, token: str = Depends(verify_token), db: Session = Depends(get_db)
+) -> SubmitResponse:
     name_clean = payload.solver_name.strip().lower()
     if name_clean in ["computer", "god"] or "alphawolf" in name_clean:
         raise HTTPException(status_code=403, detail="Reserved system alias")
 
     from core_engine.replay_engine import canonicalize_grid_solution
-    canon_m, canon_n, canon_seq = canonicalize_grid_solution(payload.m, payload.n, payload.cut_sequence)
+
+    canon_m, canon_n, canon_seq = canonicalize_grid_solution(
+        payload.m, payload.n, payload.cut_sequence
+    )
 
     existing = (
         db.query(GridSolution)
@@ -46,9 +49,12 @@ def submit_solution(payload: SolutionCreate, token: str = Depends(verify_token),
 
     # ALWAYS update the subgraph dictionary and compute true rank
     computed_rank = update_subgraph_dictionary(db, canon_m, canon_n, canon_seq, payload.solver_name)
-    
+
     if computed_rank != payload.achieved_rank:
-        raise HTTPException(status_code=400, detail=f"Rank mismatch: client claimed {payload.achieved_rank}, but server computed {computed_rank}")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Rank mismatch: client claimed {payload.achieved_rank}, but server computed {computed_rank}",
+        )
 
     if existing is None:
         solution = GridSolution(
@@ -65,7 +71,9 @@ def submit_solution(payload: SolutionCreate, token: str = Depends(verify_token),
             return SubmitResponse(updated=True, solution=solution)
         except IntegrityError:
             db.rollback()
-            computed_rank = update_subgraph_dictionary(db, canon_m, canon_n, canon_seq, payload.solver_name)
+            computed_rank = update_subgraph_dictionary(
+                db, canon_m, canon_n, canon_seq, payload.solver_name
+            )
             existing = (
                 db.query(GridSolution)
                 .filter(
@@ -93,7 +101,13 @@ def submit_solution(payload: SolutionCreate, token: str = Depends(verify_token),
 
 
 @router.get("/solution/{m}/{n}", response_model=Optional[SolutionResponse])
-def get_solution(m: int, n: int, solver_name: Optional[str] = None, token: str = Depends(verify_token), db: Session = Depends(get_db)):
+def get_solution(
+    m: int,
+    n: int,
+    solver_name: Optional[str] = None,
+    token: str = Depends(verify_token),
+    db: Session = Depends(get_db),
+):
     query = db.query(GridSolution).filter(
         or_(
             (GridSolution.m == m) & (GridSolution.n == n),
@@ -106,7 +120,9 @@ def get_solution(m: int, n: int, solver_name: Optional[str] = None, token: str =
 
 
 @router.post("/check_shapes", response_model=CheckShapesResponse)
-def check_shapes(payload: CheckShapesRequest, token: str = Depends(verify_token), db: Session = Depends(get_db)) -> CheckShapesResponse:
+def check_shapes(
+    payload: CheckShapesRequest, token: str = Depends(verify_token), db: Session = Depends(get_db)
+) -> CheckShapesResponse:
     """
     For each subgraph in the request, generate a canonical hash and look up
     whether a known solution exists in the SubgraphDictionary.
@@ -118,12 +134,10 @@ def check_shapes(payload: CheckShapesRequest, token: str = Depends(verify_token)
     for subgraph in payload.subgraphs:
         canonical_data = generate_canonical_data(subgraph.vertices)
         canonical_results.append((subgraph.index, canonical_data))
-    
+
     # 2. Single batched DB query
     all_hashes = [cd["hash"] for _, cd in canonical_results]
-    entries = db.query(SubgraphDictionary).filter(
-        SubgraphDictionary.hash.in_(all_hashes)
-    ).all()
+    entries = db.query(SubgraphDictionary).filter(SubgraphDictionary.hash.in_(all_hashes)).all()
     entry_map = {e.hash: e for e in entries}
 
     # 3. Build results

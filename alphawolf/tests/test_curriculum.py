@@ -41,7 +41,7 @@ def test_hybrid_curriculum_sampling_distribution():
             {"max_size": 7, "fraction": 0.5, "name": "Stage 1 (Up to 7x7)"},
             {"max_size": 9, "fraction": 0.5, "name": "Stage 2 (Up to 9x9)"},
         ],
-        frontier_ratio=0.70
+        frontier_ratio=0.70,
     )
 
     samples = cm.sample_games(200, current_generation=1)
@@ -52,7 +52,9 @@ def test_hybrid_curriculum_sampling_distribution():
 
     # Allow probabilistic variance around 70/30 (e.g. between 60% and 80%)
     assert 110 <= frontier_count <= 170, f"Frontier count {frontier_count} out of expected range"
-    assert 30 <= foundation_count <= 90, f"Foundation count {foundation_count} out of expected range"
+    assert 30 <= foundation_count <= 90, (
+        f"Foundation count {foundation_count} out of expected range"
+    )
 
 
 def test_fast_track_mastery_advancement():
@@ -65,7 +67,7 @@ def test_fast_track_mastery_advancement():
             {"max_size": 5, "fraction": 0.5, "max_gens": 10},
             {"max_size": 7, "fraction": 0.5, "max_gens": 10},
         ],
-        success_threshold=0.80
+        success_threshold=0.80,
     )
 
     assert cm.current_stage_idx == 0
@@ -92,7 +94,7 @@ def test_stage_timeout_advancement():
             {"max_size": 5, "fraction": 0.5, "max_gens": 2},
             {"max_size": 7, "fraction": 0.5, "max_gens": 2},
         ],
-        success_threshold=0.80
+        success_threshold=0.80,
     )
 
     # Gen 1: poor results (0% success) -> should NOT advance
@@ -134,14 +136,17 @@ def test_curriculum_stage_ceiling_auto_sync():
     self_play_max_grid = 15
 
     # If not synchronized, CurriculumManager caps at 15
-    cm_unadjusted = CurriculumManager(mode="hybrid", min_grid=4, max_grid=self_play_max_grid, stages=stages)
+    cm_unadjusted = CurriculumManager(
+        mode="hybrid", min_grid=4, max_grid=self_play_max_grid, stages=stages
+    )
     cm_unadjusted.current_stage_idx = 1
     assert cm_unadjusted.current_max_size == 15  # The silent clamping bug
 
     # When synchronized as done in train.py:
     stages_max = max(s.get("max_size", 4) for s in stages)
     self_play_max_grid = max(self_play_max_grid, stages_max)
-    cm_synced = CurriculumManager(mode="hybrid", min_grid=4, max_grid=self_play_max_grid, stages=stages)
+    cm_synced = CurriculumManager(
+        mode="hybrid", min_grid=4, max_grid=self_play_max_grid, stages=stages
+    )
     cm_synced.current_stage_idx = 1
     assert cm_synced.current_max_size == 20  # Successfully expanded to 20 without clamping
-

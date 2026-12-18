@@ -31,7 +31,7 @@ def test_gnn_forward_and_node_level_logits():
     assert pyg_data1.x.shape == (24, 8)  # 25 - 1 cut = 24 active nodes, 8 features
     assert pyg_data1.coords.shape == (24, 2)
     assert pyg_data1.legal_mask.shape == (24,)
-    
+
     p_logits1, v1 = net(pyg_data1)
     assert p_logits1.shape == (24,)
     assert v1.shape == (1, 1)
@@ -39,7 +39,7 @@ def test_gnn_forward_and_node_level_logits():
     # 2. PyG Batching with variable graph sizes
     pyg_data2 = env2.to_pyg_data()
     assert pyg_data2.x.shape == (49, 8)  # 7x7 = 49 active nodes, 8 features
-    
+
     batch = Batch.from_data_list([pyg_data1, pyg_data2])
     total_nodes = 24 + 49
     p_logits_batch, v_batch = net(batch)
@@ -64,8 +64,8 @@ def test_gnn_variable_sized_batch_forward_and_backward():
     env_7x7 = HowlEnv(7, 7)
     env_15x15 = HowlEnv(15, 15)
 
-    data1 = env_4x4.to_pyg_data()    # 16 nodes
-    data2 = env_7x7.to_pyg_data()    # 49 nodes
+    data1 = env_4x4.to_pyg_data()  # 16 nodes
+    data2 = env_7x7.to_pyg_data()  # 49 nodes
     data3 = env_15x15.to_pyg_data()  # 225 nodes
 
     # Set uniform target policies matching each graph's active node count
@@ -91,7 +91,7 @@ def test_gnn_variable_sized_batch_forward_and_backward():
         log_probs = pyg_utils.softmax(node_p_logits, batch.batch).clamp(min=1e-12).log()
         policy_loss = -torch.sum(batch.node_pi * log_probs) / batch.num_graphs
         value_loss = F.mse_loss(v_pred.squeeze(-1), batch.v.squeeze(-1))
-        
+
         # Maintain 0.5 value loss weighting ratio
         loss = policy_loss + 0.5 * value_loss
 
@@ -158,7 +158,9 @@ def test_virtual_node_message_propagation():
         p_mod_no_vn, _ = net_no_vn(pyg_mod)
 
     # 2 hops can only reach up to node 2. Node 19 must be completely unaffected
-    assert torch.allclose(p_base_no_vn[19], p_mod_no_vn[19], atol=1e-5), "Without VN, 2 layers should not reach node 19"
+    assert torch.allclose(p_base_no_vn[19], p_mod_no_vn[19], atol=1e-5), (
+        "Without VN, 2 layers should not reach node 19"
+    )
 
     # 2. 2-layer GNN WITH virtual node: node 0 broadcasts to virtual node, which reaches node 19 in layer 2!
     net_vn = AlphaWolfGNN(hidden_channels=32, num_layers=2, use_virtual_node=True)
@@ -169,7 +171,9 @@ def test_virtual_node_message_propagation():
         p_mod_vn, _ = net_vn(pyg_mod)
 
     # Node 19 MUST receive the broadcast and change its output logit
-    assert not torch.allclose(p_base_vn[19], p_mod_vn[19], atol=1e-4), "With VN, node 19 must receive global broadcast"
+    assert not torch.allclose(p_base_vn[19], p_mod_vn[19], atol=1e-4), (
+        "With VN, node 19 must receive global broadcast"
+    )
 
 
 def test_multiscale_pooling_mass_distinction():

@@ -10,11 +10,13 @@ from core_engine.hashing import generate_canonical_hash
 
 _DEFAULT_DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../backend/howl.db"))
 
+
 def get_db_path():
-    path = os.environ.get("DATABASE_URL", DB_PATH if 'DB_PATH' in globals() else _DEFAULT_DB_PATH)
+    path = os.environ.get("DATABASE_URL", DB_PATH if "DB_PATH" in globals() else _DEFAULT_DB_PATH)
     if path.startswith("sqlite:///"):
         path = path.replace("sqlite:///", "")
     return path
+
 
 DB_PATH = get_db_path()
 
@@ -32,8 +34,10 @@ _read_conn = None
 _read_conn_pid = None
 _read_conn_path = None
 
+
 def get_db_connection():
     return sqlite3.connect(get_db_path())
+
 
 def _get_read_connection():
     global _read_conn, _read_conn_pid, _read_conn_path
@@ -45,9 +49,11 @@ def _get_read_connection():
         _read_conn_path = db_path
     return _read_conn
 
+
 def _invalidate_cache(shape_hash: str):
     _miss_cache.clear()
     _hit_cache.pop(shape_hash, None)
+
 
 def query_tablebase(fragments: list) -> dict:
     """
@@ -88,10 +94,7 @@ def query_tablebase(fragments: list) -> dict:
         rows = cursor.fetchall()
         found = set()
         for r_hash, best_rank, is_optimal in rows:
-            entry = {
-                "best_rank": best_rank,
-                "is_optimal": bool(is_optimal)
-            }
+            entry = {"best_rank": best_rank, "is_optimal": bool(is_optimal)}
             results[r_hash] = entry
             _hit_cache[r_hash] = entry
             found.add(r_hash)
@@ -104,6 +107,7 @@ def query_tablebase(fragments: list) -> dict:
 
     return results
 
+
 def insert_or_update_rank4_induction(shape_hash: str, rank: int, sequence: list):
     """
     Inserts a newly discovered Rank 4 shape into the tablebase as officially optimal.
@@ -114,7 +118,7 @@ def insert_or_update_rank4_induction(shape_hash: str, rank: int, sequence: list)
     conn = get_db_connection()
     cursor = conn.cursor()
     import json
-    
+
     try:
         cursor.execute(
             """
@@ -126,29 +130,36 @@ def insert_or_update_rank4_induction(shape_hash: str, rank: int, sequence: list)
                 discovered_by=excluded.discovered_by
             WHERE excluded.best_rank < subgraph_dictionary.best_rank
             """,
-            (shape_hash, rank, True, "alphawolf")
+            (shape_hash, rank, True, "alphawolf"),
         )
         conn.commit()
         _invalidate_cache(shape_hash)
     finally:
         conn.close()
 
-def upsert_subgraph(shape_hash: str, shape_str: str, best_rank: int, best_cut_sequence: list, discovered_by="alphawolf"):
+
+def upsert_subgraph(
+    shape_hash: str,
+    shape_str: str,
+    best_rank: int,
+    best_cut_sequence: list,
+    discovered_by="alphawolf",
+):
     """
     Inserts or updates a subgraph ranking discovery.
     """
     conn = get_db_connection()
     cursor = conn.cursor()
     import json
-    
+
     is_optimal = bool(best_rank <= 4)
     sequence_json = json.dumps(best_cut_sequence)
-    
+
     try:
         # Check if hash exists
         cursor.execute("SELECT best_rank FROM subgraph_dictionary WHERE hash = ?", (shape_hash,))
         row = cursor.fetchone()
-        
+
         if row is None:
             # Insert new
             cursor.execute(
@@ -156,7 +167,7 @@ def upsert_subgraph(shape_hash: str, shape_str: str, best_rank: int, best_cut_se
                 INSERT INTO subgraph_dictionary (hash, shape_str, best_rank, is_optimal, best_cut_sequence, discovered_by, last_updated)
                 VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                 """,
-                (shape_hash, shape_str, best_rank, is_optimal, sequence_json, discovered_by)
+                (shape_hash, shape_str, best_rank, is_optimal, sequence_json, discovered_by),
             )
         else:
             existing_rank = row[0]
@@ -168,7 +179,7 @@ def upsert_subgraph(shape_hash: str, shape_str: str, best_rank: int, best_cut_se
                     SET shape_str = COALESCE(shape_str, ?), best_rank = ?, is_optimal = ?, best_cut_sequence = ?, discovered_by = ?, last_updated = CURRENT_TIMESTAMP
                     WHERE hash = ?
                     """,
-                    (shape_str, best_rank, is_optimal, sequence_json, discovered_by, shape_hash)
+                    (shape_str, best_rank, is_optimal, sequence_json, discovered_by, shape_hash),
                 )
             else:
                 # Rank is same or worse, but we might still need to backfill shape_str
@@ -178,41 +189,45 @@ def upsert_subgraph(shape_hash: str, shape_str: str, best_rank: int, best_cut_se
                     SET shape_str = ?
                     WHERE hash = ? AND shape_str IS NULL
                     """,
-                    (shape_str, shape_hash)
+                    (shape_str, shape_hash),
                 )
         conn.commit()
         _invalidate_cache(shape_hash)
     finally:
         conn.close()
 
-def upsert_grid_solution(m: int, n: int, rank: int, cut_sequence: list, solver_name: str = "alphawolf"):
+
+def upsert_grid_solution(
+    m: int, n: int, rank: int, cut_sequence: list, solver_name: str = "alphawolf"
+):
     """
     Inserts or updates a full grid solution in the leaderboard table.
     Enforces canonical orientation (m >= n).
     """
     from core_engine.replay_engine import canonicalize_grid_solution
+
     m, n, cut_sequence = canonicalize_grid_solution(m, n, cut_sequence)
 
     conn = get_db_connection()
     cursor = conn.cursor()
     import json
-    
+
     sequence_json = json.dumps(cut_sequence)
-    
+
     try:
         cursor.execute(
-            "SELECT rank FROM grid_solutions WHERE m = ? AND n = ? AND solver_name = ?", 
-            (m, n, solver_name)
+            "SELECT rank FROM grid_solutions WHERE m = ? AND n = ? AND solver_name = ?",
+            (m, n, solver_name),
         )
         row = cursor.fetchone()
-        
+
         if row is None:
             cursor.execute(
                 """
                 INSERT INTO grid_solutions (m, n, rank, solver_name, cut_sequence, created_at)
                 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                 """,
-                (m, n, rank, solver_name, sequence_json)
+                (m, n, rank, solver_name, sequence_json),
             )
         else:
             existing_rank = row[0]
@@ -223,18 +238,20 @@ def upsert_grid_solution(m: int, n: int, rank: int, cut_sequence: list, solver_n
                     SET rank = ?, cut_sequence = ?, created_at = CURRENT_TIMESTAMP
                     WHERE m = ? AND n = ? AND solver_name = ?
                     """,
-                    (rank, sequence_json, m, n, solver_name)
+                    (rank, sequence_json, m, n, solver_name),
                 )
         conn.commit()
     finally:
         conn.close()
 
 
-def validate_and_upsert_solution(m: int, n: int, final_rank: int, final_sequence: list, solver_name: str = "alphawolf") -> bool:
+def validate_and_upsert_solution(
+    m: int, n: int, final_rank: int, final_sequence: list, solver_name: str = "alphawolf"
+) -> bool:
     """
     Strict validation gatekeeper: passes final_sequence through the replay engine
     before writing any data to SQLite. Enforces canonical orientation (m >= n).
-    
+
     If the replay reconstruction succeeds and root_rank == final_rank, all extracted
     canonical subgraphs and the full grid solution are persisted.
     Returns True if valid and saved, False if rejected.
@@ -250,7 +267,9 @@ def validate_and_upsert_solution(m: int, n: int, final_rank: int, final_sequence
     try:
         ranks_dict, root_rank = replay_and_extract_subgraphs(m, n, final_sequence)
         if root_rank >= 999999 or root_rank != final_rank:
-            print(f"Warning: Replay validation rejected solution for {m}x{n} (computed {final_rank} != replay {root_rank})")
+            print(
+                f"Warning: Replay validation rejected solution for {m}x{n} (computed {final_rank} != replay {root_rank})"
+            )
             return False
 
         for can_hash, data in ranks_dict.items():
@@ -259,7 +278,7 @@ def validate_and_upsert_solution(m: int, n: int, final_rank: int, final_sequence
                 shape_str=data.get("shape_str"),
                 best_rank=data["rank"],
                 best_cut_sequence=data["sequence"],
-                discovered_by=solver_name
+                discovered_by=solver_name,
             )
 
         upsert_grid_solution(m, n, final_rank, final_sequence, solver_name=solver_name)
@@ -267,4 +286,3 @@ def validate_and_upsert_solution(m: int, n: int, final_rank: int, final_sequence
     except Exception as e:
         print(f"Warning: Replay validation failed for {m}x{n}: {e}")
         return False
-

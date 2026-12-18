@@ -24,6 +24,7 @@ class HowlEnv(gym.Env):
     Supports arbitrary dynamic grid dimensions (m x n), 9-channel D4-invariant features,
     and 8-adjacent perimeter action masking.
     """
+
     def __init__(self, m: int, n: int, generate: bool = True):
         super().__init__()
         self.m = m
@@ -90,8 +91,14 @@ class HowlEnv(gym.Env):
         V_len = len(component)
         if V_len == 0:
             return {
-                "deg_orth": {}, "deg_diag": {}, "depth": {}, "radial": {},
-                "split_balance": {}, "frontier": {}, "ar": 0.0, "solidity": 0.0
+                "deg_orth": {},
+                "deg_diag": {},
+                "depth": {},
+                "radial": {},
+                "split_balance": {},
+                "frontier": {},
+                "ar": 0.0,
+                "solidity": 0.0,
             }
 
         diag_deltas = [(-1, -1), (-1, 1), (1, -1), (1, 1)]
@@ -122,14 +129,18 @@ class HowlEnv(gym.Env):
                     queue.append(neighbor)
 
         max_depth = max(depth_map.values()) if depth_map else 0
-        depth_norm_map = {v: (0.0 if max_depth == 0 else depth_map.get(v, 0) / max_depth) for v in component}
+        depth_norm_map = {
+            v: (0.0 if max_depth == 0 else depth_map.get(v, 0) / max_depth) for v in component
+        }
 
         # 4. radial_center_dist
         xc = sum(v[0] for v in component) / V_len
         yc = sum(v[1] for v in component) / V_len
         r_map = {v: math.hypot(v[0] - xc, v[1] - yc) for v in component}
         r_max = max(r_map.values()) if r_map else 0.0
-        radial_norm_map = {v: (0.0 if (r_max < 1e-6 or V_len <= 1) else r_map[v] / r_max) for v in component}
+        radial_norm_map = {
+            v: (0.0 if (r_max < 1e-6 or V_len <= 1) else r_map[v] / r_max) for v in component
+        }
 
         # 5. tarjan_split_balance
         split_balance_map = self._tarjan_split_balances(component)
@@ -154,7 +165,9 @@ class HowlEnv(gym.Env):
                     if nb in component and nb not in frontier_dist:
                         frontier_dist[nb] = d + 1
                         frontier_queue.append(nb)
-            frontier_map = {v: (1.0 / frontier_dist[v] if v in frontier_dist else 0.0) for v in component}
+            frontier_map = {
+                v: (1.0 / frontier_dist[v] if v in frontier_dist else 0.0) for v in component
+            }
 
         # 7. Aspect ratio & 8. Solidity
         xs = [v[0] for v in component]
@@ -172,7 +185,7 @@ class HowlEnv(gym.Env):
             "split_balance": split_balance_map,
             "frontier": frontier_map,
             "ar": aspect_ratio,
-            "solidity": solidity
+            "solidity": solidity,
         }
 
     def _tarjan_split_balances(self, component: Set[Vertex]) -> Dict[Vertex, float]:
@@ -308,7 +321,9 @@ class HowlEnv(gym.Env):
             edge_index = torch.zeros((2, 0), dtype=torch.long, device=device)
             coords = torch.zeros((0, 2), dtype=torch.long, device=device)
             legal_mask = torch.zeros((0,), dtype=torch.bool, device=device)
-            return Data(x=x, edge_index=edge_index, coords=coords, legal_mask=legal_mask, m=self.m, n=self.n)
+            return Data(
+                x=x, edge_index=edge_index, coords=coords, legal_mask=legal_mask, m=self.m, n=self.n
+            )
 
         coord_to_idx = {v: i for i, v in enumerate(active_vertices)}
         coords_tensor = torch.tensor(active_vertices, dtype=torch.long, device=device)
@@ -332,16 +347,18 @@ class HowlEnv(gym.Env):
 
         for v in active_vertices:
             f = v_to_feats[v]
-            node_feats.append([
-                f["deg_orth"][v],
-                f["deg_diag"][v],
-                f["depth"][v],
-                f["radial"][v],
-                f["split_balance"][v],
-                f["frontier"][v],
-                f["ar"],
-                f["solidity"]
-            ])
+            node_feats.append(
+                [
+                    f["deg_orth"][v],
+                    f["deg_diag"][v],
+                    f["depth"][v],
+                    f["radial"][v],
+                    f["split_balance"][v],
+                    f["frontier"][v],
+                    f["ar"],
+                    f["solidity"],
+                ]
+            )
 
             idx_u = coord_to_idx[v]
             for neighbor in adjacency[v]:
@@ -356,7 +373,14 @@ class HowlEnv(gym.Env):
         else:
             edge_index = torch.zeros((2, 0), dtype=torch.long, device=device)
 
-        return Data(x=x_tensor, edge_index=edge_index, coords=coords_tensor, legal_mask=legal_mask, m=self.m, n=self.n)
+        return Data(
+            x=x_tensor,
+            edge_index=edge_index,
+            coords=coords_tensor,
+            legal_mask=legal_mask,
+            m=self.m,
+            n=self.n,
+        )
 
     def _articulation_points(self) -> Set[Vertex]:
         """Legacy helper returning articulation point coordinates."""

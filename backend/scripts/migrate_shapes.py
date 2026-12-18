@@ -14,17 +14,22 @@ from core_engine.replay_engine import replay_and_extract_subgraphs
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
+
 def migrate_shapes():
     db: Session = SessionLocal()
     try:
         # 1. Ensure the column exists (useful if Alembic isn't used or DB was just updated)
         try:
-            db.execute(text("ALTER TABLE subgraph_dictionary ADD COLUMN IF NOT EXISTS shape_str TEXT;"))
+            db.execute(
+                text("ALTER TABLE subgraph_dictionary ADD COLUMN IF NOT EXISTS shape_str TEXT;")
+            )
             db.commit()
             logger.info("Ensured shape_str column exists in subgraph_dictionary.")
         except Exception as e:
             db.rollback()
-            logger.warning(f"Could not automatically add shape_str column (might already exist or SQLite syntax): {e}")
+            logger.warning(
+                f"Could not automatically add shape_str column (might already exist or SQLite syntax): {e}"
+            )
 
         # 2. Fetch all GridSolutions
         solutions = db.query(GridSolution).all()
@@ -48,20 +53,22 @@ def migrate_shapes():
             for canonical_hash, data in ranks_dict.items():
                 if canonical_hash in seen_hashes:
                     continue
-                
+
                 shape_str = data.get("shape_str")
                 if not shape_str:
                     continue
-                
+
                 # We do a direct UPDATE query to be fast
                 result = db.execute(
-                    text("UPDATE subgraph_dictionary SET shape_str = :shape_str WHERE hash = :hash AND shape_str IS NULL"),
-                    {"shape_str": shape_str, "hash": canonical_hash}
+                    text(
+                        "UPDATE subgraph_dictionary SET shape_str = :shape_str WHERE hash = :hash AND shape_str IS NULL"
+                    ),
+                    {"shape_str": shape_str, "hash": canonical_hash},
                 )
-                
+
                 if result.rowcount > 0:
                     updated_count += result.rowcount
-                    
+
                 seen_hashes.add(canonical_hash)
 
         db.commit()
@@ -72,6 +79,7 @@ def migrate_shapes():
         db.rollback()
     finally:
         db.close()
+
 
 if __name__ == "__main__":
     migrate_shapes()

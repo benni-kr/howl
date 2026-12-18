@@ -138,19 +138,18 @@ def filter_and_deduplicate(fragments: List[GridGraph]) -> Tuple[List[GridGraph],
     seen_hashes = set()
     unique_fragments = []
     duplicate_fragments = []
-    
+
     for frag in fragments:
         if not frag.vertices:
             continue
         # Convert vertices (x, y) tuples to list of dicts for the hashing function
         verts = [{"x": x, "y": y} for x, y in frag.vertices]
         can_hash = generate_canonical_hash(verts)
-        
+
         if can_hash not in seen_hashes:
             seen_hashes.add(can_hash)
             unique_fragments.append(frag)
         else:
             duplicate_fragments.append(frag)
-            
-    return unique_fragments, duplicate_fragments
 
+    return unique_fragments, duplicate_fragments

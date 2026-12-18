@@ -11,10 +11,10 @@ Coordinate = Tuple[int, int]
 Edge = Tuple[Coordinate, Coordinate]
 
 
-
 class LoginRequest(BaseModel):
     username: str
     password: str
+
 
 class SolutionCreate(BaseModel):
     """Payload for POST /api/submit_solution.
@@ -43,18 +43,12 @@ class SolutionCreate(BaseModel):
             raise ValueError("cut_sequence must be a list")
         for i, action in enumerate(v):
             if not isinstance(action, dict):
-                raise ValueError(
-                    f"cut_sequence[{i}]: expected dict, got {type(action).__name__}"
-                )
+                raise ValueError(f"cut_sequence[{i}]: expected dict, got {type(action).__name__}")
             t = action.get("t")
             if t not in ("c", "v", "i", "s"):
-                raise ValueError(
-                    f"cut_sequence[{i}]: 't' must be 'c', 'v', 'i', or 's', got {t!r}"
-                )
+                raise ValueError(f"cut_sequence[{i}]: 't' must be 'c', 'v', 'i', or 's', got {t!r}")
             if "v" not in action or not isinstance(action["v"], list):
-                raise ValueError(
-                    f"cut_sequence[{i}]: must have 'v' as a list of [x, y] pairs"
-                )
+                raise ValueError(f"cut_sequence[{i}]: must have 'v' as a list of [x, y] pairs")
         return v
 
 
@@ -79,17 +73,20 @@ class SubmitResponse(BaseModel):
 
 class SubgraphVertices(BaseModel):
     """A single subgraph identified by an index and its vertex list."""
+
     index: int
     vertices: List[Dict[str, int]]
 
 
 class CheckShapesRequest(BaseModel):
     """Payload for POST /api/check_shapes."""
+
     subgraphs: List[SubgraphVertices]
 
 
 class ShapeResult(BaseModel):
     """Result for a single subgraph lookup."""
+
     index: int
     hash: str
     shape_str: Optional[str] = None
@@ -103,6 +100,7 @@ class ShapeResult(BaseModel):
 
 class CheckShapesResponse(BaseModel):
     """Response for POST /api/check_shapes."""
+
     results: List[ShapeResult]
 
 
@@ -112,12 +110,14 @@ class IssueCreate(BaseModel):
     influenced_runs: Optional[str] = None
     created_by: str
 
+
 class IssueUpdate(BaseModel):
     type: Optional[str] = None
     description: Optional[str] = None
     influenced_runs: Optional[str] = None
     status: Optional[str] = None
     last_changed_by: str
+
 
 class IssueResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)

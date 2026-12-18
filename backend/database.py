@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dotenv import load_dotenv
+
 load_dotenv()
 
 
@@ -20,9 +21,7 @@ if SQLALCHEMY_DATABASE_URL.startswith("postgres://"):
 # Check same thread is only needed for sqlite
 connect_args = {"check_same_thread": False} if SQLALCHEMY_DATABASE_URL.startswith("sqlite") else {}
 
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args=connect_args
-)
+engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args=connect_args)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 

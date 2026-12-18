@@ -11,6 +11,7 @@ Usage:
   # Production (PostgreSQL):
   DATABASE_URL="postgresql://..." python3 scripts/migrate_sequences.py
 """
+
 import os
 import sys
 import json
@@ -63,7 +64,9 @@ def migrate():
     print("=" * 60)
 
     rows = session.execute(
-        text("SELECT hash, best_cut_sequence FROM subgraph_dictionary WHERE best_cut_sequence IS NOT NULL")
+        text(
+            "SELECT hash, best_cut_sequence FROM subgraph_dictionary WHERE best_cut_sequence IS NOT NULL"
+        )
     ).fetchall()
 
     sub_updated = 0
@@ -82,7 +85,7 @@ def migrate():
             compact = _normalize_sequence(seq)
             session.execute(
                 text("UPDATE subgraph_dictionary SET best_cut_sequence = :seq WHERE hash = :h"),
-                {"seq": json.dumps(compact), "h": hash_val}
+                {"seq": json.dumps(compact), "h": hash_val},
             )
             sub_updated += 1
         except Exception as e:
@@ -116,7 +119,7 @@ def migrate():
             compact = _normalize_sequence(seq)
             session.execute(
                 text("UPDATE grid_solutions SET cut_sequence = :seq WHERE id = :id"),
-                {"seq": json.dumps(compact), "id": sol_id}
+                {"seq": json.dumps(compact), "id": sol_id},
             )
             sol_updated += 1
         except Exception as e:

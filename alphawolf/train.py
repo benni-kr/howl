@@ -18,11 +18,18 @@ sys.path.insert(0, os.path.dirname(__file__))
 from logger import TrainingLogger
 from models.net import AlphaWolfNet, grid_tensor_to_pyg_data
 from envs.howl_env import HowlEnv, MAX_ROWS, MAX_COLS
-from db.tablebase import query_tablebase, insert_or_update_rank4_induction, upsert_subgraph, upsert_grid_solution, validate_and_upsert_solution
+from db.tablebase import (
+    query_tablebase,
+    insert_or_update_rank4_induction,
+    upsert_subgraph,
+    upsert_grid_solution,
+    validate_and_upsert_solution,
+)
 from core_engine.hashing import generate_canonical_hash, generate_canonical_data
 from core_engine.graph_logic import GridGraph
 
 C_PUCT = 1.0
+
 
 def clone_env(src_env, current_cuts=None):
     """Copy an env by duplicating its adjacency map. Much cheaper than
@@ -34,46 +41,49 @@ def clone_env(src_env, current_cuts=None):
     sim_env.cuts_in_turn = set(src_env.cuts_in_turn)
     return sim_env
 
+
 def clone_env_from_obs(obs, m, n, current_cuts=0):
     sim_env = HowlEnv(m, n, generate=False)
     active_coords = np.argwhere(obs[0] == 1)
     for x, y in active_coords:
         sim_env.graph._add_vertex((int(x), int(y)))
-        
+
     for x, y in sim_env.graph.vertices:
         for dx, dy in [(0, 1), (1, 0)]:
-            if (x+dx, y+dy) in sim_env.graph.vertices:
-                sim_env.graph._add_edge((x, y), (x+dx, y+dy))
-                
+            if (x + dx, y + dy) in sim_env.graph.vertices:
+                sim_env.graph._add_edge((x, y), (x + dx, y + dy))
+
     sim_env.cuts_made = current_cuts
     sim_env.cuts_in_turn = set()
     return sim_env
+
 
 def evaluate_fragment_rank(frag, m, n, net):
     verts = [{"x": x, "y": y} for x, y in frag.vertices]
     can_hash = generate_canonical_hash(verts)
     db_res_dict = query_tablebase([can_hash])
     db_res = db_res_dict.get(can_hash)
-    
-    if db_res and (db_res['is_optimal'] or db_res['best_rank'] <= 3):
-        return float(db_res['best_rank'])
-        
+
+    if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+        return float(db_res["best_rank"])
+
     frag_env = HowlEnv(m, n, generate=False)
     frag_env.graph = frag
     frag_obs = frag_env._get_obs()
-        
+
     with torch.no_grad():
         state_tensor = torch.tensor(frag_obs, dtype=torch.float32).unsqueeze(0)
         state_tensor = state_tensor.to(next(net.parameters()).device)
         _, v = net(state_tensor)
         nn_val = v.item()
-        
-    if db_res and not db_res['is_optimal']:
-        nn_val = min(nn_val, float(db_res['best_rank']))
+
+    if db_res and not db_res["is_optimal"]:
+        nn_val = min(nn_val, float(db_res["best_rank"]))
     else:
         nn_val = max(nn_val, 4.0)
-        
+
     return nn_val
+
 
 class MCTSNode:
     def __init__(self, state, parent=None, prior=0.0):
@@ -96,9 +106,11 @@ class MCTSNode:
             return 0.0
         return self.value_sum / self.visit_count
 
+
 # Rank-units penalty a node picks up per in-flight simulation, steering
 # concurrently collected simulations toward different branches (we minimize).
 VIRTUAL_LOSS_PENALTY = 1.0
+
 
 def ucb_score(parent: MCTSNode, child: MCTSNode) -> float:
     parent_visits = parent.visit_count + parent.virtual_loss
@@ -114,37 +126,56 @@ def ucb_score(parent: MCTSNode, child: MCTSNode) -> float:
         q = base_q
     return q - prior_score
 
-def mcts_search(root_state, net, env, num_simulations=100, add_exploration_noise=True, batch_size=8, enable_perimeter_mask=True):
+
+def mcts_search(
+    root_state,
+    net,
+    env,
+    num_simulations=100,
+    add_exploration_noise=True,
+    batch_size=8,
+    enable_perimeter_mask=True,
+):
     root = MCTSNode(root_state)
-    
+
     net.eval()
     with torch.no_grad():
-        root_data = env.to_pyg_data(device=next(net.parameters()).device, perimeter_only=enable_perimeter_mask)
+        root_data = env.to_pyg_data(
+            device=next(net.parameters()).device, perimeter_only=enable_perimeter_mask
+        )
         p_logits, v = net(root_data)
-        
+
         # Single-graph node softmax with perimeter action masking
         masked_p_logits = p_logits.clone()
-        if hasattr(root_data, "legal_mask") and root_data.legal_mask is not None and root_data.legal_mask.numel() > 0:
+        if (
+            hasattr(root_data, "legal_mask")
+            and root_data.legal_mask is not None
+            and root_data.legal_mask.numel() > 0
+        ):
             masked_p_logits[~root_data.legal_mask] = -1e9
         p_probs = F.softmax(masked_p_logits, dim=0).cpu().numpy()
-        
+
         root.value_sum = v.item()
         root.visit_count = 1
         root.is_expanded = True
-        
+
         coords = [(int(x), int(y)) for x, y in root_data.coords.cpu().numpy()]
-        legal_mask_np = root_data.legal_mask.cpu().numpy() if (hasattr(root_data, "legal_mask") and root_data.legal_mask is not None) else np.ones(len(coords), dtype=bool)
+        legal_mask_np = (
+            root_data.legal_mask.cpu().numpy()
+            if (hasattr(root_data, "legal_mask") and root_data.legal_mask is not None)
+            else np.ones(len(coords), dtype=bool)
+        )
         legal_indices = [idx for idx in range(len(coords)) if legal_mask_np[idx]]
         num_legal = len(legal_indices)
-        
+
         if add_exploration_noise and num_legal > 0:
             epsilon = 0.25
-            alpha = max(10.0 / num_legal, 0.1) # Safe fallback
+            alpha = max(10.0 / num_legal, 0.1)  # Safe fallback
             noise = np.random.dirichlet([alpha] * num_legal)
         else:
             epsilon = 0.0
             noise = np.zeros(num_legal)
-            
+
         for k, idx in enumerate(legal_indices):
             coord = coords[idx]
             prior = (1 - epsilon) * float(p_probs[idx]) + epsilon * float(noise[k])
@@ -170,8 +201,7 @@ def mcts_search(root_state, net, env, num_simulations=100, add_exploration_noise
 
             while node.is_expanded and not node.is_terminal:
                 best_action, best_child = min(
-                    node.children.items(),
-                    key=lambda item: (ucb_score(node, item[1]), item[0])
+                    node.children.items(), key=lambda item: (ucb_score(node, item[1]), item[0])
                 )
                 node = best_child
                 search_path.append(node)
@@ -181,8 +211,12 @@ def mcts_search(root_state, net, env, num_simulations=100, add_exploration_noise
                     node.is_terminal = True
                     if "fragments" in info and info["fragments"]:
                         # Fragment NN evaluations are deferred into the batch
-                        entry = {"kind": "fragments", "node": node,
-                                 "fragments": info["fragments"], "cuts": sim_env.cuts_made}
+                        entry = {
+                            "kind": "fragments",
+                            "node": node,
+                            "fragments": info["fragments"],
+                            "cuts": sim_env.cuts_made,
+                        }
                     else:
                         node.terminal_rank = sim_env.cuts_made
 
@@ -205,15 +239,20 @@ def mcts_search(root_state, net, env, num_simulations=100, add_exploration_noise
                         can_hash = generate_canonical_hash(verts)
                         db_res = query_tablebase([can_hash]).get(can_hash)
 
-                        if db_res and (db_res['is_optimal'] or db_res['best_rank'] <= 3):
-                            value = db_res['best_rank'] + sim_env.cuts_made
+                        if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+                            value = db_res["best_rank"] + sim_env.cuts_made
                             node.is_terminal = True
                             node.terminal_rank = value
                             entry = {"kind": "value", "value": value}
                         else:
                             pyg_data = sim_env.to_pyg_data(perimeter_only=enable_perimeter_mask)
-                            entry = {"kind": "expand", "node": node, "pyg_data": pyg_data,
-                                     "db_res": db_res, "cuts": sim_env.cuts_made}
+                            entry = {
+                                "kind": "expand",
+                                "node": node,
+                                "pyg_data": pyg_data,
+                                "db_res": db_res,
+                                "cuts": sim_env.cuts_made,
+                            }
                             scheduled[id(node)] = len(pending)
 
             entry["path"] = search_path
@@ -236,13 +275,15 @@ def mcts_search(root_state, net, env, num_simulations=100, add_exploration_noise
                     frag_hash = generate_canonical_hash(verts)
                     db_res = query_tablebase([frag_hash]).get(frag_hash)
                     e["frag_db"].append(db_res)
-                    if db_res and (db_res['is_optimal'] or db_res['best_rank'] <= 3):
-                        e["frag_values"][j] = float(db_res['best_rank'])
+                    if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+                        e["frag_values"][j] = float(db_res["best_rank"])
                     else:
                         frag_env = HowlEnv(env.m, env.n, generate=False)
                         frag_env.graph = frag
                         slots.append((i, "frag", j))
-                        pyg_data_batch.append(frag_env.to_pyg_data(perimeter_only=enable_perimeter_mask))
+                        pyg_data_batch.append(
+                            frag_env.to_pyg_data(perimeter_only=enable_perimeter_mask)
+                        )
 
         node_probs_all = v_batch = batch_indices = None
         if pyg_data_batch:
@@ -250,8 +291,9 @@ def mcts_search(root_state, net, env, num_simulations=100, add_exploration_noise
                 batch = Batch.from_data_list(pyg_data_batch).to(device)
                 p_logits, v = net(batch)
                 import torch_geometric.utils as pyg_utils
+
                 masked_batch_logits = p_logits.clone()
-                if hasattr(batch, 'legal_mask') and batch.legal_mask is not None:
+                if hasattr(batch, "legal_mask") and batch.legal_mask is not None:
                     masked_batch_logits[~batch.legal_mask] = -1e9
                 node_probs_all = pyg_utils.softmax(masked_batch_logits, batch.batch).cpu().numpy()
                 v_batch = v.squeeze(-1).cpu().numpy()
@@ -263,8 +305,8 @@ def mcts_search(root_state, net, env, num_simulations=100, add_exploration_noise
                 node = e["node"]
                 db_res = e["db_res"]
                 nn_val = float(v_batch[s_idx])
-                if db_res and not db_res['is_optimal']:
-                    nn_val = min(nn_val, float(db_res['best_rank']))
+                if db_res and not db_res["is_optimal"]:
+                    nn_val = min(nn_val, float(db_res["best_rank"]))
                 elif not db_res:
                     nn_val = max(nn_val, 4.0)
                 e["value"] = nn_val + e["cuts"]
@@ -273,15 +315,21 @@ def mcts_search(root_state, net, env, num_simulations=100, add_exploration_noise
                 leaf_data = pyg_data_batch[s_idx]
                 leaf_coords = [(int(x), int(y)) for x, y in leaf_data.coords.cpu().numpy()]
                 slot_probs = node_probs_all[batch_indices == s_idx]
-                leaf_legal = leaf_data.legal_mask.cpu().numpy() if (hasattr(leaf_data, 'legal_mask') and leaf_data.legal_mask is not None) else np.ones(len(leaf_coords), dtype=bool)
+                leaf_legal = (
+                    leaf_data.legal_mask.cpu().numpy()
+                    if (hasattr(leaf_data, "legal_mask") and leaf_data.legal_mask is not None)
+                    else np.ones(len(leaf_coords), dtype=bool)
+                )
                 for idx, coord in enumerate(leaf_coords):
                     if leaf_legal[idx]:
-                        node.children[coord] = MCTSNode(state=None, parent=node, prior=float(slot_probs[idx]))
+                        node.children[coord] = MCTSNode(
+                            state=None, parent=node, prior=float(slot_probs[idx])
+                        )
             else:
                 db_res = e["frag_db"][j]
                 nn_val = float(v_batch[s_idx])
-                if db_res and not db_res['is_optimal']:
-                    nn_val = min(nn_val, float(db_res['best_rank']))
+                if db_res and not db_res["is_optimal"]:
+                    nn_val = min(nn_val, float(db_res["best_rank"]))
                 else:
                     nn_val = max(nn_val, 4.0)
                 e["frag_values"][j] = nn_val
@@ -309,10 +357,16 @@ def mcts_search(root_state, net, env, num_simulations=100, add_exploration_noise
     return root
 
 
-
 def play_episode(
-    net, env, obs=None, num_simulations=50, add_exploration_noise=True,
-    batch_size=8, greedy=False, temperature=1.0, enable_perimeter_mask=True,
+    net,
+    env,
+    obs=None,
+    num_simulations=50,
+    add_exploration_noise=True,
+    batch_size=8,
+    greedy=False,
+    temperature=1.0,
+    enable_perimeter_mask=True,
     enable_bottleneck_mcts=True,
 ):
     if obs is None:
@@ -321,19 +375,29 @@ def play_episode(
     local_sequence = []
 
     while True:
-        root = mcts_search(obs, net, env, num_simulations, add_exploration_noise, batch_size=batch_size, enable_perimeter_mask=enable_perimeter_mask)
-        
+        root = mcts_search(
+            obs,
+            net,
+            env,
+            num_simulations,
+            add_exploration_noise,
+            batch_size=batch_size,
+            enable_perimeter_mask=enable_perimeter_mask,
+        )
+
         action_visits = {coord: child.visit_count for coord, child in root.children.items()}
         total_visits = sum(action_visits.values())
         if total_visits == 0:
             return [], env.cuts_made, []
-            
+
         pyg_data = env.to_pyg_data(perimeter_only=enable_perimeter_mask)
         coords = [(int(x), int(y)) for x, y in pyg_data.coords.cpu().numpy()]
-        node_pi = np.array([action_visits.get(c, 0.0) / total_visits for c in coords], dtype=np.float32)
-        
+        node_pi = np.array(
+            [action_visits.get(c, 0.0) / total_visits for c in coords], dtype=np.float32
+        )
+
         state_history.append((pyg_data, node_pi, env.cuts_made, len(local_sequence)))
-        
+
         if greedy or not add_exploration_noise:
             action = max(action_visits.keys(), key=lambda a: (action_visits[a], a))
         else:
@@ -342,28 +406,30 @@ def play_episode(
                 visits = np.array([action_visits[a] for a in actions], dtype=np.float64)
                 visits = visits ** (1.0 / temperature)
                 sum_visits = np.sum(visits)
-                probs = visits / sum_visits if sum_visits > 0 else [1.0 / len(actions)] * len(actions)
+                probs = (
+                    visits / sum_visits if sum_visits > 0 else [1.0 / len(actions)] * len(actions)
+                )
             else:
                 probs = [action_visits[a] / total_visits for a in actions]
             action_idx = np.random.choice(len(actions), p=probs)
             action = actions[action_idx]
-        
+
         local_sequence.append({"t": "c", "v": [[int(action[0]), int(action[1])]]})
-        
+
         obs, reward, terminated, _, info = env.step(action)
-        
+
         if "duplicates" in info and info["duplicates"]:
             for dup_frag in info["duplicates"]:
                 if len(dup_frag.vertices) > 1:
                     dup_vertices = [[int(x), int(y)] for x, y in dup_frag.vertices]
                     local_sequence.append({"t": "i", "v": dup_vertices})
-        
+
         if terminated:
             frag_ranks = []
             recursive_trajectories = []
             recursive_cuts = []
             recursive_discoveries = []
-            
+
             if "fragments" in info and info["fragments"]:
                 fragments = info["fragments"]
                 frag_plans = []
@@ -380,12 +446,14 @@ def play_episode(
                     db_res_dict = query_tablebase([can_hash])
                     db_res = db_res_dict.get(can_hash)
 
-                    if db_res and (db_res['is_optimal'] or db_res['best_rank'] <= 3):
-                        frag_plans.append({
-                            "type": "tablebase",
-                            "rank": int(db_res['best_rank']),
-                            "vertices": [[int(x), int(y)] for x, y in frag.vertices],
-                        })
+                    if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+                        frag_plans.append(
+                            {
+                                "type": "tablebase",
+                                "rank": int(db_res["best_rank"]),
+                                "vertices": [[int(x), int(y)] for x, y in frag.vertices],
+                            }
+                        )
                     else:
                         frag_env = HowlEnv(env.m, env.n, generate=False)
                         frag_env.graph = frag
@@ -420,9 +488,13 @@ def play_episode(
                         if diff <= 1.0:
                             it["sims"] = num_simulations
                         elif diff <= 3.0:
-                            it["sims"] = max(int(round(num_simulations * 0.5)), min(20, num_simulations))
+                            it["sims"] = max(
+                                int(round(num_simulations * 0.5)), min(20, num_simulations)
+                            )
                         else:
-                            it["sims"] = max(int(round(num_simulations * 0.2)), min(10, num_simulations))
+                            it["sims"] = max(
+                                int(round(num_simulations * 0.2)), min(10, num_simulations)
+                            )
 
                 for plan in frag_plans:
                     if plan["type"] == "tablebase":
@@ -430,7 +502,9 @@ def play_episode(
                         recursive_cuts.append({"t": "v", "v": plan["vertices"], "r": plan["rank"]})
                     else:
                         frag_traj, frag_rank, frag_discoveries = play_episode(
-                            net, plan["env"], plan["obs"],
+                            net,
+                            plan["env"],
+                            plan["obs"],
                             num_simulations=plan["sims"],
                             add_exploration_noise=add_exploration_noise,
                             batch_size=batch_size,
@@ -443,44 +517,64 @@ def play_episode(
                         recursive_trajectories.extend(frag_traj)
                         recursive_cuts.extend(frag_discoveries[0][2] if frag_discoveries else [])
                         recursive_discoveries.extend(frag_discoveries)
-            
+
             max_frag_rank = max(frag_ranks) if frag_ranks else 0
             total_rank = env.cuts_made + max_frag_rank
-            
+
             final_sequence = local_sequence + recursive_cuts
-            
+
             local_trajectory = []
             local_discoveries = []
             for i, (pyg_data, node_pi, cuts_at_state, seq_idx) in enumerate(state_history):
                 intrinsic_rank = total_rank - cuts_at_state
                 local_discoveries.append((None, intrinsic_rank, final_sequence[seq_idx:]))
-                
+
                 pyg_data.node_pi = torch.tensor(node_pi, dtype=torch.float32)
                 pyg_data.v = torch.tensor([intrinsic_rank], dtype=torch.float32).unsqueeze(0)
                 local_trajectory.append(pyg_data)
-                    
-            return local_trajectory + recursive_trajectories, total_rank, local_discoveries + recursive_discoveries
+
+            return (
+                local_trajectory + recursive_trajectories,
+                total_rank,
+                local_discoveries + recursive_discoveries,
+            )
+
 
 def simulate_game_worker(worker_args):
     import io
-    m, n, model_bytes, num_simulations, game_id, mcts_batch_size, enable_perimeter_mask, enable_bottleneck_mcts = worker_args
-    
-    local_device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    torch.set_num_threads(1) # Prevent OpenMP deadlocks in multiprocessing
+
+    (
+        m,
+        n,
+        model_bytes,
+        num_simulations,
+        game_id,
+        mcts_batch_size,
+        enable_perimeter_mask,
+        enable_bottleneck_mcts,
+    ) = worker_args
+
+    local_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    torch.set_num_threads(1)  # Prevent OpenMP deadlocks in multiprocessing
     net = AlphaWolfNet(m, n)
-    net.load_state_dict(torch.load(io.BytesIO(model_bytes), map_location=local_device, weights_only=True))
+    net.load_state_dict(
+        torch.load(io.BytesIO(model_bytes), map_location=local_device, weights_only=True)
+    )
     net.to(local_device)
     net.eval()
-    
+
     env = HowlEnv(m, n)
     obs, _ = env.reset()
     traj, final_rank, discoveries = play_episode(
-        net, env, obs, num_simulations,
+        net,
+        env,
+        obs,
+        num_simulations,
         batch_size=mcts_batch_size,
         enable_perimeter_mask=enable_perimeter_mask,
         enable_bottleneck_mcts=enable_bottleneck_mcts,
     )
-    
+
     # Serialize PyG trajectory to plain bytes to avoid PyTorch IPC shared-memory leaks across processes
     for data in traj:
         data.x = data.x.cpu()
@@ -492,105 +586,143 @@ def simulate_game_worker(worker_args):
             data.flat_indices = data.flat_indices.cpu()
         if hasattr(data, "pi"):
             data.pi = data.pi.cpu()
-        
+
     traj_buf = io.BytesIO()
     torch.save(traj, traj_buf)
-    
+
     return game_id, m, n, traj_buf.getvalue(), final_rank, discoveries
 
-def self_play(net, gm_gn_list, num_simulations=50, num_workers=5, mcts_batch_size=8, solver_name="alphawolf2.3", enable_perimeter_mask=True, enable_bottleneck_mcts=True, logger=None):
+
+def self_play(
+    net,
+    gm_gn_list,
+    num_simulations=50,
+    num_workers=5,
+    mcts_batch_size=8,
+    solver_name="alphawolf2.3",
+    enable_perimeter_mask=True,
+    enable_bottleneck_mcts=True,
+    logger=None,
+):
     import concurrent.futures
     import io
     import time
-    
+
     replay_buffer = []
-    
+
     # Serialize state dict to bytes to send to workers cleanly
     model_buf = io.BytesIO()
     torch.save(net.state_dict(), model_buf)
     model_bytes = model_buf.getvalue()
-    
+
     worker_args_list = []
     for game_id, (m, n) in enumerate(gm_gn_list):
-        worker_args_list.append((m, n, model_bytes, num_simulations, game_id + 1, mcts_batch_size, enable_perimeter_mask, enable_bottleneck_mcts))
-        
+        worker_args_list.append(
+            (
+                m,
+                n,
+                model_bytes,
+                num_simulations,
+                game_id + 1,
+                mcts_batch_size,
+                enable_perimeter_mask,
+                enable_bottleneck_mcts,
+            )
+        )
+
     num_games = len(gm_gn_list)
     if logger:
         logger.start_self_play(num_games, num_workers, solver_name)
     else:
-        print(f"\n[PHASE 1] Self-Play ({num_games} games | {num_workers} workers | solver: '{solver_name}')")
+        print(
+            f"\n[PHASE 1] Self-Play ({num_games} games | {num_workers} workers | solver: '{solver_name}')"
+        )
         print("-" * 60)
         print(f"Game      | Time     | Grid  | Rank | Nodes | Worker")
         print("-" * 60)
-    
+
     start_time = time.time()
     ranks = []
     lengths = []
     completed = 0
     game_results = []
-    
+
     import multiprocessing as mp
-    with concurrent.futures.ProcessPoolExecutor(max_workers=num_workers, mp_context=mp.get_context('spawn')) as executor:
+
+    with concurrent.futures.ProcessPoolExecutor(
+        max_workers=num_workers, mp_context=mp.get_context("spawn")
+    ) as executor:
         futures = [executor.submit(simulate_game_worker, args) for args in worker_args_list]
-        
+
         for future in concurrent.futures.as_completed(futures):
             game_id, m, n, traj_bytes, final_rank, discoveries = future.result()
-            traj = torch.load(io.BytesIO(traj_bytes), map_location='cpu', weights_only=False)
+            traj = torch.load(io.BytesIO(traj_bytes), map_location="cpu", weights_only=False)
             replay_buffer.extend(traj)
-            
+
             ranks.append(final_rank)
             lengths.append(len(traj))
             completed += 1
             game_results.append((m, n, final_rank))
-            
+
             # Main Thread Gatekeeping: Replay Engine Validation & Sequential SQLite Writes
             if discoveries:
                 final_sequence = discoveries[0][2]
-                validate_and_upsert_solution(m, n, final_rank, final_sequence, solver_name=solver_name)
-            
+                validate_and_upsert_solution(
+                    m, n, final_rank, final_sequence, solver_name=solver_name
+                )
+
             if logger:
-                logger.log_game_completed(completed, num_games, m, n, final_rank, len(traj), game_id)
+                logger.log_game_completed(
+                    completed, num_games, m, n, final_rank, len(traj), game_id
+                )
             else:
                 progress = f"[{completed}/{num_games}]"
                 grid_str = f"{m}x{n}"
                 current_time = time.strftime("%H:%M:%S")
-                print(f"{progress:<9} | {current_time:<8} | {grid_str:<5} | {final_rank:<4} | {len(traj):<5} | #{game_id}")
-            
+                print(
+                    f"{progress:<9} | {current_time:<8} | {grid_str:<5} | {final_rank:<4} | {len(traj):<5} | #{game_id}"
+                )
+
     elapsed = time.time() - start_time
     avg_rank = sum(ranks) / len(ranks) if ranks else 0
     avg_len = sum(lengths) / len(lengths) if lengths else 0
     if not logger:
         print("-" * 60)
-        print(f"  Self-Play Summary: {elapsed:.1f}s | Avg Rank: {avg_rank:.1f} | Avg Nodes: {avg_len:.1f} | Total Data: +{len(replay_buffer)}")
-    
+        print(
+            f"  Self-Play Summary: {elapsed:.1f}s | Avg Rank: {avg_rank:.1f} | Avg Nodes: {avg_len:.1f} | Total Data: +{len(replay_buffer)}"
+        )
+
     return replay_buffer, game_results
+
 
 def train_network(net, replay_buffer, optimizer, epochs=5, batch_size=32, logger=None):
     import time
+
     if logger:
         logger.start_training(len(replay_buffer))
     else:
         print(f"\n[PHASE 2] Network Training ({len(replay_buffer)} total samples in buffer)")
         print("-" * 60)
-    
+
     net.train()
-    
+
     from torch_geometric.loader import DataLoader as PyGDataLoader
     import torch_geometric.utils as pyg_utils
+
     buffer_list = list(replay_buffer)
-    
+
     loader = PyGDataLoader(buffer_list, batch_size=batch_size, shuffle=True)
-    
+
     start_time = time.time()
     for epoch in range(epochs):
         total_p_loss = 0
         total_v_loss = 0
-        
+
         for batch in loader:
             optimizer.zero_grad()
             batch = batch.to(next(net.parameters()).device)
             node_p_logits, v_pred = net(batch)
-            
+
             # PyG Segmented Softmax Loss across variable graph sizes
             log_probs = pyg_utils.softmax(node_p_logits, batch.batch).clamp(min=1e-12).log()
             p_loss = -torch.sum(batch.node_pi * log_probs) / batch.num_graphs
@@ -601,21 +733,26 @@ def train_network(net, replay_buffer, optimizer, epochs=5, batch_size=32, logger
             optimizer.step()
             total_p_loss += p_loss.item()
             total_v_loss += v_loss.item()
-            
+
         avg_p_loss = total_p_loss / len(loader) if len(loader) > 0 else 0.0
         avg_v_loss = total_v_loss / len(loader) if len(loader) > 0 else 0.0
         if logger:
             logger.log_epoch(epoch + 1, epochs, avg_p_loss, avg_v_loss)
         else:
-            print(f"  Epoch {epoch+1:<2}/{epochs:<2} | Policy Loss: {avg_p_loss:8.4f} | Value Loss: {avg_v_loss:8.4f}")
-        
+            print(
+                f"  Epoch {epoch + 1:<2}/{epochs:<2} | Policy Loss: {avg_p_loss:8.4f} | Value Loss: {avg_v_loss:8.4f}"
+            )
+
     elapsed = time.time() - start_time
     if logger:
         logger.end_training(elapsed, epochs, avg_p_loss, avg_v_loss)
     else:
         print("-" * 60)
-        print(f"  Training Summary: {elapsed:.1f}s | Final P_Loss: {avg_p_loss:8.4f} | Final V_Loss: {avg_v_loss:8.4f}")
+        print(
+            f"  Training Summary: {elapsed:.1f}s | Final P_Loss: {avg_p_loss:8.4f} | Final V_Loss: {avg_v_loss:8.4f}"
+        )
     return {"policy_loss": avg_p_loss, "value_loss": avg_v_loss, "train_time": elapsed}
+
 
 def alpha_zero_loop(
     m=None,
@@ -653,15 +790,15 @@ def alpha_zero_loop(
     if logger is None:
         logger = TrainingLogger()
 
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     logger.info(f"Main Process using device: {device}")
-    
+
     net = AlphaWolfNet(m, n).to(device)
     optimizer = optim.Adam(net.parameters(), lr=1e-3, weight_decay=1e-4)
     scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_generations, eta_min=1e-5)
-    
+
     replay_buffer = collections.deque(maxlen=replay_buffer_capacity)
-    
+
     ckpt_dir = os.path.join(os.path.dirname(__file__), "models/checkpoints")
     os.makedirs(ckpt_dir, exist_ok=True)
 
@@ -690,19 +827,27 @@ def alpha_zero_loop(
         resolved_ckpt = resolve_checkpoint_path(resume_from, ckpt_dir)
         if resolved_ckpt:
             try:
-                last_gen, meta = load_checkpoint(resolved_ckpt, net, optimizer=optimizer, scheduler=scheduler, device=device)
+                last_gen, meta = load_checkpoint(
+                    resolved_ckpt, net, optimizer=optimizer, scheduler=scheduler, device=device
+                )
                 start_gen = last_gen + 1
                 if "curriculum_state" in meta and meta["curriculum_state"]:
                     curriculum.load_state_dict(meta["curriculum_state"])
-                    logger.info(f"[RESUME] Restored curriculum state: {curriculum.active_stage.get('name', 'Active Stage')} (Max Grid: {curriculum.current_max_size}x{curriculum.current_max_size})")
-                
+                    logger.info(
+                        f"[RESUME] Restored curriculum state: {curriculum.active_stage.get('name', 'Active Stage')} (Max Grid: {curriculum.current_max_size}x{curriculum.current_max_size})"
+                    )
+
                 # Restore rolling replay buffer if present
                 buffer_file = os.path.join(ckpt_dir, "replay_buffer.pt")
                 if os.path.exists(buffer_file):
-                    restored_samples = load_replay_buffer(buffer_file, max_samples=replay_buffer.maxlen)
+                    restored_samples = load_replay_buffer(
+                        buffer_file, max_samples=replay_buffer.maxlen
+                    )
                     if restored_samples:
                         replay_buffer.extend(restored_samples)
-                        logger.info(f"[RESUME] Restored {len(restored_samples)} samples from rolling replay buffer ({buffer_file})")
+                        logger.info(
+                            f"[RESUME] Restored {len(restored_samples)} samples from rolling replay buffer ({buffer_file})"
+                        )
 
                 logger.info(f"[RESUME] Successfully loaded checkpoint: {resolved_ckpt}")
             except Exception as e:
@@ -714,14 +859,14 @@ def alpha_zero_loop(
             logger.start_generation(
                 gen=gen,
                 total_gens=num_generations,
-                stage_name=curriculum.active_stage.get('name', 'N/A'),
+                stage_name=curriculum.active_stage.get("name", "N/A"),
                 max_grid=curriculum.current_max_size,
                 buffer_size=len(replay_buffer),
             )
-            
+
             # Sample game grid sizes developmentally from the curriculum
             sampled_grids = curriculum.sample_games(games_per_generation, gen)
-            
+
             self_play_t0 = time.time()
             new_trajectories, game_results = self_play(
                 net,
@@ -736,15 +881,19 @@ def alpha_zero_loop(
             )
             self_play_elapsed = time.time() - self_play_t0
             avg_rank = sum(r[2] for r in game_results) / len(game_results) if game_results else 0.0
-            avg_len = sum(len(t) for t in new_trajectories) / len(new_trajectories) if new_trajectories else 0.0
-                
+            avg_len = (
+                sum(len(t) for t in new_trajectories) / len(new_trajectories)
+                if new_trajectories
+                else 0.0
+            )
+
             replay_buffer.extend(new_trajectories)
 
             cur_summary = curriculum.record_generation_results(gen, game_results)
             met_cnt = cur_summary["games_met_target"]
             tot_cnt = cur_summary["total_games"]
             succ_pct = cur_summary["success_rate"]
-            
+
             logger.end_self_play(
                 elapsed=self_play_elapsed,
                 avg_rank=avg_rank,
@@ -754,18 +903,20 @@ def alpha_zero_loop(
                 total_games=tot_cnt,
                 mastery_pct=succ_pct,
             )
-            
+
             if cur_summary["advanced"]:
                 next_stage = curriculum.active_stage
                 logger.log_stage_promotion(
-                    reason=cur_summary['advance_reason'],
-                    next_stage_name=next_stage.get('name', 'Next Stage'),
+                    reason=cur_summary["advance_reason"],
+                    next_stage_name=next_stage.get("name", "Next Stage"),
                     next_max_size=curriculum.current_max_size,
                 )
-            
-            loss_metrics = train_network(net, replay_buffer, optimizer, epochs=5, batch_size=32, logger=logger)
+
+            loss_metrics = train_network(
+                net, replay_buffer, optimizer, epochs=5, batch_size=32, logger=logger
+            )
             scheduler.step()
-            
+
             ckpt_path = os.path.join(ckpt_dir, f"alphawolf_gen_{gen}.pt")
             save_checkpoint(
                 ckpt_path,
@@ -781,12 +932,16 @@ def alpha_zero_loop(
             # Atomically update rolling replay buffer
             buffer_file = os.path.join(ckpt_dir, "replay_buffer.pt")
             save_replay_buffer(replay_buffer, buffer_file, max_samples=replay_buffer.maxlen)
-            
+
             logger.log_checkpoint(ckpt_path)
-            
+
             # Benchmark Suite Promotion Check (Batched evaluation, Stride=3, Min Stage=3)
-            is_eval_stage = (curriculum.current_stage_idx >= benchmark_min_stage)
-            is_eval_gen = (gen % benchmark_interval == 0) or (gen == num_generations) or cur_summary.get("advanced", False)
+            is_eval_stage = curriculum.current_stage_idx >= benchmark_min_stage
+            is_eval_gen = (
+                (gen % benchmark_interval == 0)
+                or (gen == num_generations)
+                or cur_summary.get("advanced", False)
+            )
 
             arena_status = "SKIPPED"
             challenger_rank = None
@@ -797,7 +952,14 @@ def alpha_zero_loop(
 
             if is_eval_stage and is_eval_gen:
                 from benchmark import promote_model
-                arena_res = promote_model(ckpt_path, num_workers=num_workers, mcts_batch_size=mcts_batch_size, max_size=self_play_max_grid, logger=logger)
+
+                arena_res = promote_model(
+                    ckpt_path,
+                    num_workers=num_workers,
+                    mcts_batch_size=mcts_batch_size,
+                    max_size=self_play_max_grid,
+                    logger=logger,
+                )
                 arena_status = arena_res.status
                 challenger_rank = arena_res.new_rank
                 baseline_rank = arena_res.best_rank
@@ -820,56 +982,81 @@ def alpha_zero_loop(
                 logger.log_arena("SKIPPED", reason=reason)
 
             # Record structured JSONL metrics
-            logger.record_generation_metrics({
-                "generation": gen,
-                "timestamp": datetime.now().isoformat(),
-                "stage": curriculum.active_stage.get("name", "N/A"),
-                "max_grid": curriculum.current_max_size,
-                "self_play_time": round(self_play_elapsed, 2),
-                "avg_rank": round(avg_rank, 2),
-                "avg_nodes": round(avg_len, 2),
-                "mastery_rate": round(succ_pct, 4),
-                "games_met_target": met_cnt,
-                "total_games": tot_cnt,
-                "data_collected": len(new_trajectories),
-                "buffer_size": len(replay_buffer),
-                "training_time": round(loss_metrics.get("train_time", 0.0), 2),
-                "final_policy_loss": round(loss_metrics["policy_loss"], 4),
-                "final_value_loss": round(loss_metrics["value_loss"], 4),
-                "arena_status": arena_status,
-                "challenger_rank": challenger_rank,
-                "baseline_rank": baseline_rank,
-                "arena_time": round(arena_time, 2),
-                "checkpoint": os.path.basename(ckpt_path),
-            })
+            logger.record_generation_metrics(
+                {
+                    "generation": gen,
+                    "timestamp": datetime.now().isoformat(),
+                    "stage": curriculum.active_stage.get("name", "N/A"),
+                    "max_grid": curriculum.current_max_size,
+                    "self_play_time": round(self_play_elapsed, 2),
+                    "avg_rank": round(avg_rank, 2),
+                    "avg_nodes": round(avg_len, 2),
+                    "mastery_rate": round(succ_pct, 4),
+                    "games_met_target": met_cnt,
+                    "total_games": tot_cnt,
+                    "data_collected": len(new_trajectories),
+                    "buffer_size": len(replay_buffer),
+                    "training_time": round(loss_metrics.get("train_time", 0.0), 2),
+                    "final_policy_loss": round(loss_metrics["policy_loss"], 4),
+                    "final_value_loss": round(loss_metrics["value_loss"], 4),
+                    "arena_status": arena_status,
+                    "challenger_rank": challenger_rank,
+                    "baseline_rank": baseline_rank,
+                    "arena_time": round(arena_time, 2),
+                    "checkpoint": os.path.basename(ckpt_path),
+                }
+            )
     except Exception as e:
         logger.log_exception(e, context="alpha_zero_loop")
         raise
     finally:
         logger.close()
 
+
 if __name__ == "__main__":
     import argparse
     import json
     import os
-    
+
     parser = argparse.ArgumentParser(description="AlphaWolf AlphaZero Training Pipeline")
-    parser.add_argument("--resume", nargs="?", const="latest", default=None, help="Resume training from checkpoint ('latest', 'best', or file path)")
-    parser.add_argument("--fresh", action="store_true", help="Force fresh start from Generation 1 with random weights")
-    parser.add_argument("--curriculum", type=str, default=None, choices=["hybrid", "staged", "linear", "uniform"], help="Curriculum learning mode")
-    parser.add_argument("--no-curriculum", action="store_true", help="Disable curriculum (equivalent to --curriculum uniform)")
+    parser.add_argument(
+        "--resume",
+        nargs="?",
+        const="latest",
+        default=None,
+        help="Resume training from checkpoint ('latest', 'best', or file path)",
+    )
+    parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="Force fresh start from Generation 1 with random weights",
+    )
+    parser.add_argument(
+        "--curriculum",
+        type=str,
+        default=None,
+        choices=["hybrid", "staged", "linear", "uniform"],
+        help="Curriculum learning mode",
+    )
+    parser.add_argument(
+        "--no-curriculum",
+        action="store_true",
+        help="Disable curriculum (equivalent to --curriculum uniform)",
+    )
     parser.add_argument("--generations", type=int, default=None, help="Total generations to train")
     parser.add_argument("--games-per-gen", type=int, default=None, help="Games per generation")
     parser.add_argument("--sims", type=int, default=None, help="MCTS simulations per move")
     parser.add_argument("--workers", type=int, default=None, help="Number of worker processes")
-    parser.add_argument("--solver-name", type=str, default=None, help="Solver alias for DB submissions")
+    parser.add_argument(
+        "--solver-name", type=str, default=None, help="Solver alias for DB submissions"
+    )
 
     args = parser.parse_args()
 
     config_path = os.path.join(os.path.dirname(__file__), "config.json")
     with open(config_path, "r", encoding="utf-8") as f:
         config = json.load(f)
-        
+
     num_generations = args.generations or config.get("total_generations", 50)
     games_per_gen = args.games_per_gen or config.get("games_per_generation", 15)
     simulations = args.sims or config.get("mcts_simulations", 200)
