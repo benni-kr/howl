@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from backend.models import SubgraphDictionary
-from core_engine.optimality import Evidence, assess_subgraph
+from core_engine.optimality import Evidence, assess_stored, assess_subgraph
 from core_engine.replay_engine import replay_and_extract_subgraphs
 
 logger = logging.getLogger("howl.submit")
@@ -69,7 +69,7 @@ def update_subgraph_dictionary(
                 sub_entry.discovered_by = solver_name
                 sub_entry.last_updated = datetime.now(timezone.utc)
             elif rank == sub_entry.best_rank:
-                stored = assess_subgraph(
+                stored, _ = assess_stored(
                     canonical_hash, sub_entry.shape_str, rank, sub_entry.best_cut_sequence
                 )
                 if sub_entry.best_cut_sequence is None or stored is Evidence.UNVERIFIED:

@@ -111,3 +111,29 @@ def test_rank_four_requires_an_actual_construction(database, writer):
         row = db.get(SubgraphDictionary, key)
         assert row and row.best_rank == 4 and row.is_optimal
     assert tablebase.query_tablebase([key])[key]["is_optimal"]
+
+
+@pytest.mark.parametrize("writer", ["api", "alphawolf"])
+def test_tied_witness_keeps_recoverable_original_history(database, writer):
+    original = [
+        {"t": "c", "v": [[6, 2]]},
+        {"t": "v", "v": [[5, 2]], "r": 1},
+        {"t": "v", "v": [[7, 2]], "r": 1},
+    ]
+    with Session(database) as db:
+        db.add(
+            SubgraphDictionary(
+                hash=PATH_KEY,
+                shape_str="0,0|0,1|0,2",
+                best_rank=2,
+                best_cut_sequence=original,
+                discovered_by="original",
+            )
+        )
+        db.commit()
+    assert tablebase.query_tablebase([PATH_KEY])[PATH_KEY]["is_optimal"]
+    submit(database, writer, 2, "later")
+    with Session(database) as db:
+        row = db.get(SubgraphDictionary, PATH_KEY)
+        assert row and row.is_optimal
+        assert row.discovered_by == "original" and row.best_cut_sequence == original

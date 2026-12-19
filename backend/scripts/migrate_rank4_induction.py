@@ -14,7 +14,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from core_engine.optimality import assess_subgraph, decode_sequence
+from core_engine.optimality import assess_stored, decode_sequence
 from tools.snapshot import read_only
 
 
@@ -26,7 +26,7 @@ def inventory(path: Path) -> dict[str, dict[str, int]]:
                FROM subgraph_dictionary WHERE best_rank <= 4 OR is_optimal = 1"""
         )
         for key, geometry, rank, flag, raw in rows:
-            evidence = assess_subgraph(key, geometry, rank, decode_sequence(raw))
+            evidence, _ = assess_stored(key, geometry, rank, decode_sequence(raw))
             counts["flagged" if flag else "unflagged"][evidence.name] += 1
     return {flag: dict(values) for flag, values in counts.items()}
 

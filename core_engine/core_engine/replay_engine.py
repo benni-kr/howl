@@ -90,6 +90,24 @@ def _normalize_sequence(sequence: list) -> list:
     return result
 
 
+def transform_sequence(local_seq: list, canonical_data: dict) -> list:
+    """Apply one canonical coordinate frame to every move without mutating input."""
+    transform = get_transformations()[canonical_data["transform_idx"]]
+    dx = canonical_data["shift_x"]
+    dy = canonical_data["shift_y"]
+
+    transformed_seq = []
+    for action in local_seq:
+        new_action = dict(action)
+        new_vertices = []
+        for coord in action.get("v", []):
+            tx, ty = transform(coord[0], coord[1])
+            new_vertices.append([tx - dx, ty - dy])
+        new_action["v"] = new_vertices
+        transformed_seq.append(new_action)
+    return transformed_seq
+
+
 def replay_and_extract_subgraphs(
     m: int, n: int, flat_cut_sequence: list
 ) -> tuple[dict[str, dict], int]:
@@ -182,22 +200,6 @@ def replay_and_extract_subgraphs(
             if action_vertices and action_vertices.issubset(original_vertices):
                 local_seq.append(action)
         return local_seq
-
-    def transform_sequence(local_seq: list, canonical_data: dict) -> list:
-        transform = get_transformations()[canonical_data["transform_idx"]]
-        dx = canonical_data["shift_x"]
-        dy = canonical_data["shift_y"]
-
-        transformed_seq = []
-        for action in local_seq:
-            new_action = dict(action)
-            new_vertices = []
-            for coord in action.get("v", []):
-                tx, ty = transform(coord[0], coord[1])
-                new_vertices.append([tx - dx, ty - dy])
-            new_action["v"] = new_vertices
-            transformed_seq.append(new_action)
-        return transformed_seq
 
     ranks_dict: dict[str, dict] = {}
 

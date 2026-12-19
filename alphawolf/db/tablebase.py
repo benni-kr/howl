@@ -4,7 +4,7 @@ import sqlite3
 from pathlib import Path
 
 from core_engine.hashing import generate_canonical_data
-from core_engine.optimality import Evidence, assess_subgraph, decode_sequence
+from core_engine.optimality import Evidence, assess_stored, assess_subgraph, decode_sequence
 
 _DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "backend" / "howl.db"
 
@@ -123,7 +123,7 @@ def _lookup(requested: dict) -> dict:
             raise
 
         for key, geometry, rank, raw in rows:
-            evidence = assess_subgraph(key, geometry, rank, decode_sequence(raw))
+            evidence, _ = assess_stored(key, geometry, rank, decode_sequence(raw))
             if evidence is not Evidence.UNVERIFIED:
                 _hit_cache[key] = (geometry, rank, evidence.proves_optimum)
         if len(_miss_cache) + len(missing) > _MISS_CACHE_LIMIT:
@@ -159,7 +159,7 @@ def upsert_subgraph(
         with conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
-                "SELECT shape_str, best_rank, best_cut_sequence FROM subgraph_dictionary WHERE hash = ?",
+                "SELECT shape_str, best_rank, best_cut_sequence, is_optimal FROM subgraph_dictionary WHERE hash = ?",
                 (shape_hash,),
             ).fetchone()
             if row is not None and row[0] not in (None, shape_str):
@@ -180,11 +180,10 @@ def upsert_subgraph(
                 )
             elif best_rank == row[1]:
                 old = decode_sequence(row[2])
-                if (
-                    old is not None
-                    and assess_subgraph(shape_hash, row[0], best_rank, old)
-                    is not Evidence.UNVERIFIED
-                ):
+                stored, _ = assess_stored(shape_hash, row[0], best_rank, old)
+                if old is not None and stored is not Evidence.UNVERIFIED:
+                    if row[3] == optimal:
+                        return
                     sequence_json = row[2]
                 conn.execute(
                     """UPDATE subgraph_dictionary SET shape_str = ?, is_optimal = ?,

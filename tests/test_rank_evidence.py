@@ -3,7 +3,7 @@
 import pytest
 
 from core_engine.hashing import generate_canonical_data
-from core_engine.optimality import Evidence, assess_subgraph
+from core_engine.optimality import Evidence, assess_stored, assess_subgraph
 from core_engine.small_rank import connected_rank_floor
 
 
@@ -111,3 +111,27 @@ def test_a_whole_root_shortcut_is_not_a_saved_child():
     shape = path(3)
     result = assess_subgraph(shape["hash"], shape["shape_str"], 2, [saved(2, 0, 1, 2)])
     assert result is Evidence.UNVERIFIED
+
+
+def test_old_frame_recovery_is_read_only_and_requires_exact_support():
+    import copy
+
+    shape = path(8)
+    key, text = shape["hash"], shape["shape_str"]
+    original = [
+        {"t": "c", "v": [[6, 2]]},
+        {"t": "v", "v": [[3, 2], [4, 2], [5, 2]], "r": 2},
+        {"t": "v", "v": [[7, 2], [8, 2], [9, 2], [10, 2]], "r": 3},
+    ]
+    before = copy.deepcopy(original)
+    assert assess_subgraph(key, text, 4, original) is Evidence.UNVERIFIED
+    evidence, normalized = assess_stored(key, text, 4, original)
+    assert evidence is Evidence.RECONSTRUCTED
+    assert assess_subgraph(key, text, 4, normalized).proves_optimum
+    assert original == before
+
+    for bad in (original[:-1], [*original, original[0]], [*original[:-1], dict(original[-1], r=2)]):
+        assert assess_stored(key, text, 4, bad) == (Evidence.UNVERIFIED, None)
+    shifted = copy.deepcopy(original)
+    shifted[0]["v"] = [[6, 3]]
+    assert assess_stored(key, text, 4, shifted) == (Evidence.UNVERIFIED, None)

@@ -11,6 +11,7 @@ from core_engine.cut_verifier import (
     verify_shape_cuts,
 )
 from core_engine.hashing import generate_canonical_data
+from core_engine.replay_engine import transform_sequence
 from core_engine.small_rank import connected_rank_floor
 
 
@@ -82,3 +83,49 @@ def assess_subgraph(key: str, geometry: str | None, rank: int, sequence: object)
     if rank != connected_rank_floor(cells):
         return Evidence.UPPER_BOUND
     return Evidence.RECONSTRUCTED if proof.reconstructed else Evidence.EXACT
+
+
+def assess_stored(
+    key: str, geometry: str | None, rank: int, sequence: object
+) -> tuple[Evidence, list | None]:
+    """Read compatibility only. Never infer a frame for a new submission.
+
+    Some old rows have canonical geometry but moves in original coordinates.
+    Recover only when all action cells together describe that exact shape.
+    One transform must explain the whole log, including all saved children.
+    """
+    evidence = assess_subgraph(key, geometry, rank, sequence)
+    if evidence is not Evidence.UNVERIFIED:
+        return evidence, sequence if isinstance(sequence, list) else None
+
+    if not geometry or type(rank) is not int or not 1 <= rank <= 4:
+        return Evidence.UNVERIFIED, None
+    if not isinstance(sequence, list) or not 1 <= len(sequence) <= 85:
+        return Evidence.UNVERIFIED, None
+
+    support: set[tuple[int, int]] = set()
+    for action in sequence:
+        if not isinstance(action, dict) or not isinstance(action.get("v"), list):
+            return Evidence.UNVERIFIED, None
+        if not 1 <= len(action["v"]) <= 85 - len(support):
+            return Evidence.UNVERIFIED, None
+        for pair in action["v"]:
+            if (
+                not isinstance(pair, list)
+                or len(pair) != 2
+                or any(type(i) is not int or not 0 <= i < 100 for i in pair)
+            ):
+                return Evidence.UNVERIFIED, None
+            cell = (pair[0], pair[1])
+            if cell in support:
+                return Evidence.UNVERIFIED, None
+            support.add(cell)
+
+    data = generate_canonical_data([{"x": x, "y": y} for x, y in support])
+    if (data["hash"], data["shape_str"]) != (key, geometry):
+        return Evidence.UNVERIFIED, None
+    canonical = transform_sequence(sequence, data)
+    evidence = assess_subgraph(key, geometry, rank, canonical)
+    if evidence.proves_optimum:
+        return Evidence.RECONSTRUCTED, canonical
+    return Evidence.UNVERIFIED, None
