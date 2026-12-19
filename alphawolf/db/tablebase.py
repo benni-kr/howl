@@ -288,7 +288,7 @@ def validate_and_upsert_solution(
         for can_hash, data in ranks_dict.items():
             upsert_subgraph(
                 shape_hash=can_hash,
-                shape_str=data.get("shape_str"),
+                shape_str=data["shape_str"],
                 best_rank=data["rank"],
                 best_cut_sequence=data["sequence"],
                 discovered_by=solver_name,

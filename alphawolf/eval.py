@@ -48,7 +48,7 @@ def evaluate_high_simulations(
     load_checkpoint(model_path, net, device=device)
     net.eval()
 
-    best_rank = float("inf")
+    best_rank: int | None = None
     best_traj = None
     best_discoveries = None
 
@@ -64,10 +64,13 @@ def evaluate_high_simulations(
         )
         print(f"Game {game + 1}/{num_games} - Rank Achieved: {final_rank}")
 
-        if final_rank < best_rank:
+        if best_rank is None or final_rank < best_rank:
             best_rank = final_rank
             best_traj = traj
             best_discoveries = discoveries
+
+    if best_traj is None or best_rank is None:
+        raise ValueError("Evaluation requires at least one completed game")
 
     print("\nEvaluation Finished!")
     print(f"Best Final Rank Achieved: {best_rank}")

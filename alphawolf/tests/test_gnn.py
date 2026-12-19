@@ -6,11 +6,10 @@ import torch
 import torch.nn.functional as F
 import torch.optim as optim
 import torch_geometric.utils as pyg_utils
-from torch_geometric.data import Batch
 from torch_geometric.loader import DataLoader
 
 from alphawolf.envs.howl_env import HowlEnv
-from alphawolf.models.net import AlphaWolfGNN
+from alphawolf.models.net import AlphaWolfGNN, batch_graphs
 
 
 def test_gnn_forward_and_node_level_logits():
@@ -27,6 +26,7 @@ def test_gnn_forward_and_node_level_logits():
 
     # 1. Single PyG Data object from to_pyg_data()
     pyg_data1 = env1.to_pyg_data()
+    assert pyg_data1.x is not None
     assert pyg_data1.x.shape == (24, 8)  # 25 - 1 cut = 24 active nodes, 8 features
     assert pyg_data1.coords.shape == (24, 2)
     assert pyg_data1.legal_mask.shape == (24,)
@@ -37,9 +37,10 @@ def test_gnn_forward_and_node_level_logits():
 
     # 2. PyG Batching with variable graph sizes
     pyg_data2 = env2.to_pyg_data()
+    assert pyg_data2.x is not None
     assert pyg_data2.x.shape == (49, 8)  # 7x7 = 49 active nodes, 8 features
 
-    batch = Batch.from_data_list([pyg_data1, pyg_data2])
+    batch = batch_graphs([pyg_data1, pyg_data2])
     total_nodes = 24 + 49
     p_logits_batch, v_batch = net(batch)
     assert p_logits_batch.shape == (total_nodes,)
@@ -126,6 +127,7 @@ def test_dynamic_env_large_boards_and_coordinate_actions():
 
     # 3. Direct PyG export
     pyg_data = env.to_pyg_data()
+    assert pyg_data.x is not None
     assert pyg_data.x.shape == (223, 8)
     assert pyg_data.coords.shape == (223, 2)
     assert pyg_data.m == 15
@@ -150,6 +152,7 @@ def test_virtual_node_message_propagation():
     net_no_vn.eval()
 
     pyg_mod = env.to_pyg_data()
+    assert pyg_mod.x is not None
     pyg_mod.x[0, :] += 50.0  # Big feature impulse at node 0
 
     with torch.no_grad():

@@ -10,6 +10,7 @@ import collections
 import glob
 import os
 import re
+from collections.abc import Iterable
 
 import torch
 
@@ -191,7 +192,7 @@ def save_checkpoint(
     return ckpt_path
 
 
-def save_replay_buffer(buffer: list, buffer_path: str, max_samples: int | None = None) -> str:
+def save_replay_buffer(buffer: Iterable, buffer_path: str, max_samples: int | None = None) -> str:
     """
     Atomically saves the active replay buffer to disk.
     Tensors are ensured to be on CPU before saving.

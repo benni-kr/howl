@@ -263,10 +263,10 @@ class TrainingLogger:
     def log_arena(
         self,
         status: str,
-        challenger_rank: Optional[int] = None,
-        baseline_rank: Optional[int] = None,
-        challenger_nodes: Optional[int] = None,
-        baseline_nodes: Optional[int] = None,
+        challenger_rank: int | float | None = None,
+        baseline_rank: int | float | None = None,
+        challenger_nodes: int | float | None = None,
+        baseline_nodes: int | float | None = None,
         arena_time: Optional[float] = None,
         reason: Optional[str] = None,
     ):

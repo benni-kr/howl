@@ -74,7 +74,7 @@ def test_randomized_shapes_d4_invariance():
     for shape_idx in range(30):
         num_cells = rng.randint(4, 16)
         curr = (0, 0)
-        shape_cells = {curr}
+        shape_cells: set[tuple[int, int]] = {curr}
         for _ in range(num_cells * 3):
             dx, dy = rng.choice([(0, 1), (0, -1), (1, 0), (-1, 0)])
             curr = (curr[0] + dx, curr[1] + dy)
@@ -380,6 +380,7 @@ def test_cut_frontier_proximity():
     obs, _, terminated, _, _ = env.step((0, 0))
     assert not terminated
     assert (0, 0) in env.cuts_in_turn
+    assert obs is not None
 
     # 8-neighbors of (0, 0): (0, 1), (1, 0), (1, 1) must have proximity 1.0
     assert obs[6, 0, 1] == 1.0
