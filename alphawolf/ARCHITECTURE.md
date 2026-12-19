@@ -1,7 +1,7 @@
 # AlphaWolf RL Architecture (v2.2)
 
 > For the AlphaWolf 2.3 baseline use the [reproduction instructions](../docs/PHASE_0.md#alphawolf-23-reference). This document describes the earlier 2.2 design. Its historical ranks, flags and timing claims remain provisional. The benchmark currently labels played moves as node expansions. See [the backlog](../docs/BACKLOG.md).
-
+>
 > **Audience:** Future contributors, researchers, and AI agents working on the HOWL reinforcement learning engine.
 
 ---
@@ -93,17 +93,17 @@ Input: PyG Data (V nodes, 8 features, 2*E edges)
 
 To eliminate the need for dataset augmentation and guarantee identical evaluation under rotations, reflections, and translations, the environment computes 9 topological node features:
 
-| Channel | Feature Name | Description & Mathematical Formula |
-| :---: | :--- | :--- |
-| **0** | `is_active` | Binary presence mask ($1.0$ if vertex exists in component). |
-| **1** | `degree_orth_norm` | 4-way orthogonal connectivity: $\text{deg}_{\text{orth}} / 4.0$. |
-| **2** | `degree_diag_norm` | 4-way diagonal connectivity: $\text{deg}_{\text{diag}} / 4.0$ (detects corners and staircase steps). |
-| **3** | `boundary_depth_norm` | Topological Medial Axis (BFS skeleton depth normalized to $[0, 1]$). |
-| **4** | `radial_center_dist` | Continuous Euclidean distance to component center of mass. |
-| **5** | `tarjan_split_balance` | Quantitative articulation point balance score: $\frac{|V_C| - 1 - \max_i |S_i|}{\max(|V_C| / 2.0, 1.0)}$. |
-| **6** | `cut_frontier_proximity` | Multi-step cut guide: BFS proximity glow ($1.0 / d$) from active cuts made during the current turn. |
-| **7** | `aspect_ratio_inv` | Bounding box ratio: $\min(W, H) / \max(W, H)$ broadcast per component. |
-| **8** | `component_solidity` | Component density: $|V_C| / (W \cdot H)$ broadcast per component. |
+| Channel | Feature Name             | Description & Mathematical Formula                                                                                                         |
+| :-----: | :----------------------- | :----------------------------------------------------------------------------------------------------------------------------------------- |
+|  **0**  | `is_active`              | Binary presence mask ($1.0$ if vertex exists in component).                                                                                |
+|  **1**  | `degree_orth_norm`       | 4-way orthogonal connectivity: $\text{deg}_{\text{orth}} / 4.0$.                                                                           |
+|  **2**  | `degree_diag_norm`       | 4-way diagonal connectivity: $\text{deg}_{\text{diag}} / 4.0$ (detects corners and staircase steps).                                       |
+|  **3**  | `boundary_depth_norm`    | Topological Medial Axis (BFS skeleton depth normalized to $[0, 1]$).                                                                       |
+|  **4**  | `radial_center_dist`     | Continuous Euclidean distance to component center of mass.                                                                                 |
+|  **5**  | `tarjan_split_balance`   | Quantitative articulation point balance score: $\frac{\lvert V_C\rvert - 1 - \max_i \lvert S_i\rvert}{\max(\lvert V_C\rvert / 2.0, 1.0)}$. |
+|  **6**  | `cut_frontier_proximity` | Multi-step cut guide: BFS proximity glow ($1.0 / d$) from active cuts made during the current turn.                                        |
+|  **7**  | `aspect_ratio_inv`       | Bounding box ratio: $\min(W, H) / \max(W, H)$ broadcast per component.                                                                     |
+|  **8**  | `component_solidity`     | Component density: $\lvert V_C\rvert / (W \cdot H)$ broadcast per component.                                                               |
 
 ---
 
@@ -134,6 +134,7 @@ On large grids ($10\times 10 \dots 15\times 15$), choosing cuts inside dense sol
 ### 5. Curriculum Learning & Developmental Scaling (`curriculum.py`, `bounds.py`)
 
 AlphaWolf scales its self-play through 4 developmental stages:
+
 - **Stage 1 (Foundations)**: $4\times 4 \dots 6\times 6$ (Fast-track mastery threshold $\ge 80\%$)
 - **Stage 2 (Intermediate Bisection)**: $4\times 4 \dots 9\times 9$
 - **Stage 3 (Advanced Bisection)**: $4\times 4 \dots 12\times 12$
@@ -169,16 +170,16 @@ Where $R_{\text{bisect}}(m, n) = \min(m, n) + R_{\text{target}}(\lfloor \max(m, 
 
 As of **Generation 100** (`alphawolf2.2`), AlphaWolf holds **143 total #1 records** in the global database:
 
-| Grid Dimension | Best Known Rank | AlphaWolf Rank | Solver Status |
-| :--- | :---: | :---: | :---: |
-| **$4\times 4 \dots 9\times 9$** | Optimal | Optimal | **TIED #1 on ALL square boards** |
-| **$10\times 10$** | 20 | **20** | **TIED #1 (World Record)** |
-| **$11\times 11$** | 22 | **23** | **+1 from record** |
-| **$12\times 12$** | 24 | **25** | **+1 from record** |
-| **$13\times 13$** | 26 | **27** | **+1 from record** |
-| **$14\times 14$** | 29 | **29** | **TIED #1 (World Record)** |
-| **$15\times 15$** | 32 | **32** | **TIED #1 (World Record)** |
-| **Large Rectangles $\ge 10\times 10$** | — | — | **#1 Record on 18 out of 21 grids** |
+| Grid Dimension                         | Best Known Rank | AlphaWolf Rank |            Solver Status            |
+| :------------------------------------- | :-------------: | :------------: | :---------------------------------: |
+| **$4\times 4 \dots 9\times 9$**        |     Optimal     |    Optimal     |  **TIED #1 on ALL square boards**   |
+| **$10\times 10$**                      |       20        |     **20**     |     **TIED #1 (World Record)**      |
+| **$11\times 11$**                      |       22        |     **23**     |         **+1 from record**          |
+| **$12\times 12$**                      |       24        |     **25**     |         **+1 from record**          |
+| **$13\times 13$**                      |       26        |     **27**     |         **+1 from record**          |
+| **$14\times 14$**                      |       29        |     **29**     |     **TIED #1 (World Record)**      |
+| **$15\times 15$**                      |       32        |     **32**     |     **TIED #1 (World Record)**      |
+| **Large Rectangles $\ge 10\times 10$** |        —        |       —        | **#1 Record on 18 out of 21 grids** |
 
 ---
 

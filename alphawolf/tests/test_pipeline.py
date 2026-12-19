@@ -23,7 +23,7 @@ def test_gauntlet_reproducibility():
     assert len(g1) == len(g2)
     assert len(g1) > 0
 
-    for b1, b2 in zip(g1, g2):
+    for b1, b2 in zip(g1, g2, strict=True):
         assert b1["m"] == b2["m"]
         assert b1["n"] == b2["n"]
         assert b1["missing"] == b2["missing"]

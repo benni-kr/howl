@@ -22,7 +22,7 @@ class GridSolution(Base):
     n: Mapped[int] = mapped_column(Integer, nullable=False)
     rank: Mapped[int] = mapped_column(Integer, nullable=False)
     solver_name: Mapped[str] = mapped_column(String, nullable=False)
-    cut_sequence: Mapped[object] = mapped_column(JSON, nullable=False)
+    cut_sequence: Mapped[list] = mapped_column(JSON, nullable=False)
     created_at = mapped_column(DateTime, server_default=func.now(), nullable=True)
 
 
@@ -35,7 +35,7 @@ class SubgraphDictionary(Base):
     shape_str: Mapped[str] = mapped_column(String, nullable=True)
     best_rank: Mapped[int] = mapped_column(Integer, nullable=False)
     is_optimal: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    best_cut_sequence: Mapped[object] = mapped_column(JSON, nullable=True)
+    best_cut_sequence: Mapped[list | None] = mapped_column(JSON, nullable=True)
     discovered_by: Mapped[str] = mapped_column(String, nullable=True)
     last_updated = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now(), nullable=True

@@ -10,7 +10,6 @@ import torch
 import torch.nn.functional as F
 import torch.optim as optim
 import torch_geometric.utils as pyg_utils
-from torch_geometric.data import Batch
 
 # Keep direct script execution compatible with package-qualified imports.
 if not __package__:
@@ -22,7 +21,7 @@ from alphawolf.db.tablebase import (
 )
 from alphawolf.envs.howl_env import HowlEnv
 from alphawolf.logger import TrainingLogger
-from alphawolf.models.net import AlphaWolfNet
+from alphawolf.models.net import AlphaWolfNet, batch_graphs
 from core_engine.hashing import generate_canonical_hash
 
 C_PUCT = 1.0
@@ -282,54 +281,55 @@ def mcts_search(
                             frag_env.to_pyg_data(perimeter_only=enable_perimeter_mask)
                         )
 
-        node_probs_all = v_batch = batch_indices = None
-        if pyg_data_batch:
+        if slots:
+            assert len(slots) == len(pyg_data_batch)
             with torch.no_grad():
-                batch = Batch.from_data_list(pyg_data_batch).to(device)
+                batch = batch_graphs(pyg_data_batch).to(device)
                 p_logits, v = net(batch)
                 import torch_geometric.utils as pyg_utils
 
                 masked_batch_logits = p_logits.clone()
                 if hasattr(batch, "legal_mask") and batch.legal_mask is not None:
                     masked_batch_logits[~batch.legal_mask] = -1e9
+                assert batch.batch is not None
                 node_probs_all = pyg_utils.softmax(masked_batch_logits, batch.batch).cpu().numpy()
                 v_batch = v.squeeze(-1).cpu().numpy()
                 batch_indices = batch.batch.cpu().numpy()
 
-        for s_idx, (i, kind, j) in enumerate(slots):
-            e = pending[i]
-            if kind == "leaf":
-                node = e["node"]
-                db_res = e["db_res"]
-                nn_val = float(v_batch[s_idx])
-                if db_res and not db_res["is_optimal"]:
-                    nn_val = min(nn_val, float(db_res["best_rank"]))
-                elif not db_res:
-                    nn_val = max(nn_val, 4.0)
-                e["value"] = nn_val + e["cuts"]
+            for s_idx, (i, kind, j) in enumerate(slots):
+                e = pending[i]
+                if kind == "leaf":
+                    node = e["node"]
+                    db_res = e["db_res"]
+                    nn_val = float(v_batch[s_idx])
+                    if db_res and not db_res["is_optimal"]:
+                        nn_val = min(nn_val, float(db_res["best_rank"]))
+                    elif not db_res:
+                        nn_val = max(nn_val, 4.0)
+                    e["value"] = nn_val + e["cuts"]
 
-                node.is_expanded = True
-                leaf_data = pyg_data_batch[s_idx]
-                leaf_coords = [(int(x), int(y)) for x, y in leaf_data.coords.cpu().numpy()]
-                slot_probs = node_probs_all[batch_indices == s_idx]
-                leaf_legal = (
-                    leaf_data.legal_mask.cpu().numpy()
-                    if (hasattr(leaf_data, "legal_mask") and leaf_data.legal_mask is not None)
-                    else np.ones(len(leaf_coords), dtype=bool)
-                )
-                for idx, coord in enumerate(leaf_coords):
-                    if leaf_legal[idx]:
-                        node.children[coord] = MCTSNode(
-                            state=None, parent=node, prior=float(slot_probs[idx])
-                        )
-            else:
-                db_res = e["frag_db"][j]
-                nn_val = float(v_batch[s_idx])
-                if db_res and not db_res["is_optimal"]:
-                    nn_val = min(nn_val, float(db_res["best_rank"]))
+                    node.is_expanded = True
+                    leaf_data = pyg_data_batch[s_idx]
+                    leaf_coords = [(int(x), int(y)) for x, y in leaf_data.coords.cpu().numpy()]
+                    slot_probs = node_probs_all[batch_indices == s_idx]
+                    leaf_legal = (
+                        leaf_data.legal_mask.cpu().numpy()
+                        if (hasattr(leaf_data, "legal_mask") and leaf_data.legal_mask is not None)
+                        else np.ones(len(leaf_coords), dtype=bool)
+                    )
+                    for idx, coord in enumerate(leaf_coords):
+                        if leaf_legal[idx]:
+                            node.children[coord] = MCTSNode(
+                                state=None, parent=node, prior=float(slot_probs[idx])
+                            )
                 else:
-                    nn_val = max(nn_val, 4.0)
-                e["frag_values"][j] = nn_val
+                    db_res = e["frag_db"][j]
+                    nn_val = float(v_batch[s_idx])
+                    if db_res and not db_res["is_optimal"]:
+                        nn_val = min(nn_val, float(db_res["best_rank"]))
+                    else:
+                        nn_val = max(nn_val, 4.0)
+                    e["frag_values"][j] = nn_val
 
         # 3. Backpropagation: resolve in collection order, lift virtual loss
         for e in pending:
@@ -472,7 +472,7 @@ def play_episode(
                 # Bottleneck simulation allocation across unresolved fragments
                 if unresolved_items and enable_bottleneck_mcts and len(unresolved_items) > 1:
                     with torch.no_grad():
-                        batch_pyg = Batch.from_data_list([it["pyg"] for it in unresolved_items])
+                        batch_pyg = batch_graphs([it["pyg"] for it in unresolved_items])
                         device = next(net.parameters()).device
                         _, v_preds = net(batch_pyg.to(device))
                         v_estimates = v_preds.squeeze(-1).cpu().tolist()
@@ -480,7 +480,7 @@ def play_episode(
                             v_estimates = [v_estimates]
 
                     r_max = max(v_estimates)
-                    for it, est_v in zip(unresolved_items, v_estimates):
+                    for it, est_v in zip(unresolved_items, v_estimates, strict=True):
                         diff = r_max - est_v
                         if diff <= 1.0:
                             it["sims"] = num_simulations
@@ -522,7 +522,7 @@ def play_episode(
 
             local_trajectory = []
             local_discoveries = []
-            for i, (pyg_data, node_pi, cuts_at_state, seq_idx) in enumerate(state_history):
+            for pyg_data, node_pi, cuts_at_state, seq_idx in state_history:
                 intrinsic_rank = total_rank - cuts_at_state
                 local_discoveries.append((None, intrinsic_rank, final_sequence[seq_idx:]))
 
@@ -1050,7 +1050,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     config_path = os.path.join(os.path.dirname(__file__), "config.json")
-    with open(config_path, "r", encoding="utf-8") as f:
+    with open(config_path, encoding="utf-8") as f:
         config = json.load(f)
 
     num_generations = args.generations or config.get("total_generations", 50)

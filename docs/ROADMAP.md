@@ -13,6 +13,7 @@ For the immediate work, jump to [the first eight changes](#the-first-eight-chang
 | Phase                                 | Main outcome                                          | Why it comes here                                     | Evidence for moving on                                 |
 | ------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------ |
 | [0. Baseline](#phase-0)               | Safe tests, backups and measurements                  | Changes need a point of comparison                    | Reproducible checks and a tested restore               |
+| [0.5. Tooling](#phase-05)             | Consistent local and hosted checks                    | Make failures reproducible before changing the rules  | Both Python runtimes and browser jobs pass             |
 | [1. Mathematical integrity](#phase-1) | Independently checkable scores, shortcuts and records | Every later feature depends on the meaning of a score | Every published verified result has checkable evidence |
 | [2. Reliability](#phase-2)            | Predictable gameplay, replays and submissions         | Stable behavior makes redesign safer                  | Critical journeys survive interruptions and retries    |
 | [3. Design](#phase-3)                 | A distinctive, understandable puzzle experience       | Real interactions define what needs to feel fast      | Players can explain a split and improve a replay       |
@@ -38,6 +39,20 @@ Local checks and the SQLite restore drill passed on 18 December 2026. Browser au
 
 **Exit check.** One documented command runs the isolated checks from a fresh checkout. A restore drill recovers an example run and its dependencies. A second run reproduces the score and benchmark inputs without touching live data.
 
+## Phase 0.5
+
+### Make repository checks consistent across development and deployment
+
+[Contribution and branch guide](../CONTRIBUTING.md) · [Verification record](PHASE_0_5.md)
+
+- [x] Run Pyright against the shared Python configuration. Keep Ruff and editor settings in sync.
+- [x] Enforce ESLint, TypeScript, Prettier, Markdown linting and workflow validation.
+- [x] Test Render's startup command and schema on the deployment interpreter. Detect version drift in CI.
+- [x] Establish `integration/pre-alphawolf` from the Phase 0 tip. Review one topic branch at a time through Phase 4. Keep `master` releasable.
+- [ ] Record the first green hosted workflows and review the browser screenshots. The real-device journeys in 0.4 still require observed results.
+
+**Exit check.** The local command runs the new checks on a clean checkout. Both Python jobs pass on the hosted runner, and the Chromium artifacts show the expected state. Keep device evidence separate from static analysis.
+
 ## Phase 1
 
 ### Make every published result defensible
@@ -46,12 +61,17 @@ Start with [the problem description](Problem_Description.md), [the replay engine
 
 #### 1.1 · Write the rules before changing the implementation
 
+- [ ] **One owner for scoring.** Keep replay semantics and evidence validation in the pure Python core. Retire duplicated scoring in `backend/scripts/sanitize_db.py` once the shared verifier supports standalone shapes. API submissions, imports and AlphaWolf writes must agree on valid, incomplete and unsupported histories. Preserve an independent oracle for testing.
+
 - [ ] Define grid orientation, orthogonal adjacency, connected components, inherited cost, legal cut sets, terminal cases, simultaneous actions and completion. Resolve contradictions in code, documentation and project guidance. For example, cutting every remaining vertex yields a valid but potentially poor ranking if each gets a distinct label. Separately decide whether the game permits that move and how old replays behave.
 - [ ] Distinguish an **achieved score** (constructive upper bound), a **best verified score** (lowest accepted so far), a **proven lower bound**, an **exact rank** and an **AI estimate**. Require a traceable justification for each exact claim. A training target, missing lookup or small numeric value alone cannot prove optimality.
 - [ ] Specify the recurrence for a particular cut tree. An empty remainder contributes 0, a singleton contributes 1, disconnected components combine by maximum, and a cut costs its number of distinct vertices plus the largest child score. For example, a cut of 3 leaving scores 4 and 6 costs 9. Improving 4 to 3 leaves the score at 9. Improving 6 to 5 reduces it to 8. This same example should appear in tests, onboarding and the AlphaWolf benchmark.
 - [ ] Version the rules, action protocol, canonical coordinates and bound sources separately. Define explicit outcomes for incomplete, invalid, valid and unverifiable historical records. Keep compatibility conversion separate from strict validation of new submissions. Replace numeric sentinels such as `999999` at domain boundaries with named results.
 
 #### 1.2 · Build two independent ways to catch mistakes
+
+- [ ] **One versioned source for bounds.** Replace the parallel formulas in `alphawolf/bounds.py` and `MatrixView.tsx` with reviewed definitions and generated data for both consumers. Compare all supported rectangles and transposes. Require a reviewed reason for each change.
+- [ ] **Verify the rank-4 prerequisite.** Establish seed coverage for smaller ranks, exact geometry and singleton treatment before relying on a tablebase miss. Exercise seeded, incomplete and empty tables against the [same witnesses](BACKLOG.md#math-01).
 
 1. **Check a proposed ranking at any supported size.** Expand a replay into a certificate, such as a parent for each vertex in an elimination forest. Turn each multi-vertex cut into a deterministic chain above its children. A small independent checker reconstructs the original grid, checks vertex coverage, parents, roots and acyclicity, verifies that each original edge joins an ancestor and descendant, and counts the maximum depth. Compare that depth with the stated score. The checker should have no dependency on replay scoring, the database, or model predictions. See the [PACE treedepth specification](https://pacechallenge.org/2020/td/).
 2. **Check the optimum on small graphs.** Build a deliberately simple exact solver in tests using independent graph representation and exhaustive single-vertex removal with memoization. Review the existing [seed generator](../backend/scripts/seed_generator.py) as a second comparison. Start with all 512 subsets of a 3×3 grid, including disconnected shapes. Expand the nightly set to 4×4 subsets if measured cost permits. Require lower bound ≤ exact rank ≤ verified score. Equality is required for claims of optimality.
@@ -111,6 +131,9 @@ Use the same cycle for each journey. Observe it, reduce a failure to a repeatabl
 
 #### 2.2 · Remove sources of recurring bugs
 
+- [ ] **Unify grid construction and replay updates.** Reuse the frontend graph builder from `graphUtils.ts` in `useReplayEngine.ts`. Extract the common transition for constructing snapshots and seeking between them. Compare play, linear replay, steps 9/10/11 and a fork against the shared examples. The server still determines whether a result is trusted.
+- [ ] **Separate API responsibilities.** Keep HTTP parsing in routes. Put submission policy, transaction ownership and persistence behind explicit interfaces. Exercise retries and atomic failure from the API and a local evaluation.
+
 - [ ] **One transition per action.** The [cut hook](../frontend/src/hooks/useCutExecution.ts) coordinates game changes with fixed delays. Introduce explicit game phases and cancellable presentation effects. A restart, page change or undo must invalidate old callbacks. Re-enabling input must work with animations disabled.
 - [ ] **One replay step function.** The [replay hook](../frontend/src/hooks/useReplayEngine.ts) applies actions in separate snapshot and seek loops. Extract one deterministic transition. Reuse it for playback, seeks, deep dives and forks. Compare replay from the beginning with direct seek at every step. Cover the last vertex and whole-component cuts.
 - [ ] **One account of each piece.** Use stable component IDs across the active board, recent pieces and bank. Centralize shortcut eligibility and status so hints, buttons and Pixi overlays agree. Model loading, missing, available, proven and failed explicitly. Tie responses to the board revision and discard stale results.
@@ -126,6 +149,8 @@ Use the same cycle for each journey. Observe it, reduce a failure to a repeatabl
 **Design proposal.** Keep the purple checkerboard, warm cut color and wolf silhouette as starting points. Try an after-dark palette with an ink background, moonlit edges and a warm line through selected tiles. Explore a lighter paper-and-ink version alongside it. Give the grid the most space, use sharp numeric typography, and reserve the strongest color for the next meaningful decision. The wolf can react quietly to a split or a discovery. It should never obscure a tile.
 
 #### 3.1 · Prototype the moment that makes HOWL memorable
+
+- [ ] **Separate player interaction from rendering.** Move input handling out of presentation components where it is shared. Confirm that mouse, touch and keyboard actions drive the same game transitions without introducing a second state store.
 
 Build one playable sequence all the way from a cut to trying again. Test this before redesigning every page.
 
@@ -168,6 +193,8 @@ These targets are provisional. Calibrate them against the baseline. Record the s
 
 #### 4.2 · Work in measured order
 
+- [ ] **Separate Pixi layout, hit testing, camera and drawing.** Use the measured workloads to decide where to split `PixiEngine.ts`. Preserve selection and screenshots. Compare frame times and memory before accepting the changes.
+
 | Area                | Inspect first                                                                                                                                | Candidate change if confirmed expensive                                                                                                                                |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Board rendering     | Pixi draw calls, geometry uploads, pointer hit tests, resolution and idle frames                                                             | Separate static board from selection, update changed cells, batch draws, simplify detail when zoomed out, budget effects by visible area                               |
@@ -181,6 +208,10 @@ These targets are provisional. Calibrate them against the baseline. Record the s
 
 **Exit check.** Record before-and-after traces for each material change and rerun every scoring and replay invariant. Weigh the measured improvement against maintenance cost. Reject changes that lose input, weaken checks, alter canonical keys without migration or turn stale data into a verified result. Test an extended mixed session on a phone and laptop before release.
 
+### Release checkpoint before Phase 5
+
+Review the integrated diff against `master`. Rehearse migration and rollback on a restored copy, audit score and attribution changes, and review the physical-device journeys. After approval, merge the tested integration branch through one release pull request, record the release revision and start AlphaWolf work from that baseline.
+
 ## Phase 5
 
 ### Make AlphaWolf a better solver
@@ -188,6 +219,8 @@ These targets are provisional. Calibrate them against the baseline. Record the s
 **Primary objective.** Find lower verified scores on difficult grids within a fixed amount of time. Track speed at equal quality, training cost, and discoveries beyond the existing tablebase separately. A version can be a better research solver, a faster interactive assistant or both. Preserve the current solver as a baseline until a replacement earns promotion.
 
 #### 5.1 · Repair the measuring instruments
+
+- [ ] **Separate the AlphaWolf training pipeline.** Extract MCTS, self-play workers, network updates and orchestration from `train.py` in individually reviewed steps. Reproduce seeded move sequences, resume a generation and compare scores with identical weights and tablebase snapshots before changing the search algorithm.
 
 - [ ] Freeze the [2.3 configuration](../alphawolf/config.json), model, seed data, executable code and hardware profile. Give the candidate and baseline identical read-only evidence. Record cache state. Include rule version, search implementation, feature schema, effective flags, tablebase fingerprint, board set and budgets in cache keys. Invalidate results if any relevant input changes.
 - [ ] In [the benchmark](../alphawolf/benchmark.py), distinguish played moves from actual expansions. The worker currently returns `len(traj)`, which is accumulated as expanded nodes and used to break ties. Measure expanded positions, neural evaluations, tablebase hits, wall time, peak memory and validated outcomes directly. Test the promotion decision itself, including failure, tie, invalid result and rollback.

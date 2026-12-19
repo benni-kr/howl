@@ -1,6 +1,7 @@
 import math
 from collections import deque
-from typing import Dict, List, Set, Tuple
+from collections.abc import Iterator
+from typing import Dict, List, Set, Tuple, TypedDict
 
 import gymnasium as gym
 import numpy as np
@@ -11,6 +12,19 @@ from core_engine.graph_logic import GridGraph, filter_and_deduplicate
 Vertex = Tuple[int, int]
 MAX_ROWS = 10  # Kept as legacy default
 MAX_COLS = 10  # Kept as legacy default
+
+
+class ComponentFeatures(TypedDict):
+    """Vertex maps and two scalars shared by every vertex in the component."""
+
+    deg_orth: dict[Vertex, float]
+    deg_diag: dict[Vertex, float]
+    depth: dict[Vertex, float]
+    radial: dict[Vertex, float]
+    split_balance: dict[Vertex, float]
+    frontier: dict[Vertex, float]
+    ar: float
+    solidity: float
 
 
 class HowlEnv(gym.Env):
@@ -31,7 +45,7 @@ class HowlEnv(gym.Env):
         # Action space: Flattened 1D discrete selection across the m x n canvas
         self.action_space = spaces.Discrete(m * n)
 
-        self.graph = None
+        self.graph: GridGraph
         self.cuts_made = 0
         self.cuts_in_turn: Set[Vertex] = set()
         if generate:
@@ -77,7 +91,7 @@ class HowlEnv(gym.Env):
             mask[x * self.n + y] = True
         return mask
 
-    def _compute_component_features(self, component: Set[Vertex]) -> Dict[str, Dict[Vertex, float]]:
+    def _compute_component_features(self, component: Set[Vertex]) -> ComponentFeatures:
         """
         Computes all 8 node-level D4-invariant features for a single connected component.
         Returns a dictionary mapping feature names to per-vertex float values,
@@ -209,7 +223,9 @@ class HowlEnv(gym.Env):
             disc[root] = low[root] = counter
             counter += 1
             tree_children: Dict[Vertex, List[Vertex]] = {root: []}
-            stack = [(root, None, iter(adjacency[root]))]
+            stack: list[tuple[Vertex, Vertex | None, Iterator[Vertex]]] = [
+                (root, None, iter(adjacency[root]))
+            ]
             traversal_order = []
 
             while stack:
@@ -328,7 +344,7 @@ class HowlEnv(gym.Env):
 
         # Map each vertex to its component's feature dict
         v_to_feats = {}
-        for comp, feats in zip(components, comp_feats):
+        for comp, feats in zip(components, comp_feats, strict=True):
             for v in comp:
                 v_to_feats[v] = feats
 

@@ -23,17 +23,24 @@ export class PixiEngine {
   textContainer: PIXI.Container;
   gridLinesContainer: PIXI.Container;
 
-  nodes: Map<string, {
-    x: number; y: number; vertex: Vertex;
-    graphics: PIXI.Graphics; glowGraphics: PIXI.Graphics;
-    isPendingCut: boolean; color: number;
-    graphIndex: number;
-    _drawnPendingCut: boolean;
-    _drawnSelected: boolean;
-    _drawnVaporizeType: string | null;
-    _drawnCellSize: number;
-    _drawnPaletteId: number;
-  }>;
+  nodes: Map<
+    string,
+    {
+      x: number;
+      y: number;
+      vertex: Vertex;
+      graphics: PIXI.Graphics;
+      glowGraphics: PIXI.Graphics;
+      isPendingCut: boolean;
+      color: number;
+      graphIndex: number;
+      _drawnPendingCut: boolean;
+      _drawnSelected: boolean;
+      _drawnVaporizeType: string | null;
+      _drawnCellSize: number;
+      _drawnPaletteId: number;
+    }
+  >;
   activeEdges: Set<string>;
   particles: Particle[];
   dyingGraphics: Set<PIXI.Graphics>;
@@ -58,10 +65,10 @@ export class PixiEngine {
 
   _isManualCamera: boolean = false;
   _isPanning: boolean = false;
-  _panStart: { x: number, y: number } = { x: 0, y: 0 };
-  _stageStart: { x: number, y: number } = { x: 0, y: 0 };
+  _panStart: { x: number; y: number } = { x: 0, y: 0 };
+  _stageStart: { x: number; y: number } = { x: 0, y: 0 };
   _minScale: number = 0.05;
-  _activePointers: Map<number, { x: number, y: number }> = new Map();
+  _activePointers: Map<number, { x: number; y: number }> = new Map();
   _initialPinchDistance: number = 0;
   _initialPinchScale: number = 0;
   onCameraManualOverride?: (isManual: boolean) => void;
@@ -133,7 +140,7 @@ export class PixiEngine {
         this._initialPinchScale = this.stage.scale.x;
         this._panStart = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
         this._stageStart = { x: this.stage.position.x, y: this.stage.position.y };
-      } 
+      }
       // Initiate pan on desktop only if cmd/ctrl is held
       else if (e.metaKey || e.ctrlKey) {
         this._isPanning = true;
@@ -162,8 +169,8 @@ export class PixiEngine {
           const currentCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
 
           if (this._initialPinchDistance > 0) {
-            let zoomScale = currentDist / this._initialPinchDistance;
-            
+            const zoomScale = currentDist / this._initialPinchDistance;
+
             // Limit scale
             const newScaleRaw = this._initialPinchScale * zoomScale;
             let newScale = newScaleRaw;
@@ -175,12 +182,14 @@ export class PixiEngine {
             // Pan offset
             const dx = currentCenter.x - this._panStart.x;
             const dy = currentCenter.y - this._panStart.y;
-            
+
             // Adjust position so that the zoom is centered around the initial pinch point
             // This requires calculating where the original center would be at the new scale
             const scaleRatio = newScale / this._initialPinchScale;
-            const scaledStageStartX = this._panStart.x - (this._panStart.x - this._stageStart.x) * scaleRatio;
-            const scaledStageStartY = this._panStart.y - (this._panStart.y - this._stageStart.y) * scaleRatio;
+            const scaledStageStartX =
+              this._panStart.x - (this._panStart.x - this._stageStart.x) * scaleRatio;
+            const scaledStageStartY =
+              this._panStart.y - (this._panStart.y - this._stageStart.y) * scaleRatio;
 
             this.stage.position.set(scaledStageStartX + dx, scaledStageStartY + dy);
           }
@@ -211,36 +220,40 @@ export class PixiEngine {
     this.stage.on("pointerup", pointerUpHandler);
     this.stage.on("pointerupoutside", pointerUpHandler);
 
-    this.app.canvas.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      
-      if (!this._isManualCamera) {
-        this._isManualCamera = true;
-        this.onCameraManualOverride?.(true);
-        gsap.killTweensOf(this.stage.position);
-        gsap.killTweensOf(this.stage.scale);
-      }
+    this.app.canvas.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
 
-      const point = new PIXI.Point(e.offsetX, e.offsetY);
-      const localPoint = this.stage.toLocal(point);
+        if (!this._isManualCamera) {
+          this._isManualCamera = true;
+          this.onCameraManualOverride?.(true);
+          gsap.killTweensOf(this.stage.position);
+          gsap.killTweensOf(this.stage.scale);
+        }
 
-      // Scroll up/down controls zoom in/out
-      let zoomScale = e.deltaY > 0 ? 0.9 : 1.1;
-      
-      // Limit scale to avoid extreme zooms
-      const currentScale = this.stage.scale.x;
-      if (currentScale * zoomScale > 10) zoomScale = 10 / currentScale;
-      if (currentScale * zoomScale < this._minScale) zoomScale = this._minScale / currentScale;
+        const point = new PIXI.Point(e.offsetX, e.offsetY);
+        const localPoint = this.stage.toLocal(point);
 
-      const newScaleX = this.stage.scale.x * zoomScale;
-      const newScaleY = this.stage.scale.y * zoomScale;
-      
-      this.stage.scale.set(newScaleX, newScaleY);
-      
-      const newLocalPoint = this.stage.toGlobal(localPoint);
-      this.stage.position.x += point.x - newLocalPoint.x;
-      this.stage.position.y += point.y - newLocalPoint.y;
-    }, { passive: false });
+        // Scroll up/down controls zoom in/out
+        let zoomScale = e.deltaY > 0 ? 0.9 : 1.1;
+
+        // Limit scale to avoid extreme zooms
+        const currentScale = this.stage.scale.x;
+        if (currentScale * zoomScale > 10) zoomScale = 10 / currentScale;
+        if (currentScale * zoomScale < this._minScale) zoomScale = this._minScale / currentScale;
+
+        const newScaleX = this.stage.scale.x * zoomScale;
+        const newScaleY = this.stage.scale.y * zoomScale;
+
+        this.stage.scale.set(newScaleX, newScaleY);
+
+        const newLocalPoint = this.stage.toGlobal(localPoint);
+        this.stage.position.x += point.x - newLocalPoint.x;
+        this.stage.position.y += point.y - newLocalPoint.y;
+      },
+      { passive: false },
+    );
   }
 
   resetCamera() {
@@ -260,7 +273,7 @@ export class PixiEngine {
       const edgeColor = this.palette?.border ?? 0x334155;
       let hasEdges = false;
       for (const edgeKey of this.activeEdges) {
-        const [fromKey, toKey] = edgeKey.split('-');
+        const [fromKey, toKey] = edgeKey.split("-");
         const fromNode = this.nodes.get(fromKey);
         const toNode = this.nodes.get(toKey);
         if (fromNode && toNode) {
@@ -301,7 +314,10 @@ export class PixiEngine {
     height: number,
     bankedGraphs: Graph[],
     palette: Palette,
-    optimalRanks: Map<string, { best_rank: number, is_optimal: boolean, discovered_by?: string | null, hash: string }>,
+    optimalRanks: Map<
+      string,
+      { best_rank: number; is_optimal: boolean; discovered_by?: string | null; hash: string }
+    >,
     onNodePointerDown?: (vertex: Vertex, graphIndex: number, shiftKey: boolean) => void,
     onNodePointerEnter?: (vertex: Vertex, graphIndex: number) => void,
     onPointerUp?: () => void,
@@ -312,10 +328,10 @@ export class PixiEngine {
     hasCutsApplied: boolean = false,
     readOnly: boolean = false,
     onDeepDiveRequest?: (graphIndex: number) => void,
-    vaporizeActionType: 'vaporize' | 'ignore' | 'subgraph' | null = null,
+    vaporizeActionType: "vaporize" | "ignore" | "subgraph" | null = null,
     showGridIndices: boolean = false,
     showCoordinateSystem: boolean = false,
-    showGridLines: boolean = false
+    showGridLines: boolean = false,
   ) {
     this.palette = palette;
     this.splitView = splitView;
@@ -329,8 +345,8 @@ export class PixiEngine {
     this.onDeepDiveRequest = onDeepDiveRequest;
 
     let totalVertexCount = 0;
-    graphs.forEach(g => totalVertexCount += g.vertices.length);
-    bankedGraphs.forEach(g => totalVertexCount += g.vertices.length);
+    graphs.forEach((g) => (totalVertexCount += g.vertices.length));
+    bankedGraphs.forEach((g) => (totalVertexCount += g.vertices.length));
 
     if (totalVertexCount > 2500) {
       this.glowContainer.filters = [];
@@ -352,16 +368,31 @@ export class PixiEngine {
     }
 
     const graphMetas = graphs.map((graph) => {
-      let minX = Infinity, maxX = -Infinity;
-      let minY = Infinity, maxY = -Infinity;
+      let minX = Infinity,
+        maxX = -Infinity;
+      let minY = Infinity,
+        maxY = -Infinity;
       for (const v of graph.vertices) {
         if (v.x < minX) minX = v.x;
         if (v.x > maxX) maxX = v.x;
         if (v.y < minY) minY = v.y;
         if (v.y > maxY) maxY = v.y;
       }
-      if (graph.vertices.length === 0) { minX = 0; maxX = 0; minY = 0; maxY = 0; }
-      return { minX, maxX, minY, maxY, widthCells: maxX - minX + 1, heightCells: maxY - minY + 1, graphFingerprint: getLocalGraphFingerprint(graph) };
+      if (graph.vertices.length === 0) {
+        minX = 0;
+        maxX = 0;
+        minY = 0;
+        maxY = 0;
+      }
+      return {
+        minX,
+        maxX,
+        minY,
+        maxY,
+        widthCells: maxX - minX + 1,
+        heightCells: maxY - minY + 1,
+        graphFingerprint: getLocalGraphFingerprint(graph),
+      };
     });
 
     let maxWidthCells = 0;
@@ -372,7 +403,7 @@ export class PixiEngine {
     }
     const fitCellSize = Math.min(
       width / Math.max(1, maxWidthCells),
-      height / Math.max(1, maxHeightCells)
+      height / Math.max(1, maxHeightCells),
     );
     this.cellSize = Math.max(MIN_CELL_SIZE, Math.min(BASE_CELL_SIZE, fitCellSize));
     const paddingPixels = Math.max(this.cellSize * 1.5, 12);
@@ -400,7 +431,9 @@ export class PixiEngine {
       if (!activeKeys.has(key)) {
         const node = this.nodes.get(key);
         if (node) {
-          const isBanked = bankedGraphs.some((g) => g.vertices.some((v) => isSameVertex(v, node.vertex)));
+          const isBanked = bankedGraphs.some((g) =>
+            g.vertices.some((v) => isSameVertex(v, node.vertex)),
+          );
           if (!isBanked) {
             hasExplodingNodes = true;
             break;
@@ -412,7 +445,7 @@ export class PixiEngine {
     if (hasExplodingNodes) {
       this._activeExplosions++;
     }
-    const layoutDelay = (hasExplodingNodes || this._activeExplosions > 0) ? 0.4 : 0;
+    const layoutDelay = hasExplodingNodes || this._activeExplosions > 0 ? 0.4 : 0;
 
     let targetScale = 1;
 
@@ -440,8 +473,20 @@ export class PixiEngine {
 
       if (!isExecuting) {
         if (!this._isManualCamera) {
-          gsap.to(this.stage.position, { x: offsetX, y: offsetY, duration: 0.6, delay: layoutDelay, ease: "power2.out" });
-          gsap.to(this.stage.scale, { x: targetScale, y: targetScale, duration: 0.6, delay: layoutDelay, ease: "power2.out" });
+          gsap.to(this.stage.position, {
+            x: offsetX,
+            y: offsetY,
+            duration: 0.6,
+            delay: layoutDelay,
+            ease: "power2.out",
+          });
+          gsap.to(this.stage.scale, {
+            x: targetScale,
+            y: targetScale,
+            duration: 0.6,
+            delay: layoutDelay,
+            ease: "power2.out",
+          });
         }
       }
     }
@@ -452,16 +497,16 @@ export class PixiEngine {
 
     const seenHashes = new Set<string>();
     const usedTextKeys = new Set<string>();
-    
+
     const pendingCutKeys = new Set<string>();
-    pendingCutSet.forEach(v => pendingCutKeys.add(`${v.x},${v.y}`));
-    
+    pendingCutSet.forEach((v) => pendingCutKeys.add(`${v.x},${v.y}`));
+
     const bankedVertexKeys = new Set<string>();
-    bankedGraphs.forEach(g => {
-      g.vertices.forEach(v => bankedVertexKeys.add(`${v.x},${v.y}`));
+    bankedGraphs.forEach((g) => {
+      g.vertices.forEach((v) => bankedVertexKeys.add(`${v.x},${v.y}`));
     });
     if (splitView && optimalRanks) {
-      bankedGraphs.forEach(bg => {
+      bankedGraphs.forEach((bg) => {
         const h = optimalRanks.get(getLocalGraphFingerprint(bg))?.hash;
         if (h) seenHashes.add(h);
       });
@@ -477,7 +522,7 @@ export class PixiEngine {
       const optRank = optimalRanks.get(meta.graphFingerprint);
 
       if ((showCoordinateSystem || showGridLines) && graphs.length === 1) {
-        const gridColor = document.documentElement.dataset.theme === 'light' ? 0x1f2937 : 0xffffff;
+        const gridColor = document.documentElement.dataset.theme === "light" ? 0x1f2937 : 0xffffff;
         const textScale = Math.max(8, this.cellSize * 0.4) / 32;
         const minXPixel = layout.offsetX;
         const maxXPixel = layout.offsetX + meta.widthCells * this.cellSize;
@@ -491,24 +536,29 @@ export class PixiEngine {
 
           for (let x = meta.minX; x <= meta.maxX; x++) {
             const text = new PIXI.Text({
-               text: (x - meta.minX).toString(),
-               style: { fontFamily: "sans-serif", fontSize: 32, fill: gridColor }
+              text: (x - meta.minX).toString(),
+              style: { fontFamily: "sans-serif", fontSize: 32, fill: gridColor },
             });
             text.scale.set(textScale);
             text.alpha = 0.6;
-            text.x = layout.offsetX + (x - meta.minX) * this.cellSize + this.cellSize / 2 - text.width / 2;
+            text.x =
+              layout.offsetX + (x - meta.minX) * this.cellSize + this.cellSize / 2 - text.width / 2;
             text.y = originY - text.height - 4;
             this.gridLinesContainer.addChild(text);
           }
           for (let y = meta.minY; y <= meta.maxY; y++) {
             const text = new PIXI.Text({
-               text: (y - meta.minY).toString(),
-               style: { fontFamily: "sans-serif", fontSize: 32, fill: gridColor }
+              text: (y - meta.minY).toString(),
+              style: { fontFamily: "sans-serif", fontSize: 32, fill: gridColor },
             });
             text.scale.set(textScale);
             text.alpha = 0.6;
             text.x = originX - text.width - 6;
-            text.y = layout.offsetY + (y - meta.minY) * this.cellSize + this.cellSize / 2 - text.height / 2;
+            text.y =
+              layout.offsetY +
+              (y - meta.minY) * this.cellSize +
+              this.cellSize / 2 -
+              text.height / 2;
             this.gridLinesContainer.addChild(text);
           }
 
@@ -535,7 +585,10 @@ export class PixiEngine {
           gridGfx.fill({ color: gridColor, alpha: 1.0 });
 
           // Label for X-axis (m)
-          const labelM = new PIXI.Text({ text: "m", style: { fontFamily: "sans-serif", fontSize: 32, fill: gridColor, fontStyle: "italic" } });
+          const labelM = new PIXI.Text({
+            text: "m",
+            style: { fontFamily: "sans-serif", fontSize: 32, fill: gridColor, fontStyle: "italic" },
+          });
           labelM.scale.set(textScale);
           labelM.alpha = 0.6;
           labelM.x = maxXPixel + arrowOffset - labelM.width / 2;
@@ -543,7 +596,10 @@ export class PixiEngine {
           this.gridLinesContainer.addChild(labelM);
 
           // Label for Y-axis (n)
-          const labelN = new PIXI.Text({ text: "n", style: { fontFamily: "sans-serif", fontSize: 32, fill: gridColor, fontStyle: "italic" } });
+          const labelN = new PIXI.Text({
+            text: "n",
+            style: { fontFamily: "sans-serif", fontSize: 32, fill: gridColor, fontStyle: "italic" },
+          });
           labelN.scale.set(textScale);
           labelN.alpha = 0.6;
           labelN.x = originX - labelN.width - 6;
@@ -554,106 +610,152 @@ export class PixiEngine {
         }
 
         if (showGridLines) {
-          const linesHalfGfx = new PIXI.Graphics(); linesHalfGfx.alpha = 0.5;
-          const linesQuarterGfx = new PIXI.Graphics(); linesQuarterGfx.alpha = 0.35;
-          const linesOtherGfx = new PIXI.Graphics(); linesOtherGfx.alpha = 0.2;
+          const linesHalfGfx = new PIXI.Graphics();
+          linesHalfGfx.alpha = 0.5;
+          const linesQuarterGfx = new PIXI.Graphics();
+          linesQuarterGfx.alpha = 0.35;
+          const linesOtherGfx = new PIXI.Graphics();
+          linesOtherGfx.alpha = 0.2;
 
-          const drawDashedLine = (gfx: PIXI.Graphics, x1: number, y1: number, x2: number, y2: number, dashLength: number, spaceLength: number, strokeOptions: any) => {
-             const dx = x2 - x1;
-             const dy = y2 - y1;
-             const distance = Math.sqrt(dx * dx + dy * dy);
-             const numDashes = Math.floor(distance / (dashLength + spaceLength));
-             const dashX = (dx / distance) * dashLength;
-             const dashY = (dy / distance) * dashLength;
-             const spaceX = (dx / distance) * spaceLength;
-             const spaceY = (dy / distance) * spaceLength;
+          const drawDashedLine = (
+            gfx: PIXI.Graphics,
+            x1: number,
+            y1: number,
+            x2: number,
+            y2: number,
+            dashLength: number,
+            spaceLength: number,
+            strokeOptions: PIXI.StrokeInput,
+          ) => {
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const numDashes = Math.floor(distance / (dashLength + spaceLength));
+            const dashX = (dx / distance) * dashLength;
+            const dashY = (dy / distance) * dashLength;
+            const spaceX = (dx / distance) * spaceLength;
+            const spaceY = (dy / distance) * spaceLength;
 
-             let cx = x1;
-             let cy = y1;
+            let cx = x1;
+            let cy = y1;
 
-             for (let i = 0; i < numDashes; i++) {
-               gfx.moveTo(cx, cy);
-               gfx.lineTo(cx + dashX, cy + dashY);
-               cx += dashX + spaceX;
-               cy += dashY + spaceY;
-             }
-             
-             const remaining = distance - numDashes * (dashLength + spaceLength);
-             if (remaining > 0) {
-               const finalDash = Math.min(remaining, dashLength);
-               gfx.moveTo(cx, cy);
-               gfx.lineTo(cx + (dx / distance) * finalDash, cy + (dy / distance) * finalDash);
-             }
-             
-             gfx.stroke(strokeOptions);
+            for (let i = 0; i < numDashes; i++) {
+              gfx.moveTo(cx, cy);
+              gfx.lineTo(cx + dashX, cy + dashY);
+              cx += dashX + spaceX;
+              cy += dashY + spaceY;
+            }
+
+            const remaining = distance - numDashes * (dashLength + spaceLength);
+            if (remaining > 0) {
+              const finalDash = Math.min(remaining, dashLength);
+              gfx.moveTo(cx, cy);
+              gfx.lineTo(cx + (dx / distance) * finalDash, cy + (dy / distance) * finalDash);
+            }
+
+            gfx.stroke(strokeOptions);
           };
 
           const drawFractions = (sizePixels: number, sizeCells: number, isX: boolean) => {
-             if (sizeCells < 2) return;
-             
-             let maxDivisor = 1;
-             let current = 2;
-             while (current <= sizeCells / 2) {
-                 maxDivisor = current;
-                 current *= 2;
-             }
-             if (maxDivisor < 2) maxDivisor = 2;
+            if (sizeCells < 2) return;
 
-             let fractions: number[] = [];
-             for (let div = 2; div <= maxDivisor; div *= 2) {
-                 for (let i = 1; i < div; i += 2) {
-                     fractions.push(i / div);
-                 }
-             }
+            let maxDivisor = 1;
+            let current = 2;
+            while (current <= sizeCells / 2) {
+              maxDivisor = current;
+              current *= 2;
+            }
+            if (maxDivisor < 2) maxDivisor = 2;
 
-             for (const frac of fractions) {
-               const pixelOffset = sizePixels * frac;
-               
-               const isHalf = Math.abs(frac - 1/2) < 0.01;
-               const isQuarter = Math.abs((frac * 4) - Math.round(frac * 4)) < 0.01 && !isHalf;
-               
-               let width = 1.5;
-               let dashLength = 2; 
-               let spaceLength = 4;
-               let targetGfx = linesOtherGfx;
+            const fractions: number[] = [];
+            for (let div = 2; div <= maxDivisor; div *= 2) {
+              for (let i = 1; i < div; i += 2) {
+                fractions.push(i / div);
+              }
+            }
 
-               if (isHalf) { targetGfx = linesHalfGfx; width = 2; dashLength = 8; spaceLength = 6; }
-               else if (isQuarter) { targetGfx = linesQuarterGfx; dashLength = 2; spaceLength = 4; }
-               else { dashLength = 2; spaceLength = 5; }
-               
-               const gfxOptions = { color: gridColor, alpha: 1.0, width };
-               const lineExtension = 8;
-               const labelOffset = 6;
+            for (const frac of fractions) {
+              const pixelOffset = sizePixels * frac;
 
-               if (isX) {
-                 drawDashedLine(targetGfx, minXPixel + pixelOffset, minYPixel, minXPixel + pixelOffset, maxYPixel + lineExtension, dashLength, spaceLength, gfxOptions);
-               } else {
-                 drawDashedLine(targetGfx, minXPixel, minYPixel + pixelOffset, maxXPixel + lineExtension, minYPixel + pixelOffset, dashLength, spaceLength, gfxOptions);
-               }
+              const isHalf = Math.abs(frac - 1 / 2) < 0.01;
+              const isQuarter = Math.abs(frac * 4 - Math.round(frac * 4)) < 0.01 && !isHalf;
 
-               let num = Math.round(frac * maxDivisor);
-               const isSmallestDivision = (num % 2 !== 0);
+              let width = 1.5;
+              let dashLength = 2;
+              let spaceLength = 4;
+              let targetGfx = linesOtherGfx;
 
-               if (!isSmallestDivision || frac === 1/2) {
-                 let numSimp = Math.round(frac * maxDivisor);
-                 let denSimp = maxDivisor;
-                 while(numSimp % 2 === 0 && denSimp % 2 === 0) { numSimp /= 2; denSimp /= 2; }
-                 const fracStr = `${numSimp}/${denSimp}`;
+              if (isHalf) {
+                targetGfx = linesHalfGfx;
+                width = 2;
+                dashLength = 8;
+                spaceLength = 6;
+              } else if (isQuarter) {
+                targetGfx = linesQuarterGfx;
+                dashLength = 2;
+                spaceLength = 4;
+              } else {
+                dashLength = 2;
+                spaceLength = 5;
+              }
 
-                 const fracText = new PIXI.Text({ text: fracStr, style: { fontFamily: "sans-serif", fontSize: 24, fill: gridColor }});
-                 fracText.scale.set(textScale * 0.7);
-                 fracText.alpha = 0.7;
+              const gfxOptions = { color: gridColor, alpha: 1.0, width };
+              const lineExtension = 8;
+              const labelOffset = 6;
 
-                 if (isX) {
-                   fracText.x = minXPixel + pixelOffset - fracText.width / 2;
-                   fracText.y = maxYPixel + labelOffset + 4;
-                 } else {
-                   fracText.x = maxXPixel + labelOffset + 6;
-                   fracText.y = minYPixel + pixelOffset - fracText.height / 2;
-                 }
-                 this.gridLinesContainer.addChild(fracText);
-               }
-             }
+              if (isX) {
+                drawDashedLine(
+                  targetGfx,
+                  minXPixel + pixelOffset,
+                  minYPixel,
+                  minXPixel + pixelOffset,
+                  maxYPixel + lineExtension,
+                  dashLength,
+                  spaceLength,
+                  gfxOptions,
+                );
+              } else {
+                drawDashedLine(
+                  targetGfx,
+                  minXPixel,
+                  minYPixel + pixelOffset,
+                  maxXPixel + lineExtension,
+                  minYPixel + pixelOffset,
+                  dashLength,
+                  spaceLength,
+                  gfxOptions,
+                );
+              }
+
+              const num = Math.round(frac * maxDivisor);
+              const isSmallestDivision = num % 2 !== 0;
+
+              if (!isSmallestDivision || frac === 1 / 2) {
+                let numSimp = Math.round(frac * maxDivisor);
+                let denSimp = maxDivisor;
+                while (numSimp % 2 === 0 && denSimp % 2 === 0) {
+                  numSimp /= 2;
+                  denSimp /= 2;
+                }
+                const fracStr = `${numSimp}/${denSimp}`;
+
+                const fracText = new PIXI.Text({
+                  text: fracStr,
+                  style: { fontFamily: "sans-serif", fontSize: 24, fill: gridColor },
+                });
+                fracText.scale.set(textScale * 0.7);
+                fracText.alpha = 0.7;
+
+                if (isX) {
+                  fracText.x = minXPixel + pixelOffset - fracText.width / 2;
+                  fracText.y = maxYPixel + labelOffset + 4;
+                } else {
+                  fracText.x = maxXPixel + labelOffset + 6;
+                  fracText.y = minYPixel + pixelOffset - fracText.height / 2;
+                }
+                this.gridLinesContainer.addChild(fracText);
+              }
+            }
           };
 
           drawFractions(meta.widthCells * this.cellSize, meta.widthCells, true);
@@ -666,16 +768,16 @@ export class PixiEngine {
       }
 
       if (showGridIndices && graphs.length === 1 && totalVertexCount <= 2500) {
-        const gridColor = document.documentElement.dataset.theme === 'light' ? 0x1f2937 : 0xffffff;
+        const gridColor = document.documentElement.dataset.theme === "light" ? 0x1f2937 : 0xffffff;
         const textScale = Math.max(5, this.cellSize * 0.25) / 32;
-        graph.vertices.forEach(vertex => {
+        graph.vertices.forEach((vertex) => {
           const key = `${vertex.x},${vertex.y}`;
           usedTextKeys.add(key);
           let text = this._textCache.get(key);
           if (!text) {
             text = new PIXI.Text({
-               text: key,
-               style: { fontFamily: "sans-serif", fontSize: 32, fill: gridColor }
+              text: key,
+              style: { fontFamily: "sans-serif", fontSize: 32, fill: gridColor },
             });
             this._textCache.set(key, text);
             this.textContainer.addChild(text);
@@ -684,14 +786,22 @@ export class PixiEngine {
           }
           text.scale.set(textScale);
           text.alpha = 0.4;
-          const targetX = layout.offsetX + (vertex.x - meta.minX) * this.cellSize + this.cellSize / 2;
-          const targetY = layout.offsetY + (vertex.y - meta.minY) * this.cellSize + this.cellSize / 2;
+          const targetX =
+            layout.offsetX + (vertex.x - meta.minX) * this.cellSize + this.cellSize / 2;
+          const targetY =
+            layout.offsetY + (vertex.y - meta.minY) * this.cellSize + this.cellSize / 2;
           text.x = targetX - text.width / 2;
           text.y = targetY - text.height / 2;
         });
       }
 
-      if (optRank && optRank.best_rank !== 999999 && !isExecuting && pendingCutSet.length === 0 && !isUntouchedFirstGraph) {
+      if (
+        optRank &&
+        optRank.best_rank !== 999999 &&
+        !isExecuting &&
+        pendingCutSet.length === 0 &&
+        !isUntouchedFirstGraph
+      ) {
         const wandScale = 1 / targetScale;
 
         const wandBg = new PIXI.Graphics();
@@ -699,7 +809,7 @@ export class PixiEngine {
         wandBg.fill({ color: this.palette?.tileA ?? 0x334155, alpha: 0.95 });
         wandBg.stroke({ width: 2, color: this.palette?.highlight ?? 0x10b981, alpha: 0.8 });
 
-        const icon = optRank.is_optimal ? '🧮' : '🪄';
+        const icon = optRank.is_optimal ? "🧮" : "🪄";
         const textStr = `${icon} [${optRank.best_rank}]`;
         const text = new PIXI.Text({
           text: textStr,
@@ -713,8 +823,8 @@ export class PixiEngine {
               blur: 2,
               color: 0x000000,
               distance: 1,
-            }
-          }
+            },
+          },
         });
         text.x = 28 - text.width / 2;
         text.y = 11 - text.height / 2;
@@ -739,13 +849,19 @@ export class PixiEngine {
                 blur: 2,
                 color: 0x000000,
                 distance: 1,
-              }
-            }
+              },
+            },
           });
           const tooltipPadX = 6;
           const tooltipPadY = 3;
           const tooltipBg = new PIXI.Graphics();
-          tooltipBg.roundRect(0, 0, tooltipText.width + tooltipPadX * 2, tooltipText.height + tooltipPadY * 2, 6);
+          tooltipBg.roundRect(
+            0,
+            0,
+            tooltipText.width + tooltipPadX * 2,
+            tooltipText.height + tooltipPadY * 2,
+            6,
+          );
           tooltipBg.fill({ color: this.palette?.tileA ?? 0x334155, alpha: 0.9 });
           tooltipText.x = tooltipPadX;
           tooltipText.y = tooltipPadY;
@@ -761,8 +877,10 @@ export class PixiEngine {
         for (const v of graph.vertices) {
           if (v.y < minYVertex) minYVertex = v.y;
         }
-        const topRowVertices = graph.vertices.filter(v => v.y === minYVertex);
-        const topRightVertex = topRowVertices.reduce((prev, curr) => (curr.x > prev.x ? curr : prev));
+        const topRowVertices = graph.vertices.filter((v) => v.y === minYVertex);
+        const topRightVertex = topRowVertices.reduce((prev, curr) =>
+          curr.x > prev.x ? curr : prev,
+        );
 
         const cornerX = layout.offsetX + (topRightVertex.x - meta.minX + 1) * this.cellSize;
         const cornerY = layout.offsetY + (topRightVertex.y - meta.minY) * this.cellSize;
@@ -771,7 +889,13 @@ export class PixiEngine {
         wandGroup.y = cornerY - 20 * wandScale;
 
         wandGroup.scale.set(0);
-        gsap.to(wandGroup.scale, { x: wandScale, y: wandScale, duration: 0.4, ease: "back.out(1.5)", delay: layoutDelay });
+        gsap.to(wandGroup.scale, {
+          x: wandScale,
+          y: wandScale,
+          duration: 0.4,
+          ease: "back.out(1.5)",
+          delay: layoutDelay,
+        });
 
         wandGroup.eventMode = "static";
         wandGroup.cursor = "pointer";
@@ -829,14 +953,17 @@ export class PixiEngine {
           node.glowGraphics.y = targetY;
           node.graphics.eventMode = "static";
           node!.graphics.cursor = "pointer";
-          
+
           node!.graphics.on("pointerdown", (e) => {
             this._activePointers.set(e.pointerId, { x: e.global.x, y: e.global.y });
 
-            if (e.pointerId !== undefined && (node!.graphics as any).hasPointerCapture?.(e.pointerId)) {
-              (node!.graphics as any).releasePointerCapture(e.pointerId);
+            const target: PIXI.Graphics &
+              Partial<Pick<Element, "hasPointerCapture" | "releasePointerCapture">> =
+              node!.graphics;
+            if (e.pointerId !== undefined && target.hasPointerCapture?.(e.pointerId)) {
+              target.releasePointerCapture?.(e.pointerId);
             }
-            
+
             if (e.metaKey || e.ctrlKey) {
               return; // Let stage handle desktop panning
             }
@@ -873,18 +1000,31 @@ export class PixiEngine {
 
           node.graphics.scale.set(0);
           node.glowGraphics.scale.set(0);
-          gsap.to([node.graphics.scale, node.glowGraphics.scale], { x: 1, y: 1, duration: 0.4, delay: layoutDelay, ease: "back.out(1.7)", onUpdate: () => this.markEdgesDirty() });
+          gsap.to([node.graphics.scale, node.glowGraphics.scale], {
+            x: 1,
+            y: 1,
+            duration: 0.4,
+            delay: layoutDelay,
+            ease: "back.out(1.7)",
+            onUpdate: () => this.markEdgesDirty(),
+          });
         } else {
           node.graphIndex = graphIndex;
           if (!isExecuting) {
-            gsap.to([node.graphics, node.glowGraphics], { x: targetX, y: targetY, duration: 0.6, ease: "power2.out", onUpdate: () => this.markEdgesDirty() });
+            gsap.to([node.graphics, node.glowGraphics], {
+              x: targetX,
+              y: targetY,
+              duration: 0.6,
+              ease: "power2.out",
+              onUpdate: () => this.markEdgesDirty(),
+            });
           }
         }
 
         node.isPendingCut = isPendingCut;
-        
+
         const paletteId = this.palette?.tileA ?? 0;
-        const needsRedraw = 
+        const needsRedraw =
           node._drawnPendingCut !== isPendingCut ||
           node._drawnSelected !== isSelected ||
           node._drawnVaporizeType !== vaporizeActionType ||
@@ -900,7 +1040,6 @@ export class PixiEngine {
           node._drawnPaletteId = paletteId;
         }
       });
-
     });
 
     for (const [key, text] of this._textCache.entries()) {
@@ -957,8 +1096,19 @@ export class PixiEngine {
             ease: "power2.out",
             onUpdate: () => this.markEdgesDirty(),
             onComplete: () => {
-              const shardColors = this.palette ? [this.palette.select, this.palette.selectBorder] : [node.color, 0xdcfce7];
-              spawnExplosion(this.particleContainer, this.particles, this.dyingGraphics.size / 2, node.graphics.x, node.graphics.y, shardColors, readOnly, totalVertexCount);
+              const shardColors = this.palette
+                ? [this.palette.select, this.palette.selectBorder]
+                : [node.color, 0xdcfce7];
+              spawnExplosion(
+                this.particleContainer,
+                this.particles,
+                this.dyingGraphics.size / 2,
+                node.graphics.x,
+                node.graphics.y,
+                shardColors,
+                readOnly,
+                totalVertexCount,
+              );
               this.nodeContainer.removeChild(node.graphics);
               this.glowContainer.removeChild(node.glowGraphics);
               gsap.killTweensOf(node.graphics);
@@ -980,8 +1130,19 @@ export class PixiEngine {
             ease: "power2.out",
             onUpdate: () => this.markEdgesDirty(),
             onComplete: () => {
-              const shardColors = this.palette ? [this.palette.tileA, this.palette.tileB] : [0x10b981, 0x34d399, 0xfcd34d];
-              spawnExplosion(this.particleContainer, this.particles, this.dyingGraphics.size / 2, node.graphics.x, node.graphics.y, shardColors, readOnly, totalVertexCount);
+              const shardColors = this.palette
+                ? [this.palette.tileA, this.palette.tileB]
+                : [0x10b981, 0x34d399, 0xfcd34d];
+              spawnExplosion(
+                this.particleContainer,
+                this.particles,
+                this.dyingGraphics.size / 2,
+                node.graphics.x,
+                node.graphics.y,
+                shardColors,
+                readOnly,
+                totalVertexCount,
+              );
               this.nodeContainer.removeChild(node.graphics);
               this.glowContainer.removeChild(node.glowGraphics);
               gsap.killTweensOf(node.graphics);

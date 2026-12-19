@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
-import TopNavBar from './TopNavBar';
-import AliasModal from '../ui/AliasModal';
-import { useAlias } from '../../hooks/useAlias';
+import React, { useState } from "react";
+import { Outlet, useLocation } from "react-router-dom";
+import TopNavBar from "./TopNavBar";
+import AliasModal from "../ui/AliasModal";
+import { useAlias } from "../../hooks/useAlias";
 
 const Layout: React.FC = () => {
   const { alias, setAlias, isLoaded } = useAlias();
@@ -12,12 +12,9 @@ const Layout: React.FC = () => {
   const isGameRoute = location.pathname === "/";
 
   return (
-    <div className={`app-shell ${!isGameRoute ? 'no-sidebar' : ''}`}>
-      <TopNavBar
-        alias={alias}
-        onEditAlias={() => setIsAliasModalOpen(true)}
-      />
-      
+    <div className={`app-shell ${!isGameRoute ? "no-sidebar" : ""}`}>
+      <TopNavBar alias={alias} onEditAlias={() => setIsAliasModalOpen(true)} />
+
       <Outlet />
 
       <AliasModal

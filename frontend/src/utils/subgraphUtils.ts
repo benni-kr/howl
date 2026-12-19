@@ -5,14 +5,14 @@ import type { Vertex } from "../state/gameSlice";
  * Matches the backend's `get_transformations()` in graph_logic.py.
  */
 const D4_TRANSFORMS: ((x: number, y: number) => [number, number])[] = [
-  (x, y) => [x, y],      // Identity
-  (x, y) => [-y, x],     // Rot 90
-  (x, y) => [-x, -y],    // Rot 180
-  (x, y) => [y, -x],     // Rot 270
-  (x, y) => [-x, y],     // Reflect X
-  (x, y) => [-y, -x],    // Reflect X + Rot 90
-  (x, y) => [x, -y],     // Reflect X + Rot 180
-  (x, y) => [y, x],      // Reflect X + Rot 270
+  (x, y) => [x, y], // Identity
+  (x, y) => [-y, x], // Rot 90
+  (x, y) => [-x, -y], // Rot 180
+  (x, y) => [y, -x], // Rot 270
+  (x, y) => [-x, y], // Reflect X
+  (x, y) => [-y, -x], // Reflect X + Rot 90
+  (x, y) => [x, -y], // Reflect X + Rot 180
+  (x, y) => [y, x], // Reflect X + Rot 270
 ];
 
 /**
@@ -44,9 +44,7 @@ export const isSubgraphOf = (small: Vertex[], large: Vertex[]): boolean => {
 
   for (const transform of D4_TRANSFORMS) {
     // Transform and normalize the small shape
-    const transformedSmall = normalize(
-      small.map((v) => transform(v.x, v.y))
-    );
+    const transformedSmall = normalize(small.map((v) => transform(v.x, v.y)));
 
     const smallMaxX = Math.max(...transformedSmall.map(([x]) => x));
     const smallMaxY = Math.max(...transformedSmall.map(([, y]) => y));

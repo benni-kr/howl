@@ -1,3 +1,8 @@
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import cast
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -9,6 +14,11 @@ try:
     HAS_PYG = True
 except ImportError:
     HAS_PYG = False
+
+
+def batch_graphs(graphs: Iterable[Data]) -> Data:
+    """PyG dynamically inherits the input Data class when it builds a Batch."""
+    return cast(Data, Batch.from_data_list(list(graphs)))
 
 
 def grid_tensor_to_pyg_data(state_tensor):
@@ -141,13 +151,15 @@ class AlphaWolfGNN(nn.Module):
         # Auto-convert raw dense tensors to PyG Batch objects
         if isinstance(batch_data, torch.Tensor):
             data_list = [grid_tensor_to_pyg_data(batch_data[i]) for i in range(batch_data.size(0))]
-            batch_data = Batch.from_data_list(data_list)
+            batch_data = batch_graphs(data_list)
             batch_data = batch_data.to(next(self.parameters()).device)
             return_scattered = True
         elif hasattr(batch_data, "batch") and batch_data.batch is None:
-            batch_data = Batch.from_data_list([batch_data])
+            batch_data = batch_graphs([batch_data])
 
         x, edge_index, batch_idx = batch_data.x, batch_data.edge_index, batch_data.batch
+        if x is None:
+            raise ValueError("AlphaWolf requires node features")
         num_graphs = getattr(batch_data, "num_graphs", 1)
         if batch_idx is None:
             batch_idx = torch.zeros(x.size(0), dtype=torch.long, device=x.device)

@@ -8,7 +8,7 @@ P0 means address before treating records or permissions as trustworthy. P1 affec
 
 ### MATH-01
 
-**P0 · Confirmed in both storage paths · Phase 1.** A better witness disproves an optimality flag.
+**P0 · AlphaWolf on an incomplete tablebase · Phase 1.** A better witness disproves an optimality flag.
 
 1. Run `python -m pytest -q -rx tests/test_optimality.py`. Each writer starts from an empty schema.
 2. On the 3×1 path, cut the middle vertex. The two remaining singletons give rank 2. Starting at the end and then cutting the center gives rank 3.
@@ -17,6 +17,10 @@ P0 means address before treating records or permissions as trustworthy. P1 affec
 A rank-3 solution cannot be optimal on this path. This is deterministic for the empty-table fixture. A false flag can propagate to players and search. Database-wide prevalence is unknown. The [regression](../tests/test_optimality.py) reports an expected failure only for the reproduced AlphaWolf outcome. Remove that exception when fixed.
 
 **Acceptance.** Use a single evidence rule for both writers, seed imports and rank-4 maintenance. Test an empty dictionary, an incomplete seed, both insertion orders and an improved existing record. Rehearse a non-destructive inventory of existing flags before any repair. Preserve historical solutions and original attribution.
+
+**Seeded control, 18 December 2026.** The tracked SQL seed contains five rank-2 and 2,216 rank-3 entries. All 2,221 match the private Phase 0 snapshot by key, geometry and rank. The snapshot also contains a singleton. On a seeded disposable database the three-cell example retained rank 2. The empty-table failure demonstrates reliance on an unchecked prerequisite. It does not show a corrupted row in the snapshot.
+
+The rank-4 inference requires complete, correct coverage of all smaller ranks for the supported graph family, separate singleton handling, an exact geometry match and a verified construction. Establish seed identity and coverage before relying on a miss. Test incomplete seeds and incorrect geometry alongside the seeded control. Record the evidence version with the resulting claim.
 
 ### MATH-02
 

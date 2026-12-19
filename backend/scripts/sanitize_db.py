@@ -175,12 +175,10 @@ def replay_and_collect_graphs(m: int, n: int, flat_cut_sequence: list, hash_to_g
             can_data = generate_canonical_data(
                 [{"x": x, "y": y} for x, y in node.original_vertices]
             )
-            canonical_vertices = [
-                tuple(map(int, v.split(","))) for v in can_data["shape_str"].split("|")
-            ]
-
             graph_copy = GridGraph(1, 1, generate=False)
-            graph_copy.vertices = set(canonical_vertices)
+            for coordinate in can_data["shape_str"].split("|"):
+                x, y = coordinate.split(",")
+                graph_copy.vertices.add((int(x), int(y)))
             graph_copy.adjacency = {v: set() for v in graph_copy.vertices}
             for v in graph_copy.vertices:
                 for dx, dy in [(0, 1), (1, 0), (0, -1), (-1, 0)]:

@@ -4,7 +4,7 @@ import type { Graph, Vertex, Edge } from "../state/gameSlice";
 const getVertexKey = (v: Vertex) => `${v.x},${v.y}`;
 
 /**
- * Replaces the backend `/api/cut` endpoint by performing a local BFS 
+ * Replaces the backend `/api/cut` endpoint by performing a local BFS
  * to find the disconnected subgraphs after a cut.
  */
 export const executeCutLocal = (activeGraph: Graph, cutSet: Vertex[]): Graph[] => {
@@ -17,12 +17,10 @@ export const executeCutLocal = (activeGraph: Graph, cutSet: Vertex[]): Graph[] =
       throw new Error(`Vertex (${cutV.x}, ${cutV.y}) is not in the active graph.`);
     }
   }
-  
+
   // Filter out the cut vertices to get the remaining board
-  const remainingVertices = activeGraph.vertices.filter(
-    (v) => !cutKeys.has(getVertexKey(v))
-  );
-  
+  const remainingVertices = activeGraph.vertices.filter((v) => !cutKeys.has(getVertexKey(v)));
+
   const remainingKeys = new Set(remainingVertices.map(getVertexKey));
   const visited = new Set<string>();
   const subgraphs: Graph[] = [];
@@ -62,12 +60,12 @@ export const executeCutLocal = (activeGraph: Graph, cutSet: Vertex[]): Graph[] =
     // Reconstruct valid grid edges for this specific component
     const edges: Edge[] = [];
     const componentKeys = new Set(componentVertices.map(getVertexKey));
-    
+
     for (const v of componentVertices) {
       // Only check 'right' and 'down' to avoid duplicating bidirectional edges
       const rightNeighbor = { x: v.x + 1, y: v.y };
       const downNeighbor = { x: v.x, y: v.y + 1 };
-      
+
       if (componentKeys.has(getVertexKey(rightNeighbor))) {
         edges.push({ from: { x: v.x, y: v.y }, to: rightNeighbor });
       }

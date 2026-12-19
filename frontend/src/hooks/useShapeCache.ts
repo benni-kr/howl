@@ -15,7 +15,7 @@ export const useShapeCache = () => {
     // 1. Identify which graphs are missing from the cache
     graphs.forEach((graph, originalIndex) => {
       const fingerprint = getLocalGraphFingerprint(graph);
-      
+
       if (cacheRef.current.has(fingerprint)) {
         // Cache hit: place it exactly where it belongs in the results array
         finalResults[originalIndex] = cacheRef.current.get(fingerprint)!;
@@ -29,7 +29,7 @@ export const useShapeCache = () => {
     // 2. Fetch the missing shapes from the backend
     if (missingGraphs.length > 0) {
       const fetchedResults = await checkShapes(missingGraphs);
-      
+
       // 3. Merge new results into the final array AND save them to the cache
       fetchedResults.forEach((result, idx) => {
         const { fingerprint, originalIndex } = missingFingerprints[idx];

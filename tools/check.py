@@ -57,7 +57,8 @@ def main():
         command(PYTHON, "-m", "pytest", "-q", suite)
 
     frontend = ROOT / "frontend"
-    for script in ("typecheck", "test", "build:smoke"):
+    command(npm, "run", "pyright", "--", "--pythonpath", PYTHON, cwd=frontend)
+    for script in ("typecheck", "lint", "format:check", "docs:lint", "test", "build:smoke"):
         command(npm, "run", script, cwd=frontend)
     with tempfile.TemporaryDirectory(prefix="howl-build-") as build:
         command(npm, "run", "build", "--", "--outDir", build, "--emptyOutDir", cwd=frontend)

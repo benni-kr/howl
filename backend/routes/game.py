@@ -70,8 +70,8 @@ def submit_solution(
         try:
             db.commit()
             db.refresh(solution)
-            return SubmitResponse(updated=True, solution=solution)
-        except IntegrityError:
+            return SubmitResponse(updated=True, solution=SolutionResponse.model_validate(solution))
+        except IntegrityError as exc:
             db.rollback()
             computed_rank = update_subgraph_dictionary(
                 db, canon_m, canon_n, canon_seq, payload.solver_name
@@ -89,7 +89,7 @@ def submit_solution(
                 raise HTTPException(
                     status_code=500,
                     detail="Failed to retrieve solution after IntegrityError",
-                )
+                ) from exc
 
     if computed_rank < existing.rank:
         existing.rank = computed_rank
@@ -97,9 +97,9 @@ def submit_solution(
         existing.created_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(existing)
-        return SubmitResponse(updated=True, solution=existing)
+        return SubmitResponse(updated=True, solution=SolutionResponse.model_validate(existing))
 
-    return SubmitResponse(updated=False, solution=existing)
+    return SubmitResponse(updated=False, solution=SolutionResponse.model_validate(existing))
 
 
 @router.get("/solution/{m}/{n}", response_model=Optional[SolutionResponse])

@@ -32,12 +32,13 @@ def create_gauntlet(
     For sizes > 9: all square grids up to max_size plus representative aspect ratios.
     """
     if max_size is None:
+        max_size = 9
         try:
             config_path = os.path.join(os.path.dirname(__file__), "config.json")
             if os.path.exists(config_path):
-                with open(config_path, "r", encoding="utf-8") as f:
+                with open(config_path, encoding="utf-8") as f:
                     cfg = json.load(f)
-                max_size = cfg.get("self_play_max_grid", 9)
+                max_size = int(cfg.get("self_play_max_grid", 9))
         except Exception:
             max_size = 9
 
@@ -123,7 +124,7 @@ def load_benchmark_cache(
     if not os.path.exists(meta_path):
         return None
     try:
-        with open(meta_path, "r", encoding="utf-8") as f:
+        with open(meta_path, encoding="utf-8") as f:
             meta = json.load(f)
         cur_file_hash = compute_file_sha256(model_path)
         cur_gauntlet_hash = compute_gauntlet_hash(gauntlet_boards, num_simulations, mcts_batch_size)
@@ -144,8 +145,8 @@ def load_benchmark_cache(
 def save_benchmark_cache(
     model_path: str,
     gauntlet_boards: list,
-    cumulative_rank: int,
-    trajectory_nodes: int,
+    cumulative_rank: int | float,
+    trajectory_nodes: int | float,
     execution_time: float,
     num_simulations: int = 100,
     mcts_batch_size: int = 1,
@@ -308,10 +309,10 @@ class PromotionResult:
         self,
         promoted: bool,
         status: str,
-        new_rank: int,
-        best_rank: int,
-        new_nodes: int,
-        best_nodes: int,
+        new_rank: int | float,
+        best_rank: int | float,
+        new_nodes: int | float,
+        best_nodes: int | float,
         time: float,
     ):
         self.promoted = promoted

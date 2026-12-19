@@ -5,7 +5,7 @@ import sys
 # Setup imports to work from scripts directory
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from sqlalchemy import text
+from sqlalchemy import CursorResult, text
 from sqlalchemy.orm import Session
 
 from backend.database import SessionLocal
@@ -67,7 +67,7 @@ def migrate_shapes():
                     {"shape_str": shape_str, "hash": canonical_hash},
                 )
 
-                if result.rowcount > 0:
+                if isinstance(result, CursorResult) and result.rowcount > 0:
                     updated_count += result.rowcount
 
                 seen_hashes.add(canonical_hash)

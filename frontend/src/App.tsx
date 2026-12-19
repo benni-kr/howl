@@ -36,7 +36,11 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
           const url = new URL(window.location.href);
           url.searchParams.delete("access");
           url.searchParams.delete("token");
-          window.history.replaceState({}, document.title, url.pathname + (url.search ? url.search : "") + url.hash);
+          window.history.replaceState(
+            {},
+            document.title,
+            url.pathname + (url.search ? url.search : "") + url.hash,
+          );
         }
         setIsVerifying(false);
       });
@@ -45,11 +49,22 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
   if (isVerifying) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100vh", background: "var(--bg-main)" }}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          height: "100vh",
+          background: "var(--bg-main)",
+        }}
+      >
         <div style={{ color: "var(--logo-color)", animation: "pulse 1.5s infinite" }}>
           <WolfLogo size={64} />
         </div>
-        <p style={{ marginTop: "16px", color: "var(--text-muted)", fontSize: "0.95rem" }}>Entering HOWL...</p>
+        <p style={{ marginTop: "16px", color: "var(--text-muted)", fontSize: "0.95rem" }}>
+          Entering HOWL...
+        </p>
       </div>
     );
   }
@@ -73,28 +88,28 @@ const App: React.FC = () => {
   const activePalette = useSelector(selectActivePalette);
   useEffect(() => {
     const root = document.documentElement;
-    const toHex = (num: number) => "#" + num.toString(16).padStart(6, '0');
-    root.style.setProperty('--tile-primary', toHex(activePalette.tileA));
-    root.style.setProperty('--tile-secondary', toHex(activePalette.tileB));
-    root.style.setProperty('--tile-selected', toHex(activePalette.select));
-    root.style.setProperty('--tile-highlight', toHex(activePalette.highlight));
-    root.style.setProperty('--tile-border', toHex(activePalette.border));
-    
+    const toHex = (num: number) => "#" + num.toString(16).padStart(6, "0");
+    root.style.setProperty("--tile-primary", toHex(activePalette.tileA));
+    root.style.setProperty("--tile-secondary", toHex(activePalette.tileB));
+    root.style.setProperty("--tile-selected", toHex(activePalette.select));
+    root.style.setProperty("--tile-highlight", toHex(activePalette.highlight));
+    root.style.setProperty("--tile-border", toHex(activePalette.border));
+
     // Logo color: Tile A in dark mode, Tile B in light mode
-    const logoColor = settings.mode === 'light' ? activePalette.tileB : activePalette.tileA;
+    const logoColor = settings.mode === "light" ? activePalette.tileB : activePalette.tileA;
     const logoHex = toHex(logoColor);
-    root.style.setProperty('--logo-color', logoHex);
+    root.style.setProperty("--logo-color", logoHex);
 
     // Dynamically update the favicon
     const coloredSvg = rawWolfLogo.replace(/#000000/g, logoHex);
     const encodedSvg = encodeURIComponent(coloredSvg);
     const dataUrl = `data:image/svg+xml;utf8,${encodedSvg}`;
-    
+
     let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
     if (!link) {
-      link = document.createElement('link');
-      link.rel = 'icon';
-      link.type = 'image/svg+xml';
+      link = document.createElement("link");
+      link.rel = "icon";
+      link.type = "image/svg+xml";
       document.head.appendChild(link);
     }
     link.href = dataUrl;
@@ -104,11 +119,14 @@ const App: React.FC = () => {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/" element={
-          <ProtectedRoute>
-            <Layout />
-          </ProtectedRoute>
-        }>
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute>
+              <Layout />
+            </ProtectedRoute>
+          }
+        >
           <Route index element={<GamePage />} />
           <Route path="leaderboard" element={<LeaderboardPage />} />
           <Route path="leaderboard/:m/:n" element={<LeaderboardPage />} />

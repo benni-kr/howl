@@ -11,7 +11,7 @@ const IssuesPage: React.FC = () => {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  
+
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
@@ -29,8 +29,8 @@ const IssuesPage: React.FC = () => {
       const data = await fetchIssues();
       setIssues(data);
       setError(null);
-    } catch (err: any) {
-      setError(err.message || "Failed to load issues.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load issues.");
     } finally {
       setLoading(false);
     }
@@ -43,22 +43,25 @@ const IssuesPage: React.FC = () => {
         // Edit mode
         const updatedIssue = await updateIssue(selectedIssue.id, {
           ...data,
-          last_changed_by: alias || "Anonymous"
+          last_changed_by: alias || "Anonymous",
         });
-        setIssues(issues.map(i => i.id === updatedIssue.id ? updatedIssue : i));
+        setIssues(issues.map((i) => (i.id === updatedIssue.id ? updatedIssue : i)));
       } else {
         // Create mode
         const newIssue = await submitIssue(
           data.type as string,
           data.description as string,
           data.influenced_runs as string | null,
-          alias || "Anonymous"
+          alias || "Anonymous",
         );
         setIssues([newIssue, ...issues]);
       }
       closeModal();
-    } catch (err: any) {
-      alert(`Failed to ${selectedIssue ? 'update' : 'submit'} issue: ` + err.message);
+    } catch (err) {
+      alert(
+        `Failed to ${selectedIssue ? "update" : "submit"} issue: ` +
+          (err instanceof Error ? err.message : String(err)),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -68,10 +71,10 @@ const IssuesPage: React.FC = () => {
     try {
       setSubmitting(true);
       await deleteIssue(issueId);
-      setIssues(issues.filter(i => i.id !== issueId));
+      setIssues(issues.filter((i) => i.id !== issueId));
       closeModal();
-    } catch (err: any) {
-      alert("Failed to delete issue: " + err.message);
+    } catch (err) {
+      alert("Failed to delete issue: " + (err instanceof Error ? err.message : String(err)));
     } finally {
       setSubmitting(false);
     }
@@ -93,7 +96,7 @@ const IssuesPage: React.FC = () => {
   };
 
   const sortedIssues = [...issues].sort((a, b) => {
-    const statusOrder: Record<string, number> = { "open": 1, "in_progress": 2, "closed": 3 };
+    const statusOrder: Record<string, number> = { open: 1, in_progress: 2, closed: 3 };
     const orderA = statusOrder[a.status] || 4;
     const orderB = statusOrder[b.status] || 4;
     if (orderA !== orderB) {
@@ -119,17 +122,20 @@ const IssuesPage: React.FC = () => {
         )}
       </div>
 
-      <div style={{
-        backgroundColor: "rgba(255, 193, 7, 0.1)",
-        color: "#ffc107",
-        padding: "12px",
-        borderRadius: "8px",
-        marginBottom: "16px",
-        border: "1px solid rgba(255, 193, 7, 0.3)",
-        textAlign: "center",
-        fontSize: "0.95rem"
-      }}>
-        🚀 <strong>Notice:</strong> We just migrated our database from Render to Supabase! If you encounter any unexpected errors, please report them here.
+      <div
+        style={{
+          backgroundColor: "rgba(255, 193, 7, 0.1)",
+          color: "#ffc107",
+          padding: "12px",
+          borderRadius: "8px",
+          marginBottom: "16px",
+          border: "1px solid rgba(255, 193, 7, 0.3)",
+          textAlign: "center",
+          fontSize: "0.95rem",
+        }}
+      >
+        🚀 <strong>Notice:</strong> We just migrated our database from Render to Supabase! If you
+        encounter any unexpected errors, please report them here.
       </div>
 
       {error && <div className="error-message">{error}</div>}

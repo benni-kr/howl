@@ -31,9 +31,7 @@ const VictoryModal = ({
   onReviewBoard,
   onScoreSubmitted,
 }: VictoryModalProps) => {
-  const [status, setStatus] = useState<
-    "idle" | "submitting" | "success" | "error"
-  >("idle");
+  const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
 
   const submitPromiseRef = useRef<Promise<string> | null>(null);
@@ -60,7 +58,7 @@ const VictoryModal = ({
 
         const usedAlias = await submitPromiseRef.current;
         if (!mounted) return;
-        
+
         onScoreSubmitted?.();
 
         let resultMsg = "";
@@ -87,9 +85,7 @@ const VictoryModal = ({
       } catch (error) {
         if (!mounted) return;
         setStatus("error");
-        setMessage(
-          error instanceof Error ? error.message : "Failed to submit score.",
-        );
+        setMessage(error instanceof Error ? error.message : "Failed to submit score.");
       }
     };
 
@@ -98,18 +94,21 @@ const VictoryModal = ({
     return () => {
       mounted = false;
     };
-  }, [gridSize.m, gridSize.n, rank, alias, cutsApplied]);
+  }, [gridSize.m, gridSize.n, rank, alias, cutsApplied, oldTopScore, onScoreSubmitted]);
 
   const isNewRecord = !oldTopScore || rank < oldTopScore.rank;
-  const rankColorHex = '#' + palette.highlight.toString(16).padStart(6, '0');
+  const rankColorHex = "#" + palette.highlight.toString(16).padStart(6, "0");
 
   // Capture palette hex codes once to avoid re-running on every render
-  const hexColors = useMemo(() => [
-    '#' + palette.tileA.toString(16).padStart(6, '0'),
-    '#' + palette.tileB.toString(16).padStart(6, '0'),
-    '#' + palette.highlight.toString(16).padStart(6, '0'),
-    '#' + palette.select.toString(16).padStart(6, '0'),
-  ], [palette.tileA, palette.tileB, palette.highlight, palette.select]);
+  const hexColors = useMemo(
+    () => [
+      "#" + palette.tileA.toString(16).padStart(6, "0"),
+      "#" + palette.tileB.toString(16).padStart(6, "0"),
+      "#" + palette.highlight.toString(16).padStart(6, "0"),
+      "#" + palette.select.toString(16).padStart(6, "0"),
+    ],
+    [palette.tileA, palette.tileB, palette.highlight, palette.select],
+  );
 
   useEffect(() => {
     // ANIMATION ORCHESTRATION:
@@ -142,13 +141,28 @@ const VictoryModal = ({
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.4, type: "spring", stiffness: 300 }}
-          style={{ textAlign: 'center', fontSize: '2rem', marginBottom: '8px' }}
+          style={{ textAlign: "center", fontSize: "2rem", marginBottom: "8px" }}
         >
           {isNewRecord ? "🎉 New Record! 🎉" : "🎉 Victory! 🎉"}
         </motion.h2>
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '24px 0' }}>
-          <span style={{ color: 'var(--text-muted)', textTransform: 'uppercase', fontSize: '0.875rem', fontWeight: 600, letterSpacing: '0.05em' }}>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            margin: "24px 0",
+          }}
+        >
+          <span
+            style={{
+              color: "var(--text-muted)",
+              textTransform: "uppercase",
+              fontSize: "0.875rem",
+              fontWeight: 600,
+              letterSpacing: "0.05em",
+            }}
+          >
             Final Rank
           </span>
           {/* ANIMATION ORCHESTRATION: Final rank slams in 400ms after the title (800ms total) */}
@@ -157,38 +171,52 @@ const VictoryModal = ({
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: "spring", damping: 10, stiffness: 200, delay: 0.8 }}
             style={{
-              fontSize: '4.5rem',
+              fontSize: "4.5rem",
               fontWeight: 900,
               color: rankColorHex,
               lineHeight: 1,
-              textShadow: `0 0 20px ${rankColorHex}66`
+              textShadow: `0 0 20px ${rankColorHex}66`,
             }}
           >
             {rank}
           </motion.div>
         </div>
 
-        <div style={{ padding: '16px', background: 'var(--bg-main)', borderRadius: '12px', marginBottom: '24px', display: 'flex', flexDirection: 'column', gap: '12px', border: '1px solid var(--border-subtle)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Grid Size</span>
-            <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{gridSize.m} × {gridSize.n}</span>
+        <div
+          style={{
+            padding: "16px",
+            background: "var(--bg-main)",
+            borderRadius: "12px",
+            marginBottom: "24px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "12px",
+            border: "1px solid var(--border-subtle)",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ color: "var(--text-muted)" }}>Grid Size</span>
+            <span style={{ fontWeight: 600, color: "var(--text-main)" }}>
+              {gridSize.m} × {gridSize.n}
+            </span>
           </div>
 
           {oldTopScore ? (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: 'var(--text-muted)' }}>Current Record</span>
-              <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>
-                {oldTopScore.rank} <span style={{ color: 'var(--text-muted)', fontSize: '0.9em', fontWeight: 400 }}>by {oldTopScore.solver_name}</span>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ color: "var(--text-muted)" }}>Current Record</span>
+              <span style={{ fontWeight: 600, color: "var(--text-main)" }}>
+                {oldTopScore.rank}{" "}
+                <span style={{ color: "var(--text-muted)", fontSize: "0.9em", fontWeight: 400 }}>
+                  by {oldTopScore.solver_name}
+                </span>
               </span>
             </div>
           ) : (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: 'var(--text-muted)' }}>Current Record</span>
-              <span style={{ fontWeight: 600, color: 'var(--text-muted)' }}>None yet!</span>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ color: "var(--text-muted)" }}>Current Record</span>
+              <span style={{ fontWeight: 600, color: "var(--text-muted)" }}>None yet!</span>
             </div>
           )}
-
-
         </div>
 
         {status === "submitting" ? (
@@ -201,32 +229,32 @@ const VictoryModal = ({
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className={`victory-message ${status === 'success' ? 'record' : ''}`}
+            className={`victory-message ${status === "success" ? "record" : ""}`}
             style={{
-              marginTop: '4px',
-              padding: '12px',
-              borderRadius: '8px',
-              textAlign: 'center',
+              marginTop: "4px",
+              padding: "12px",
+              borderRadius: "8px",
+              textAlign: "center",
               fontWeight: 600,
-              background: status === 'success' ? `${rankColorHex}15` : 'var(--bg-main)',
-              color: status === 'success' ? rankColorHex : 'var(--text-main)',
-              border: `1px solid ${status === 'success' ? rankColorHex : 'var(--border-subtle)'}`
+              background: status === "success" ? `${rankColorHex}15` : "var(--bg-main)",
+              color: status === "success" ? rankColorHex : "var(--text-main)",
+              border: `1px solid ${status === "success" ? rankColorHex : "var(--border-subtle)"}`,
             }}
           >
             {message}
           </motion.div>
         ) : null}
 
-        <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'center', gap: '12px' }}>
+        <div style={{ marginTop: "12px", display: "flex", justifyContent: "center", gap: "12px" }}>
           <button
             className="btn secondary"
             type="button"
             onClick={onReviewBoard}
             style={{
-              padding: '12px 24px',
-              fontSize: '1.1rem',
+              padding: "12px 24px",
+              fontSize: "1.1rem",
               fontWeight: 600,
-              borderRadius: '99px',
+              borderRadius: "99px",
             }}
           >
             Review Run
@@ -236,14 +264,14 @@ const VictoryModal = ({
             type="button"
             onClick={onPlayAgain}
             style={{
-              padding: '12px 36px',
-              fontSize: '1.1rem',
+              padding: "12px 36px",
+              fontSize: "1.1rem",
               fontWeight: 600,
-              borderRadius: '99px',
+              borderRadius: "99px",
               boxShadow: `0 4px 12px -2px ${rankColorHex}55`,
               backgroundColor: rankColorHex,
               borderColor: rankColorHex,
-              color: '#ffffff',
+              color: "#ffffff",
             }}
           >
             New Game

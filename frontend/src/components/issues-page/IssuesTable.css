@@ -44,11 +44,26 @@
   font-weight: 500;
 }
 
-.type-bug { background: rgba(239, 68, 68, 0.15); color: #fca5a5; }
-.type-featurerequest { background: rgba(59, 130, 246, 0.15); color: #93c5fd; }
-.type-uiuxissue { background: rgba(168, 85, 247, 0.15); color: #d8b4fe; }
-.type-mathlogicerror { background: rgba(245, 158, 11, 0.15); color: #fcd34d; }
-.type-other { background: rgba(107, 114, 128, 0.2); color: #d1d5db; }
+.type-bug {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+}
+.type-featurerequest {
+  background: rgba(59, 130, 246, 0.15);
+  color: #93c5fd;
+}
+.type-uiuxissue {
+  background: rgba(168, 85, 247, 0.15);
+  color: #d8b4fe;
+}
+.type-mathlogicerror {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fcd34d;
+}
+.type-other {
+  background: rgba(107, 114, 128, 0.2);
+  color: #d1d5db;
+}
 
 .issue-status {
   display: inline-block;
@@ -59,18 +74,43 @@
   text-transform: capitalize;
 }
 
-.status-open { background: rgba(234, 179, 8, 0.15); color: #fde047; }
-.status-in_progress { background: rgba(59, 130, 246, 0.15); color: #93c5fd; }
-.status-closed { background: rgba(34, 197, 94, 0.15); color: #86efac; }
+.status-open {
+  background: rgba(234, 179, 8, 0.15);
+  color: #fde047;
+}
+.status-in_progress {
+  background: rgba(59, 130, 246, 0.15);
+  color: #93c5fd;
+}
+.status-closed {
+  background: rgba(34, 197, 94, 0.15);
+  color: #86efac;
+}
 
-[data-theme="light"] .type-bug { color: #dc2626; }
-[data-theme="light"] .type-featurerequest { color: #2563eb; }
-[data-theme="light"] .type-uiuxissue { color: #9333ea; }
-[data-theme="light"] .type-mathlogicerror { color: #d97706; }
-[data-theme="light"] .type-other { color: #4b5563; }
-[data-theme="light"] .status-open { color: #d97706; }
-[data-theme="light"] .status-in_progress { color: #2563eb; }
-[data-theme="light"] .status-closed { color: #16a34a; }
+[data-theme="light"] .type-bug {
+  color: #dc2626;
+}
+[data-theme="light"] .type-featurerequest {
+  color: #2563eb;
+}
+[data-theme="light"] .type-uiuxissue {
+  color: #9333ea;
+}
+[data-theme="light"] .type-mathlogicerror {
+  color: #d97706;
+}
+[data-theme="light"] .type-other {
+  color: #4b5563;
+}
+[data-theme="light"] .status-open {
+  color: #d97706;
+}
+[data-theme="light"] .status-in_progress {
+  color: #2563eb;
+}
+[data-theme="light"] .status-closed {
+  color: #16a34a;
+}
 
 .issue-date {
   color: var(--text-muted);

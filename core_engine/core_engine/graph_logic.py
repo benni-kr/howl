@@ -91,7 +91,7 @@ class GridGraph:
 
         return components
 
-    def get_disconnected_subgraphs(self) -> List["GridGraph"]:
+    def get_disconnected_subgraphs(self) -> List[GridGraph]:
         """
         Return a list of disconnected subgraphs after cuts.
 
@@ -117,7 +117,7 @@ class GridGraph:
 
         return component
 
-    def _build_subgraph(self, component_vertices: Set[Vertex]) -> "GridGraph":
+    def _build_subgraph(self, component_vertices: Set[Vertex]) -> GridGraph:
         """Build a GridGraph from a set of component vertices."""
         subgraph = GridGraph(self.m, self.n, generate=False)
         subgraph.vertices = set(component_vertices)

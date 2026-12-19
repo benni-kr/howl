@@ -5,7 +5,10 @@ import userPreferencesSliceReducer from "./userPreferencesSlice";
 
 const savedSettings = localStorage.getItem("howl_settings");
 const savedPrefs = localStorage.getItem("howl_user_prefs");
-let preloadedState: any = {};
+const preloadedState: {
+  settings?: ReturnType<typeof settingsSliceReducer>;
+  userPreferences?: ReturnType<typeof userPreferencesSliceReducer>;
+} = {};
 if (savedSettings) {
   try {
     preloadedState.settings = JSON.parse(savedSettings);
