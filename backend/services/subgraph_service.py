@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from backend.models import SubgraphDictionary
+from core_engine.optimality import Evidence, assess_subgraph
 from core_engine.replay_engine import replay_and_extract_subgraphs
 
 logger = logging.getLogger("howl.submit")
@@ -16,8 +17,8 @@ def update_subgraph_dictionary(
 ) -> int:
     """Replay *cut_sequence* on an m×n grid and upsert discovered subgraph ranks.
 
-    This acts as a strict validation layer: if the replay engine fails to
-    reconstruct the run, the entire score submission is rejected.
+    Root scoring still follows historical replay semantics. Individual small
+    dictionary entries need standalone evidence before becoming reusable.
     """
     try:
         ranks_dict, root_rank = replay_and_extract_subgraphs(m, n, cut_sequence)
@@ -38,7 +39,11 @@ def update_subgraph_dictionary(
         for canonical_hash, data in ranks_dict.items():
             rank = data["rank"]
             sequence = data["sequence"]
-            shape_str = data.get("shape_str")
+            shape_str = data["shape_str"]
+            evidence = assess_subgraph(canonical_hash, shape_str, rank, sequence)
+            if evidence is Evidence.UNVERIFIED:
+                continue
+            optimal = evidence is Evidence.EXACT
             sub_entry = existing_map.get(canonical_hash)
 
             if sub_entry is None:
@@ -47,23 +52,31 @@ def update_subgraph_dictionary(
                     shape_str=shape_str,
                     best_rank=rank,
                     best_cut_sequence=sequence,
-                    is_optimal=False,
+                    is_optimal=optimal,
                     discovered_by=solver_name,
                     last_updated=datetime.now(timezone.utc),
                 )
                 db.add(sub_entry)
-            else:
-                if not sub_entry.shape_str and shape_str:
+                continue
+
+            if sub_entry.shape_str not in (None, shape_str):
+                raise ValueError("Stored geometry does not match the requested shape")
+            if rank < sub_entry.best_rank:
+                sub_entry.shape_str = shape_str
+                sub_entry.best_rank = rank
+                sub_entry.is_optimal = optimal
+                sub_entry.best_cut_sequence = sequence
+                sub_entry.discovered_by = solver_name
+                sub_entry.last_updated = datetime.now(timezone.utc)
+            elif rank == sub_entry.best_rank:
+                stored = assess_subgraph(
+                    canonical_hash, sub_entry.shape_str, rank, sub_entry.best_cut_sequence
+                )
+                if sub_entry.best_cut_sequence is None or stored is Evidence.UNVERIFIED:
                     sub_entry.shape_str = shape_str
-                if rank < sub_entry.best_rank:
-                    sub_entry.best_rank = rank
                     sub_entry.best_cut_sequence = sequence
-                    sub_entry.discovered_by = solver_name
-                    sub_entry.last_updated = datetime.now(timezone.utc)
-                elif rank == sub_entry.best_rank and not sub_entry.best_cut_sequence:
-                    sub_entry.best_cut_sequence = sequence
-                    sub_entry.discovered_by = solver_name
-                    sub_entry.last_updated = datetime.now(timezone.utc)
+                # A tied witness can restore evidence without changing credit.
+                sub_entry.is_optimal = optimal
 
         # Flush within the current transaction. The caller must replay after rollback.
         db.flush()

@@ -182,3 +182,48 @@ def test_matrix_leaderboard_solver_type_filtering(client):
     assert res_ai.status_code == 200
     ai_data = res_ai.json()
     assert not any(c["m"] == 2 and c["n"] == 2 for c in ai_data)
+
+
+def test_shape_lookup_rechecks_stored_evidence_and_geometry(client, tmp_path):
+    import json
+    from contextlib import closing
+    from sqlite3 import connect
+
+    from core_engine.hashing import generate_canonical_data
+
+    vertices = [{"x": i + 2, "y": 1} for i in range(3)]
+    data = generate_canonical_data(vertices)
+    key, text = data["hash"], data["shape_str"]
+
+    def lookup():
+        response = client.post(
+            "/api/check_shapes",
+            json={"subgraphs": [{"index": 0, "vertices": vertices}]},
+            headers={"Authorization": f"Bearer {os.environ['GUEST_SECRET']}"},
+        )
+        assert response.status_code == 200
+        return response.json()["results"][0]
+
+    with closing(connect(tmp_path / "api.db")) as db:
+
+        def save(rank, optimal, geometry, moves):
+            db.execute(
+                """INSERT OR REPLACE INTO subgraph_dictionary
+                   (hash, shape_str, best_rank, is_optimal, best_cut_sequence)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (key, geometry, rank, optimal, json.dumps(moves)),
+            )
+            db.commit()
+
+        center = [{"t": "c", "v": [[0, 1]]}]
+        save(3, True, text, [{"t": "c", "v": [[0, 0], [0, 1]]}])
+        result = lookup()
+        assert result["found"] and not result["is_optimal"]
+        save(2, False, text, center)
+        assert lookup()["is_optimal"]
+        save(2, True, text, [{"t": "v", "v": [[0, 0]], "r": 2}])
+        assert not lookup()["found"]
+        save(2, True, "0,0|0,1", center)
+        assert not lookup()["found"]
+        save(2, True, None, center)
+        assert not lookup()["found"]

@@ -19,6 +19,7 @@ from backend.schemas import (
 )
 from backend.services.subgraph_service import update_subgraph_dictionary
 from core_engine.hashing import generate_canonical_data
+from core_engine.optimality import Evidence, assess_subgraph
 
 router = APIRouter()
 
@@ -49,7 +50,7 @@ def submit_solution(
         .first()
     )
 
-    # ALWAYS update the subgraph dictionary and compute true rank
+    # Historical root replay and reusable dictionary evidence are separate checks.
     computed_rank = update_subgraph_dictionary(db, canon_m, canon_n, canon_seq, payload.solver_name)
 
     if computed_rank != payload.achieved_rank:
@@ -148,7 +149,10 @@ def check_shapes(
     for idx, canonical_data in canonical_results:
         h = canonical_data["hash"]
         entry = entry_map.get(h)
-        if entry:
+        evidence = Evidence.UNVERIFIED
+        if entry and entry.shape_str == canonical_data.get("shape_str"):
+            evidence = assess_subgraph(h, entry.shape_str, entry.best_rank, entry.best_cut_sequence)
+        if entry and evidence is not Evidence.UNVERIFIED:
             results.append(
                 ShapeResult(
                     index=idx,
@@ -156,7 +160,7 @@ def check_shapes(
                     shape_str=canonical_data.get("shape_str"),
                     found=True,
                     best_rank=entry.best_rank,
-                    is_optimal=entry.is_optimal,
+                    is_optimal=evidence is Evidence.EXACT,
                     best_cut_sequence=entry.best_cut_sequence,
                     discovered_by=entry.discovered_by,
                     last_updated=entry.last_updated,
