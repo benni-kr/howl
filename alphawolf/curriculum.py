@@ -10,7 +10,7 @@ from __future__ import annotations
 import random
 from typing import Any
 
-from alphawolf.bounds import get_effective_target
+from alphawolf.bounds import get_effective_target, plausible_score
 from alphawolf.db.tablebase import lookup_shape
 
 
@@ -167,7 +167,7 @@ class CurriculumManager:
             target_info = get_effective_target(canon_m, canon_n, db_record=db_rec)
             target_rank = target_info["target_rank"]
 
-            met = rank <= target_rank
+            met = plausible_score(rank, target_info["lower_bound"], target_rank)
             if met:
                 games_met_target += 1
 
@@ -177,6 +177,8 @@ class CurriculumManager:
                     "n": n,
                     "achieved_rank": rank,
                     "target_rank": target_rank,
+                    "bounds_version": target_info["bounds_version"],
+                    "target_source": target_info["source"],
                     "lower_bound": target_info["lower_bound"],
                     "met_target": met,
                 }

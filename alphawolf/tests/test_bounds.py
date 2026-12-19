@@ -34,8 +34,8 @@ def test_bisection_upper_bound_invariants():
     assert get_bisection_upper_bound(5, 5) == 10
 
     # Invariant: lower_bound(m, n) <= bisection_upper_bound(m, n) for all grids
-    for m in range(1, 20):
-        for n in range(1, 20):
+    for m in range(1, 101):
+        for n in range(1, 101):
             lb = get_lower_bound(m, n)
             ub = get_bisection_upper_bound(m, n)
             assert lb <= ub, f"Violated invariant at {m}x{n}: LB {lb} > UB {ub}"
@@ -48,16 +48,20 @@ def test_effective_target_triangulation():
     assert t1["target_rank"] == get_bisection_upper_bound(5, 5)
     assert t1["source"] == "bisection_fallback"
 
-    # Case 2: Good DB record (e.g. 10 on 5x5, better than bisection 11)
+    # Case 2: Good DB record (e.g. 10 on 5x5, matching bisection 10)
     t2 = get_effective_target(5, 5, db_record=10)
     assert t2["target_rank"] == 10
     assert t2["source"] == "db_record"
 
-    # Case 3: Bad DB record (e.g. 25 on 5x5, worse than bisection 11)
+    # Case 3: Bad DB record (e.g. 25 on 5x5, worse than bisection 10)
     t3 = get_effective_target(5, 5, db_record=25)
     assert t3["target_rank"] == get_bisection_upper_bound(5, 5)
     assert t3["source"] == "bisection_cap"
 
-    # Case 4: Impossible DB record below lower bound (should clamp to lower bound)
-    t4 = get_effective_target(5, 5, db_record=3)
-    assert t4["target_rank"] == get_lower_bound(5, 5)
+    # Do not convert an impossible record into an apparently exact target.
+    for record in (True, 7, 8.5, 26, float("inf"), float("nan")):
+        result = get_effective_target(5, 5, db_record=record)
+        assert result["source"] == "invalid_record_fallback"
+        assert result["target_rank"] == get_bisection_upper_bound(5, 5)
+
+    assert get_effective_target(4, 6, 8.0)["target_rank"] == 8
