@@ -1,0 +1,8 @@
+.howl/
+.venv/
+.agents/
+backend/venv/
+frontend/dist/
+frontend/package-lock.json
+docs/baselines/
+fixtures/

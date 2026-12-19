@@ -1,0 +1,7 @@
+{
+  "include": ["core_engine/core_engine", "backend", "alphawolf", "tests", "tools", "conftest.py"],
+  "exclude": ["**/venv", "**/.venv", "**/__pycache__", ".howl"],
+  "extraPaths": ["core_engine"],
+  "typeCheckingMode": "basic",
+  "pythonVersion": "3.14"
+}
