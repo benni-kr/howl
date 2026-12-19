@@ -19,6 +19,9 @@ def test_tablebase_switch_and_read_only_snapshot(isolated_db, tmp_path, monkeypa
     assert tablebase.query_tablebase([key])[key]["best_rank"] == 1
     with pytest.raises(sqlite3.OperationalError, match="readonly"):
         tablebase.upsert_subgraph(key, "0,0", 1, [])
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        tablebase.upsert_grid_solution(1, 1, 1, [])
+    assert tablebase.query_tablebase([key])[key]["best_rank"] == 1
 
 
 def test_run_outputs_are_local(tmp_path):

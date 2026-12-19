@@ -43,9 +43,12 @@ def reset_cache():
     _miss_cache.clear()
 
 
-def get_db_connection():
+def get_db_connection(*, write=False):
     path = get_db_path()
     if os.getenv("HOWL_TABLEBASE_READONLY") == "1":
+        # An upsert can be a no-op. Reject the attempt even without SQL writes.
+        if write:
+            raise sqlite3.OperationalError("attempt to write a readonly database")
         return sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
     return sqlite3.connect(path)
 
@@ -153,7 +156,7 @@ def upsert_subgraph(
         return
     optimal = evidence.proves_optimum
     sequence_json = json.dumps(best_cut_sequence)
-    conn = get_db_connection()
+    conn = get_db_connection(write=True)
     try:
         # Keep the read and decision together across concurrent worker writes.
         with conn:
@@ -206,7 +209,7 @@ def upsert_grid_solution(
 
     m, n, cut_sequence = canonicalize_grid_solution(m, n, cut_sequence)
 
-    conn = get_db_connection()
+    conn = get_db_connection(write=True)
     cursor = conn.cursor()
 
     sequence_json = json.dumps(cut_sequence)
