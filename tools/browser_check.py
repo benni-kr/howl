@@ -15,7 +15,9 @@ def main():
         for name, width, height in [("desktop", 1440, 1000), ("narrow", 390, 844)]:
             page = browser.new_page(viewport={"width": width, "height": height})
             errors = []
-            page.on("pageerror", errors.append)
+            # Playwright stores metadata on the callback. A built-in list method
+            # cannot carry it. Bind each page's log when registering the handler.
+            page.on("pageerror", lambda error, log=errors: log.append(error))
 
             # Serve only an in-memory fixture under a test origin. No live requests.
             def route(request):
@@ -30,7 +32,7 @@ def main():
                 result = page.locator("output[data-status]")
                 result.wait_for(timeout=30000)
                 print(name, result.inner_text())
-                assert result.get_attribute("data-status") == "PASS", errors
+                assert result.get_attribute("data-status") == "PASS", (result.inner_text(), errors)
                 canvas = page.locator(".stage-shell canvas")
                 box = canvas.bounding_box()
                 assert box and 0 <= box["x"] and box["x"] + box["width"] <= width + 1
