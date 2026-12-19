@@ -54,7 +54,7 @@ jobs:
         run: >-
           python -m pytest -q backend/tests tests/test_examples.py tests/test_snapshot.py
           tests/test_certificate.py tests/test_cut_verifier.py tests/test_scoring_rules.py
-          tests/test_optimality.py tests/test_rank_evidence.py
+          tests/test_optimality.py tests/test_rank_evidence.py tests/test_grid_bounds.py
 
   verify:
     # Both pinned Python patch releases have x64 builds for 24.04. See docs/PHASE_0_5.md.
