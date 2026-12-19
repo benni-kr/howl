@@ -12,7 +12,7 @@ logger = logging.getLogger("howl.submit")
 
 
 def update_subgraph_dictionary(
-    db: Session, m: int, n: int, cut_sequence: object, solver_name: str
+    db: Session, m: int, n: int, cut_sequence: list, solver_name: str
 ) -> int:
     """Replay *cut_sequence* on an m×n grid and upsert discovered subgraph ranks.
 

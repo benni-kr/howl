@@ -60,6 +60,8 @@ def generate_canonical_data(vertices: list[dict]) -> dict:
             best_string = candidate_string
             best_meta = {"transform_idx": idx, "shift_x": min_x, "shift_y": min_y}
 
+    # Non-empty inputs always visit all eight orientations.
+    assert best_string is not None
     md5_hash = hashlib.md5(best_string.encode("utf-8")).hexdigest()
     best_meta["hash"] = md5_hash
     best_meta["shape_str"] = best_string

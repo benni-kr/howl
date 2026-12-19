@@ -70,7 +70,7 @@ def submit_solution(
         try:
             db.commit()
             db.refresh(solution)
-            return SubmitResponse(updated=True, solution=solution)
+            return SubmitResponse(updated=True, solution=SolutionResponse.model_validate(solution))
         except IntegrityError:
             db.rollback()
             computed_rank = update_subgraph_dictionary(
@@ -97,9 +97,9 @@ def submit_solution(
         existing.created_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(existing)
-        return SubmitResponse(updated=True, solution=existing)
+        return SubmitResponse(updated=True, solution=SolutionResponse.model_validate(existing))
 
-    return SubmitResponse(updated=False, solution=existing)
+    return SubmitResponse(updated=False, solution=SolutionResponse.model_validate(existing))
 
 
 @router.get("/solution/{m}/{n}", response_model=Optional[SolutionResponse])

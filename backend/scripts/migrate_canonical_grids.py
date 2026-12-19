@@ -20,7 +20,7 @@ for p in [_BACKEND_DIR, _ROOT_DIR, _CORE_DIR]:
 from core_engine.replay_engine import canonicalize_grid_solution  # noqa: E402
 
 
-def migrate_database(db_path: str = None):
+def migrate_database(db_path: str | None = None):
     if db_path is None:
         db_path = os.path.join(_BACKEND_DIR, "howl.db")
 

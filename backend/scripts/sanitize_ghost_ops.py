@@ -73,7 +73,7 @@ def backup_database(db_path: str, backup_path: str) -> None:
     )
 
 
-def sanitize_database(db_path: str, execute: bool = False, backup_path: str = None) -> None:
+def sanitize_database(db_path: str, execute: bool = False, backup_path: str | None = None) -> None:
     if not os.path.exists(db_path):
         logger.error(f"Database not found: {db_path}")
         sys.exit(1)

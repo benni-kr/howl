@@ -51,7 +51,10 @@ def test_legacy_replay_migration(tmp_path):
     for _ in range(2):
         run_script(tmp_path, str(ROOT / "backend/scripts/migrate_sequences.py"))
         with Session(engine) as db:
-            assert db.get(GridSolution, 1).cut_sequence == expected
-            assert db.get(GridSolution, 2).cut_sequence == mixed
-            assert db.get(SubgraphDictionary, "path").best_cut_sequence == expected
+            saved = db.get(GridSolution, 1)
+            legacy = db.get(GridSolution, 2)
+            path = db.get(SubgraphDictionary, "path")
+            assert saved and saved.cut_sequence == expected
+            assert legacy and legacy.cut_sequence == mixed
+            assert path and path.best_cut_sequence == expected
         engine.dispose()

@@ -90,7 +90,9 @@ def _normalize_sequence(sequence: list) -> list:
     return result
 
 
-def replay_and_extract_subgraphs(m: int, n: int, flat_cut_sequence: list) -> dict[str, dict]:
+def replay_and_extract_subgraphs(
+    m: int, n: int, flat_cut_sequence: list
+) -> tuple[dict[str, dict], int]:
     """
     Replay a chronological sequence of cuts to build a tree of subgraphs,
     then calculate the intrinsic optimal rank for every node bottom-up.
