@@ -4,7 +4,7 @@ import sqlite3
 from pathlib import Path
 
 from core_engine.hashing import generate_canonical_data
-from core_engine.optimality import Evidence, assess_subgraph
+from core_engine.optimality import Evidence, assess_subgraph, decode_sequence
 
 _DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "backend" / "howl.db"
 
@@ -67,15 +67,6 @@ def _invalidate_cache(shape_hash: str):
     _hit_cache.pop(shape_hash, None)
 
 
-def _decode_sequence(raw):
-    if raw is None:
-        return None
-    try:
-        return json.loads(raw)
-    except (ValueError, TypeError, RecursionError):
-        return None
-
-
 def query_tablebase(fragments: list) -> dict:
     """Return checked small ranks or provisional larger records.
 
@@ -132,7 +123,7 @@ def _lookup(requested: dict) -> dict:
             raise
 
         for key, geometry, rank, raw in rows:
-            evidence = assess_subgraph(key, geometry, rank, _decode_sequence(raw))
+            evidence = assess_subgraph(key, geometry, rank, decode_sequence(raw))
             if evidence is not Evidence.UNVERIFIED:
                 _hit_cache[key] = (geometry, rank, evidence is Evidence.EXACT)
         if len(_miss_cache) + len(missing) > _MISS_CACHE_LIMIT:
@@ -188,7 +179,7 @@ def upsert_subgraph(
                     (shape_str, best_rank, optimal, sequence_json, discovered_by, shape_hash),
                 )
             elif best_rank == row[1]:
-                old = _decode_sequence(row[2])
+                old = decode_sequence(row[2])
                 if (
                     old is not None
                     and assess_subgraph(shape_hash, row[0], best_rank, old)

@@ -58,3 +58,37 @@ def test_legacy_replay_migration(tmp_path):
             assert legacy and legacy.cut_sequence == mixed
             assert path and path.best_cut_sequence == expected
         engine.dispose()
+
+
+def test_rank_inventory_is_read_only_and_ignores_the_configured_database(tmp_path):
+    import json
+
+    from core_engine.hashing import generate_canonical_data
+    from tools.snapshot import digest
+
+    path = tmp_path / "snapshot.db"
+    engine = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        for length, score, positions, flag in [(3, 3, [0, 1], True), (4, 3, [1, 2], False)]:
+            data = generate_canonical_data([{"x": 0, "y": i} for i in range(length)])
+            db.add(
+                SubgraphDictionary(
+                    hash=data["hash"],
+                    shape_str=data["shape_str"],
+                    best_rank=score,
+                    is_optimal=flag,
+                    best_cut_sequence=[{"t": "c", "v": [[0, i]]} for i in positions],
+                )
+            )
+        db.add(SubgraphDictionary(hash="incomplete", best_rank=4, is_optimal=True))
+        db.commit()
+    engine.dispose()
+    before = digest(path)
+    output = run_script(tmp_path, "-m", "backend.scripts.migrate_rank4_induction", str(path))
+    assert json.loads(output.stdout) == {
+        "flagged": {"UPPER_BOUND": 1, "UNVERIFIED": 1},
+        "unflagged": {"EXACT": 1},
+    }
+    assert digest(path) == before
+    assert not (tmp_path / "fixture.db").exists()

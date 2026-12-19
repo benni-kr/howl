@@ -1,5 +1,6 @@
 """Small connected shape proofs independent of dictionary or seed availability."""
 
+import json
 from collections.abc import Set
 from enum import Enum, auto
 
@@ -56,6 +57,16 @@ def connected_rank_floor(cells: Set[Cell]) -> int:
     if any(_star_forest(cells - {highest}, edges) for highest in cells):
         return 3
     return 4
+
+
+def decode_sequence(raw: str | bytes | None) -> object:
+    """Read historical SQLite JSON. Malformed data cannot support a proof."""
+    if raw is None:
+        return None
+    try:
+        return json.loads(raw)
+    except (ValueError, TypeError, RecursionError):
+        return None
 
 
 def assess_subgraph(key: str, geometry: str | None, rank: int, sequence: object) -> Evidence:
