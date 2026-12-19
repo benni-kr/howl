@@ -156,7 +156,7 @@ def test_impossible_scores_cannot_advance_mastery():
         mode="hybrid", min_grid=4, max_grid=6, stages=[{"max_size": 6, "fraction": 1.0}]
     )
     summary = cm.record_generation_results(
-        generation=1, results=[(4, 6, 7), (6, 4, 8), (6, 4, 8.5)], db_records={(6, 4): 7}
+        generation=1, results=[(4, 6, 7), (6, 4, 8), (6, 4, 25)], db_records={(6, 4): 7}
     )
     assert summary["games_met_target"] == 1
     assert [row["met_target"] for row in summary["game_details"]] == [False, True, False]
