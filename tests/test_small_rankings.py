@@ -9,6 +9,7 @@ import pytest
 from alphawolf.bounds import get_bisection_upper_bound, get_lower_bound
 from backend.scripts import seed_generator
 from core_engine.certificate import check_forest
+from core_engine.cut_verifier import verify_shape_cuts
 
 Cell = tuple[int, int]
 Shape = frozenset[Cell]
@@ -62,11 +63,17 @@ def test_every_induced_shape(side, monkeypatch):
             for subset in combinations(grid.nodes, size):
                 shape = frozenset(subset)
                 rank = exact(shape)
-                assert check_forest(shape, witness(shape)) == rank, subset
+                forest = witness(shape)
+                assert check_forest(shape, forest) == rank, subset
+                if shape:
+                    # Preorder visits parents before children. Leaves auto-finish.
+                    internal = set(forest.values())
+                    moves = [{"t": "c", "v": [list(c)]} for c in forest if c in internal]
+                    result = verify_shape_cuts(shape, moves, claimed_score=rank)
+                    assert result.parents == forest, subset
                 if side == 3:
-                    assert seed_generator.get_vertex_rank(grid.subgraph(subset).copy()) == rank, (
-                        subset
-                    )
+                    seed_rank = seed_generator.get_vertex_rank(grid.subgraph(subset).copy())
+                    assert seed_rank == rank, subset
     finally:
         exact.cache_clear()
 

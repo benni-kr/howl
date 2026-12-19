@@ -2,6 +2,7 @@
 
 import pytest
 
+from core_engine.cut_verifier import verify_grid_cuts
 from core_engine.replay_engine import replay_and_extract_subgraphs
 
 
@@ -18,6 +19,10 @@ def test_path_constructions(width, cuts, expected):
     moves = [{"t": "c", "v": [[x, 0] for x in cut]} for cut in cuts]
     _, score = replay_and_extract_subgraphs(width, 1, moves)
     assert score == expected
+    assert (
+        verify_grid_cuts(width, 1, moves, claimed_score=expected, allow_full_cut=True).score
+        == expected
+    )
 
 
 @pytest.mark.parametrize(
@@ -39,3 +44,4 @@ def test_cost_of_parallel_pieces(left, right, expected, transpose, right_first):
     m, n = (1, 13) if transpose else (13, 1)
     _, score = replay_and_extract_subgraphs(m, n, moves)
     assert score == expected
+    assert verify_grid_cuts(m, n, moves, claimed_score=expected).score == expected
