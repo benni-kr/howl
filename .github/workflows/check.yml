@@ -16,7 +16,8 @@ jobs:
 
   deploy-runtime:
     name: Render API on Python 3.11.9
-    runs-on: ubuntu-latest
+    # Both pinned Python patch releases have x64 builds for 24.04. See docs/PHASE_0_5.md.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       HOWL_LOAD_DOTENV: "0"
@@ -53,7 +54,8 @@ jobs:
         run: python -m pytest -q backend/tests tests/test_examples.py tests/test_snapshot.py
 
   verify:
-    runs-on: ubuntu-latest
+    # Both pinned Python patch releases have x64 builds for 24.04. See docs/PHASE_0_5.md.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
