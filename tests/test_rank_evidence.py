@@ -48,3 +48,21 @@ def test_disconnected_shape_is_outside_induction():
 
 def test_large_shape_only_gets_a_lower_bound():
     assert connected_rank_floor(frozenset((0, i) for i in range(22))) == 4
+
+
+def test_historical_singleton_markers_require_a_completed_cell_and_correct_rank():
+    shape = path(3)
+    key, text = shape["hash"], shape["shape_str"]
+    middle = cuts(1)
+    left = {"t": "v", "v": [[0, 0]], "r": 1}
+    right = {"t": "i", "v": [[0, 2]]}
+    assert assess_subgraph(key, text, 2, [*middle, left, right]) is Evidence.EXACT
+    for moves in (
+        [left, *middle],
+        [*middle, {**left, "r": 2}],
+        [*middle, {**left, "r": True}],
+        [*middle, {**left, "v": [[0, 1]]}],
+        [*middle, left, left],
+        [*middle, {**right, "v": [[0, 0], [0, 2]]}],
+    ):
+        assert assess_subgraph(key, text, 2, moves) is Evidence.UNVERIFIED

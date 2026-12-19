@@ -73,6 +73,7 @@ def verify_shape_cuts(
     *,
     claimed_score: int,
     allow_full_cut: bool = False,
+    allow_legacy_singletons: bool = False,
 ) -> VerifiedCuts:
     """Check a standalone occupied shape, without inherited cost or translation."""
     if not cells or len(cells) > 10_000:
@@ -86,7 +87,29 @@ def verify_shape_cuts(
             raise InvalidReplay("Invalid shape coordinates")
     board = GridGraph(max(x for x, _ in cells) + 1, max(y for _, y in cells) + 1)
     board.apply_cut_set(board.vertices - cells)
-    return _verify(board, cells, actions, claimed_score, allow_full_cut)
+    return _verify(board, cells, actions, claimed_score, allow_full_cut, allow_legacy_singletons)
+
+
+def _consume_terminal_marker(action: object, finished: set[Cell]) -> bool:
+    """Old recordings sometimes explicitly resolved an already finished leaf."""
+    if not isinstance(action, dict):
+        return False
+    if action.get("t") == "v":
+        if action.keys() != {"t", "v", "r"} or type(action["r"]) is not int or action["r"] != 1:
+            return False
+    elif action.keys() != {"t", "v"} or action["t"] not in ("c", "i", "s"):
+        return False
+    coords = action["v"]
+    if not isinstance(coords, list) or len(coords) != 1:
+        return False
+    pair = coords[0]
+    if not isinstance(pair, list) or len(pair) != 2 or any(type(i) is not int for i in pair):
+        return False
+    cell = (pair[0], pair[1])
+    if cell not in finished:
+        return False
+    finished.remove(cell)
+    return True
 
 
 def _verify(
@@ -95,20 +118,24 @@ def _verify(
     actions: object,
     claimed_score: int,
     allow_full_cut: bool,
+    allow_legacy_singletons: bool = False,
 ) -> VerifiedCuts:
-    if type(allow_full_cut) is not bool:
-        raise InvalidReplay("Expected an explicit full-cut policy")
+    if type(allow_full_cut) is not bool or type(allow_legacy_singletons) is not bool:
+        raise InvalidReplay("Expected explicit boolean compatibility switches")
     if type(claimed_score) is not int or not 1 <= claimed_score <= len(cells):
         raise InvalidReplay("Invalid claimed score")
     if not isinstance(actions, list) or len(actions) > len(cells):
         raise InvalidReplay("Invalid action list")
 
+    finished: set[Cell] = set()
     parents: dict[Cell, Cell | None] = {}
     live: dict[Cell, tuple[GridGraph, Cell | None]] = {}
 
     def register(piece: GridGraph, parent: Cell | None) -> None:
         if len(piece.vertices) == 1:
             cell = next(iter(piece.vertices))
+            if allow_legacy_singletons:
+                finished.add(cell)
             live.pop(cell, None)
             parents[cell] = parent
         else:
@@ -119,6 +146,8 @@ def _verify(
     for initial in board.get_disconnected_subgraphs():
         register(initial, None)
     for step, action in enumerate(actions, 1):
+        if finished and _consume_terminal_marker(action, finished):
+            continue
         cut = _parse_cut(action, step, len(live))
         target = live.get(next(iter(cut)))
         if target is None or not cut.issubset(target[0].vertices):

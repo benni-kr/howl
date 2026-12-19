@@ -1,5 +1,6 @@
 """Small connected shape proofs independent of dictionary or seed availability."""
 
+from collections.abc import Set
 from enum import Enum, auto
 
 from core_engine.certificate import Cell, InvalidCertificate
@@ -20,7 +21,7 @@ class Evidence(Enum):
     PROVISIONAL = auto()
 
 
-def _star_forest(cells: frozenset[Cell], edges: dict[Cell, set[Cell]]) -> bool:
+def _star_forest(cells: Set[Cell], edges: dict[Cell, set[Cell]]) -> bool:
     """Rank <= 2 exactly when every component is a star or an isolated cell."""
     unseen = set(cells)
     while unseen:
@@ -38,15 +39,15 @@ def _star_forest(cells: frozenset[Cell], edges: dict[Cell, set[Cell]]) -> bool:
     return True
 
 
-def connected_rank_floor(cells: frozenset[Cell]) -> int:
+def connected_rank_floor(cells: Set[Cell]) -> int:
     """Return min(exact rank, 4) for a nonempty connected grid shape.
 
     Removing the unique highest cell of a rank-3 solution leaves a star forest.
     Conversely any such removal constructs a ranking with at most three levels.
     A star has at most five cells and one deletion leaves at most four pieces.
     """
-    if len(cells) == 1:
-        return 1
+    if len(cells) <= 1:
+        return len(cells)
     if len(cells) > 1 + 4 * 5:
         return 4
     edges = {(x, y): {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)} & cells for x, y in cells}
@@ -84,7 +85,9 @@ def assess_subgraph(key: str, geometry: str | None, rank: int, sequence: object)
     if (canonical["hash"], canonical["shape_str"]) != (key, geometry):
         return Evidence.UNVERIFIED
     try:
-        proof = verify_shape_cuts(cells, sequence, claimed_score=rank, allow_full_cut=True)
+        proof = verify_shape_cuts(
+            cells, sequence, claimed_score=rank, allow_full_cut=True, allow_legacy_singletons=True
+        )
     except (InvalidReplay, IncompleteReplay, MissingEvidence, InvalidCertificate):
         return Evidence.UNVERIFIED
 
