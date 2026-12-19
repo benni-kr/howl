@@ -4,6 +4,7 @@ import json
 import networkx as nx
 
 from core_engine.hashing import generate_canonical_data, get_transformations
+from core_engine.optimality import Evidence, assess_subgraph
 
 ROBUST_CACHE = {}
 
@@ -128,6 +129,9 @@ def export_to_sqlite(G, canonical_data, rank):
     hash_str = canonical_data["hash"]
 
     shape_str = canonical_data.get("shape_str")
+
+    if assess_subgraph(hash_str, shape_str, rank, canonical_cut_seq) is not Evidence.EXACT:
+        raise ValueError(f"Unverified seed construction for {shape_str}")
 
     # 4. Generate timestamp
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")

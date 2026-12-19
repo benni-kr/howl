@@ -13,6 +13,7 @@ from backend.models import Base, SubgraphDictionary
 from core_engine.certificate import Cell
 from core_engine.cut_verifier import verify_shape_cuts
 from core_engine.hashing import generate_canonical_data
+from core_engine.optimality import Evidence, assess_subgraph
 
 SEED = Path(__file__).parents[1] / "backend/scripts/seed.sql"
 Shape = frozenset[Cell]
@@ -43,6 +44,8 @@ def test_seed_constructions_and_optimality(seed):
         data = generate_canonical_data([{"x": x, "y": y} for x, y in cells])
         assert (data["shape_str"], data["hash"]) == (row.shape_str, row.hash)
         assert row.is_optimal
+        evidence = assess_subgraph(row.hash, row.shape_str, row.best_rank, row.best_cut_sequence)
+        assert evidence is Evidence.EXACT
         result = verify_shape_cuts(cells, row.best_cut_sequence, claimed_score=row.best_rank)
         assert result.score == row.best_rank
 

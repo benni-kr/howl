@@ -10,6 +10,7 @@ from alphawolf.bounds import get_bisection_upper_bound, get_lower_bound
 from backend.scripts import seed_generator
 from core_engine.certificate import check_forest
 from core_engine.cut_verifier import verify_grid_cuts, verify_shape_cuts
+from core_engine.optimality import connected_rank_floor
 from core_engine.replay_engine import replay_and_extract_subgraphs
 
 Cell = tuple[int, int]
@@ -66,6 +67,8 @@ def test_every_induced_shape(side, monkeypatch):
                 rank = exact(shape)
                 forest = witness(shape)
                 assert check_forest(shape, forest) == rank, subset
+                if list(forest.values()).count(None) == 1:
+                    assert connected_rank_floor(shape) == min(rank, 4), subset
                 if shape:
                     # Preorder visits parents before children. Leaves auto-finish.
                     internal = set(forest.values())
