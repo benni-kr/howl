@@ -34,10 +34,8 @@ def test_worse_three_cell_path_is_not_optimal(writer, tmp_path, monkeypatch):
         with Session(engine) as db:
             row = db.get(SubgraphDictionary, key)
             assert row is not None
-            # Only the observed defect is expected. Other failures must still fail CI.
-            if writer == "alphawolf" and row.best_rank == 3 and row.is_optimal:
-                pytest.xfail("MATH-01: AlphaWolf certifies rank 3 despite the rank-2 witness")
-            assert row.best_rank == 2 or (row.best_rank == 3 and not row.is_optimal)
+            assert row.best_rank == 3
+            assert not row.is_optimal
     finally:
         tablebase.reset_cache()
         engine.dispose()

@@ -16,13 +16,13 @@ if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from alphawolf.db.tablebase import (
-    query_tablebase,
+    lookup_shape,
     validate_and_upsert_solution,
 )
 from alphawolf.envs.howl_env import HowlEnv
 from alphawolf.logger import TrainingLogger
 from alphawolf.models.net import AlphaWolfNet, batch_graphs
-from core_engine.hashing import generate_canonical_hash
+from core_engine.optimality import connected_rank_floor
 
 C_PUCT = 1.0
 
@@ -54,13 +54,17 @@ def clone_env_from_obs(obs, m, n, current_cuts=0):
     return sim_env
 
 
-def evaluate_fragment_rank(frag, m, n, net):
-    verts = [{"x": x, "y": y} for x, y in frag.vertices]
-    can_hash = generate_canonical_hash(verts)
-    db_res_dict = query_tablebase([can_hash])
-    db_res = db_res_dict.get(can_hash)
+def _estimate_rank(prediction: float, hit: dict | None, cells) -> float:
+    """Search heuristic only. A lookup miss says nothing about the minimum."""
+    if hit:
+        prediction = min(prediction, float(hit["best_rank"]))
+    return max(prediction, float(connected_rank_floor(cells)))
 
-    if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+
+def evaluate_fragment_rank(frag, m, n, net):
+    db_res = lookup_shape(frag.vertices)
+
+    if db_res and db_res["is_optimal"]:
         return float(db_res["best_rank"])
 
     frag_env = HowlEnv(m, n, generate=False)
@@ -73,12 +77,7 @@ def evaluate_fragment_rank(frag, m, n, net):
         _, v = net(state_tensor)
         nn_val = v.item()
 
-    if db_res and not db_res["is_optimal"]:
-        nn_val = min(nn_val, float(db_res["best_rank"]))
-    else:
-        nn_val = max(nn_val, 4.0)
-
-    return nn_val
+    return _estimate_rank(nn_val, db_res, frag.vertices)
 
 
 class MCTSNode:
@@ -231,11 +230,9 @@ def mcts_search(
                     if id(node) in scheduled:
                         entry = {"kind": "dup", "of": scheduled[id(node)]}
                     else:
-                        verts = [{"x": int(x), "y": int(y)} for x, y in sim_env.graph.vertices]
-                        can_hash = generate_canonical_hash(verts)
-                        db_res = query_tablebase([can_hash]).get(can_hash)
+                        db_res = lookup_shape(sim_env.graph.vertices)
 
-                        if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+                        if db_res and db_res["is_optimal"]:
                             value = db_res["best_rank"] + sim_env.cuts_made
                             node.is_terminal = True
                             node.terminal_rank = value
@@ -247,6 +244,7 @@ def mcts_search(
                                 "node": node,
                                 "pyg_data": pyg_data,
                                 "db_res": db_res,
+                                "cells": sim_env.graph.vertices,
                                 "cuts": sim_env.cuts_made,
                             }
                             scheduled[id(node)] = len(pending)
@@ -267,11 +265,9 @@ def mcts_search(
                 e["frag_values"] = [None] * len(e["fragments"])
                 e["frag_db"] = []
                 for j, frag in enumerate(e["fragments"]):
-                    verts = [{"x": x, "y": y} for x, y in frag.vertices]
-                    frag_hash = generate_canonical_hash(verts)
-                    db_res = query_tablebase([frag_hash]).get(frag_hash)
+                    db_res = lookup_shape(frag.vertices)
                     e["frag_db"].append(db_res)
-                    if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+                    if db_res and db_res["is_optimal"]:
                         e["frag_values"][j] = float(db_res["best_rank"])
                     else:
                         frag_env = HowlEnv(env.m, env.n, generate=False)
@@ -301,11 +297,7 @@ def mcts_search(
                 if kind == "leaf":
                     node = e["node"]
                     db_res = e["db_res"]
-                    nn_val = float(v_batch[s_idx])
-                    if db_res and not db_res["is_optimal"]:
-                        nn_val = min(nn_val, float(db_res["best_rank"]))
-                    elif not db_res:
-                        nn_val = max(nn_val, 4.0)
+                    nn_val = _estimate_rank(float(v_batch[s_idx]), db_res, e["cells"])
                     e["value"] = nn_val + e["cuts"]
 
                     node.is_expanded = True
@@ -324,12 +316,9 @@ def mcts_search(
                             )
                 else:
                     db_res = e["frag_db"][j]
-                    nn_val = float(v_batch[s_idx])
-                    if db_res and not db_res["is_optimal"]:
-                        nn_val = min(nn_val, float(db_res["best_rank"]))
-                    else:
-                        nn_val = max(nn_val, 4.0)
-                    e["frag_values"][j] = nn_val
+                    e["frag_values"][j] = _estimate_rank(
+                        float(v_batch[s_idx]), db_res, e["fragments"][j].vertices
+                    )
 
         # 3. Backpropagation: resolve in collection order, lift virtual loss
         for e in pending:
@@ -438,12 +427,9 @@ def play_episode(
                         frag_ranks.append(len(frag.vertices))
                         continue
 
-                    verts = [{"x": int(x), "y": int(y)} for x, y in frag.vertices]
-                    can_hash = generate_canonical_hash(verts)
-                    db_res_dict = query_tablebase([can_hash])
-                    db_res = db_res_dict.get(can_hash)
+                    db_res = lookup_shape(frag.vertices)
 
-                    if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+                    if db_res and db_res["is_optimal"]:
                         frag_plans.append(
                             {
                                 "type": "tablebase",

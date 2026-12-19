@@ -11,8 +11,7 @@ import random
 from typing import Any
 
 from alphawolf.bounds import get_effective_target
-from alphawolf.db.tablebase import query_tablebase
-from core_engine.hashing import generate_canonical_hash
+from alphawolf.db.tablebase import lookup_shape
 
 
 class CurriculumManager:
@@ -161,10 +160,7 @@ class CurriculumManager:
             db_rec = db_records.get((canon_m, canon_n))
             if db_rec is None:
                 # Query tablebase for canonical rectangle if available
-                can_hash = generate_canonical_hash(
-                    [{"x": x, "y": y} for x in range(canon_m) for y in range(canon_n)]
-                )
-                hit = query_tablebase([can_hash]).get(can_hash)
+                hit = lookup_shape((x, y) for x in range(canon_m) for y in range(canon_n))
                 if hit:
                     db_rec = hit["best_rank"]
 

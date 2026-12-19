@@ -1,8 +1,10 @@
+import json
 import os
 import sqlite3
 from pathlib import Path
 
-from core_engine.hashing import generate_canonical_hash
+from core_engine.hashing import generate_canonical_data
+from core_engine.optimality import Evidence, assess_subgraph
 
 _DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "backend" / "howl.db"
 
@@ -17,11 +19,9 @@ def get_db_path():
     return path
 
 
-# In-process lookup cache. Positive hits are kept permanently (a best-known
-# rank is always a valid upper bound); misses are kept in a bounded set that
-# is cleared whenever this process upserts, so its own discoveries are seen.
-# Discoveries made concurrently by other processes may be missed until then,
-# which only means falling back to NN evaluation (never unsound).
+# SQLite data_version changes when another connection commits. Revalidate
+# hits and misses together, including changes made by other workers or the API.
+_cache_version = None
 _MISS_CACHE_LIMIT = 100_000
 _hit_cache = {}
 _miss_cache = set()
@@ -34,7 +34,8 @@ _read_conn_path = None
 
 def reset_cache():
     """Release the worker's connection before changing databases or snapshots."""
-    global _read_conn, _read_conn_pid, _read_conn_path
+    global _read_conn, _read_conn_pid, _read_conn_path, _cache_version
+    _cache_version = None
     if _read_conn is not None:
         _read_conn.close()
     _read_conn = _read_conn_pid = _read_conn_path = None
@@ -66,89 +67,86 @@ def _invalidate_cache(shape_hash: str):
     _hit_cache.pop(shape_hash, None)
 
 
+def _decode_sequence(raw):
+    if raw is None:
+        return None
+    try:
+        return json.loads(raw)
+    except (ValueError, TypeError, RecursionError):
+        return None
+
+
 def query_tablebase(fragments: list) -> dict:
+    """Return checked small ranks or provisional larger records.
+
+    Pass a graph for a geometry-matched lookup. String keys identify stored
+    records only. Search always supplies the actual cells.
     """
-    Queries the SQLite tablebase for the given fragments (GridGraph objects or string hashes).
-    Returns a dict mapping the fragment's canonical hash to its best known rank
-    and whether it is proven optimal.
-    """
-    results = {}
     if not fragments:
-        return results
+        return {}
 
-    connection = _get_read_connection()
-    hashes = []
-    for frag in fragments:
-        if isinstance(frag, str):
-            hashes.append(frag)
+    requested = {}
+    for fragment in fragments:
+        if isinstance(fragment, str):
+            requested.setdefault(fragment, None)
         else:
-            verts = [{"x": x, "y": y} for x, y in frag.vertices]
-            hashes.append(generate_canonical_hash(verts))
+            data = generate_canonical_data(
+                [{"x": int(x), "y": int(y)} for x, y in fragment.vertices]
+            )
+            requested[data["hash"]] = data.get("shape_str")
+    return _lookup(requested)
 
-    missing = []
-    for h in hashes:
-        cached = _hit_cache.get(h)
-        if cached is not None:
-            results[h] = cached
-        elif h not in _miss_cache:
-            missing.append(h)
 
-    if not missing:
-        return results
+def lookup_shape(vertices):
+    """Match both the canonical key and the full geometry before pruning."""
+    data = generate_canonical_data([{"x": int(x), "y": int(y)} for x, y in vertices])
+    key = data["hash"]
+    return _lookup({key: data.get("shape_str")}).get(key)
 
-    cursor = connection.cursor()
 
-    placeholders = ",".join(["?"] * len(missing))
-    query = f"SELECT hash, best_rank, is_optimal FROM subgraph_dictionary WHERE hash IN ({placeholders})"
+def _lookup(requested: dict) -> dict:
+    global _cache_version
+    connection = _get_read_connection()
+    version = connection.execute("PRAGMA data_version").fetchone()[0]
+    if version != _cache_version:
+        _hit_cache.clear()
+        _miss_cache.clear()
+        _cache_version = version
 
-    try:
-        cursor.execute(query, missing)
-        rows = cursor.fetchall()
-        found = set()
-        for r_hash, best_rank, is_optimal in rows:
-            entry = {"best_rank": best_rank, "is_optimal": bool(is_optimal)}
-            results[r_hash] = entry
-            _hit_cache[r_hash] = entry
-            found.add(r_hash)
-        if len(_miss_cache) > _MISS_CACHE_LIMIT:
-            _miss_cache.clear()
-        _miss_cache.update(h for h in missing if h not in found)
-    except sqlite3.OperationalError:
-        if os.getenv("HOWL_TABLEBASE_READONLY") == "1":
+    missing = [key for key in requested if key not in _hit_cache and key not in _miss_cache]
+    if missing:
+        placeholders = ",".join("?" for _ in missing)
+        try:
+            rows = connection.execute(
+                f"""SELECT hash, shape_str, best_rank,
+                           CASE WHEN best_rank <= 4 THEN best_cut_sequence END
+                    FROM subgraph_dictionary WHERE hash IN ({placeholders})""",
+                missing,
+            )
+        except sqlite3.OperationalError as exc:
+            if (
+                str(exc) == "no such table: subgraph_dictionary"
+                and os.getenv("HOWL_TABLEBASE_READONLY") != "1"
+            ):
+                return {}
             raise
-        # Table might not exist yet if DB is fresh
-        pass
 
+        for key, geometry, rank, raw in rows:
+            evidence = assess_subgraph(key, geometry, rank, _decode_sequence(raw))
+            if evidence is not Evidence.UNVERIFIED:
+                _hit_cache[key] = (geometry, rank, evidence is Evidence.EXACT)
+        if len(_miss_cache) + len(missing) > _MISS_CACHE_LIMIT:
+            _miss_cache.clear()
+        _miss_cache.update(key for key in missing if key not in _hit_cache)
+
+    results = {}
+    for key, expected in requested.items():
+        hit = _hit_cache.get(key)
+        if hit is not None:
+            geometry, rank, optimal = hit
+            if expected is None or expected == geometry:
+                results[key] = {"best_rank": rank, "is_optimal": optimal}
     return results
-
-
-def insert_or_update_rank4_induction(shape_hash: str, rank: int, sequence: list):
-    """
-    Inserts a newly discovered Rank 4 shape into the tablebase as officially optimal.
-    """
-    if rank != 4:
-        return
-
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
-    try:
-        cursor.execute(
-            """
-            INSERT INTO subgraph_dictionary (hash, best_rank, is_optimal, discovered_by)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(hash) DO UPDATE SET
-                best_rank=excluded.best_rank,
-                is_optimal=excluded.is_optimal,
-                discovered_by=excluded.discovered_by
-            WHERE excluded.best_rank < subgraph_dictionary.best_rank
-            """,
-            (shape_hash, rank, True, "alphawolf"),
-        )
-        conn.commit()
-        _invalidate_cache(shape_hash)
-    finally:
-        conn.close()
 
 
 def upsert_subgraph(
@@ -158,53 +156,50 @@ def upsert_subgraph(
     best_cut_sequence: list,
     discovered_by="alphawolf",
 ):
-    """
-    Inserts or updates a subgraph ranking discovery.
-    """
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    import json
-
-    is_optimal = bool(best_rank <= 4)
+    """Save improvements without promoting incomplete evidence or overwriting ties."""
+    evidence = assess_subgraph(shape_hash, shape_str, best_rank, best_cut_sequence)
+    if evidence is Evidence.UNVERIFIED:
+        return
+    optimal = evidence is Evidence.EXACT
     sequence_json = json.dumps(best_cut_sequence)
-
+    conn = get_db_connection()
     try:
-        # Check if hash exists
-        cursor.execute("SELECT best_rank FROM subgraph_dictionary WHERE hash = ?", (shape_hash,))
-        row = cursor.fetchone()
-
-        if row is None:
-            # Insert new
-            cursor.execute(
-                """
-                INSERT INTO subgraph_dictionary (hash, shape_str, best_rank, is_optimal, best_cut_sequence, discovered_by, last_updated)
-                VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-                """,
-                (shape_hash, shape_str, best_rank, is_optimal, sequence_json, discovered_by),
-            )
-        else:
-            existing_rank = row[0]
-            if best_rank < existing_rank:
-                # Update better rank and shape_str
-                cursor.execute(
-                    """
-                    UPDATE subgraph_dictionary 
-                    SET shape_str = COALESCE(shape_str, ?), best_rank = ?, is_optimal = ?, best_cut_sequence = ?, discovered_by = ?, last_updated = CURRENT_TIMESTAMP
-                    WHERE hash = ?
-                    """,
-                    (shape_str, best_rank, is_optimal, sequence_json, discovered_by, shape_hash),
+        # Keep the read and decision together across concurrent worker writes.
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT shape_str, best_rank, best_cut_sequence FROM subgraph_dictionary WHERE hash = ?",
+                (shape_hash,),
+            ).fetchone()
+            if row is not None and row[0] not in (None, shape_str):
+                raise ValueError("Stored geometry does not match the requested shape")
+            if row is None:
+                conn.execute(
+                    """INSERT INTO subgraph_dictionary
+                       (hash, shape_str, best_rank, is_optimal, best_cut_sequence, discovered_by, last_updated)
+                       VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)""",
+                    (shape_hash, shape_str, best_rank, optimal, sequence_json, discovered_by),
                 )
-            else:
-                # Rank is same or worse, but we might still need to backfill shape_str
-                cursor.execute(
-                    """
-                    UPDATE subgraph_dictionary 
-                    SET shape_str = ?
-                    WHERE hash = ? AND shape_str IS NULL
-                    """,
-                    (shape_str, shape_hash),
+            elif best_rank < row[1]:
+                conn.execute(
+                    """UPDATE subgraph_dictionary SET shape_str = ?, best_rank = ?, is_optimal = ?,
+                       best_cut_sequence = ?, discovered_by = ?, last_updated = CURRENT_TIMESTAMP
+                       WHERE hash = ?""",
+                    (shape_str, best_rank, optimal, sequence_json, discovered_by, shape_hash),
                 )
-        conn.commit()
+            elif best_rank == row[1]:
+                old = _decode_sequence(row[2])
+                if (
+                    old is not None
+                    and assess_subgraph(shape_hash, row[0], best_rank, old)
+                    is not Evidence.UNVERIFIED
+                ):
+                    sequence_json = row[2]
+                conn.execute(
+                    """UPDATE subgraph_dictionary SET shape_str = ?, is_optimal = ?,
+                       best_cut_sequence = ? WHERE hash = ?""",
+                    (shape_str, optimal, sequence_json, shape_hash),
+                )
         _invalidate_cache(shape_hash)
     finally:
         conn.close()
@@ -223,7 +218,6 @@ def upsert_grid_solution(
 
     conn = get_db_connection()
     cursor = conn.cursor()
-    import json
 
     sequence_json = json.dumps(cut_sequence)
 

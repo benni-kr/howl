@@ -230,27 +230,17 @@ def test_treedepth_base_cases():
 
 
 def test_tablebase_induction_and_non_degradation(isolated_db):
-    """Verify tablebase upserts set is_optimal for rank <= 4 and never degrade better scores."""
-    dummy_hash = "abc123canonical"
-    dummy_str = "0,0|1,0"
+    """A four-cell path permits rank 4, but its minimum is 3."""
+    shape = generate_canonical_data([{"x": 0, "y": i} for i in range(4)])
+    key, text = shape["hash"], shape["shape_str"]
+    from_end = [{"t": "c", "v": [[0, i]]} for i in range(3)]
+    middle = [{"t": "c", "v": [[0, 1], [0, 2]]}]
 
-    tb.upsert_subgraph(dummy_hash, dummy_str, 5, [{"t": "c", "v": [[0, 0]]}], discovered_by="test")
-    res = tb.query_tablebase([dummy_hash])
-    assert res[dummy_hash]["best_rank"] == 5
-    assert res[dummy_hash]["is_optimal"] is False
-
-    tb.upsert_subgraph(
-        dummy_hash, dummy_str, 6, [{"t": "c", "v": [[0, 0]]}], discovered_by="test_worse"
-    )
-    res = tb.query_tablebase([dummy_hash])
-    assert res[dummy_hash]["best_rank"] == 5
-
-    tb.upsert_subgraph(
-        dummy_hash, dummy_str, 4, [{"t": "c", "v": [[0, 0]]}], discovered_by="test_better"
-    )
-    res = tb.query_tablebase([dummy_hash])
-    assert res[dummy_hash]["best_rank"] == 4
-    assert res[dummy_hash]["is_optimal"] is True
+    tb.upsert_subgraph(key, text, 4, from_end)
+    assert tb.query_tablebase([key])[key] == {"best_rank": 4, "is_optimal": False}
+    tb.upsert_subgraph(key, text, 3, middle)
+    tb.upsert_subgraph(key, text, 4, from_end)
+    assert tb.query_tablebase([key])[key] == {"best_rank": 3, "is_optimal": True}
 
 
 # ============================================================================
