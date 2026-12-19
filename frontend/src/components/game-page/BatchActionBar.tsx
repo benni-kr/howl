@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { useDispatch } from "react-redux";
 import { store } from "../../state/store";
-import { Graph, getLocalGraphFingerprint, ignoreMultipleGraphs, autoSolveMultipleGraphs } from "../../state/gameSlice";
+import { type CutHistoryAction, Graph, getLocalGraphFingerprint, ignoreMultipleGraphs, autoSolveMultipleGraphs } from "../../state/gameSlice";
 import { isSubgraphOf } from "../../utils/subgraphUtils";
 
 type OptimalRankMap = Map<string, { best_rank: number, is_optimal: boolean, discovered_by?: string | null, hash: string }>;
@@ -10,7 +10,7 @@ type BatchActionBarProps = {
   activeGraph: Graph | null;
   recentCutGraphs: Graph[];
   bankedGraphs: Graph[];
-  cutsApplied: any[];
+  cutsApplied: CutHistoryAction[];
   maxRank: number;
   optimalRanks: OptimalRankMap;
   isExecuting: boolean;

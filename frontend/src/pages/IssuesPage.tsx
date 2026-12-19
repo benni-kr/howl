@@ -29,8 +29,8 @@ const IssuesPage: React.FC = () => {
       const data = await fetchIssues();
       setIssues(data);
       setError(null);
-    } catch (err: any) {
-      setError(err.message || "Failed to load issues.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load issues.");
     } finally {
       setLoading(false);
     }
@@ -57,8 +57,8 @@ const IssuesPage: React.FC = () => {
         setIssues([newIssue, ...issues]);
       }
       closeModal();
-    } catch (err: any) {
-      alert(`Failed to ${selectedIssue ? 'update' : 'submit'} issue: ` + err.message);
+    } catch (err) {
+      alert(`Failed to ${selectedIssue ? 'update' : 'submit'} issue: ` + (err instanceof Error ? err.message : String(err)));
     } finally {
       setSubmitting(false);
     }
@@ -70,8 +70,8 @@ const IssuesPage: React.FC = () => {
       await deleteIssue(issueId);
       setIssues(issues.filter(i => i.id !== issueId));
       closeModal();
-    } catch (err: any) {
-      alert("Failed to delete issue: " + err.message);
+    } catch (err) {
+      alert("Failed to delete issue: " + (err instanceof Error ? err.message : String(err)));
     } finally {
       setSubmitting(false);
     }

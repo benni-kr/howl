@@ -103,7 +103,7 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
         return newStack;
       });
     }
-  }, [initialM, initialN, cleanGlobalSequence]);
+  }, [initialM, initialN, cleanGlobalSequence, stack]);
 
   const activeContext = useMemo(() => {
     if (stack.length > 0) return stack[stack.length - 1];
@@ -132,20 +132,20 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
   }, [isPlaying, currentStep, totalSteps, playbackSpeed]);
 
   const snapshots = useMemo(() => {
-    let initialGraph: Graph = activeContext.initialGraph
+    const initialGraph: Graph = activeContext.initialGraph
       ? { vertices: [...activeContext.initialGraph.vertices], edges: [...activeContext.initialGraph.edges], baseRank: 0 }
       : buildGridGraph(activeContext.m, activeContext.n);
 
-    let graphs: Graph[] = [initialGraph];
-    let cutsApplied: CutHistoryAction[] = [];
+    const graphs: Graph[] = [initialGraph];
+    const cutsApplied: CutHistoryAction[] = [];
     let maxRank = 0;
 
-    let treeRoot: EliminationNode = {
+    const treeRoot: EliminationNode = {
       id: "root",
       graph: graphs[0],
       children: []
     };
-    let activeNodes: EliminationNode[] = [treeRoot];
+    const activeNodes: EliminationNode[] = [treeRoot];
     let nextId = 1;
 
     const cache: Record<number, Snapshot> = {};
@@ -245,12 +245,12 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
     const snap = snapshots[nearestStep] || snapshots[0];
 
     // Clone the snapshot to avoid mutating the cache
-    let graphs = snap.graphs.map(g => ({ ...g, vertices: [...g.vertices], edges: [...g.edges] }));
-    let cutsApplied = [...snap.cutsApplied];
+    const graphs = snap.graphs.map(g => ({ ...g, vertices: [...g.vertices], edges: [...g.edges] }));
+    const cutsApplied = [...snap.cutsApplied];
     let maxRank = snap.maxRank;
     
-    let treeRoot: EliminationNode = JSON.parse(JSON.stringify(snap.treeRoot));
-    let activeNodes: EliminationNode[] = [];
+    const treeRoot: EliminationNode = JSON.parse(JSON.stringify(snap.treeRoot));
+    const activeNodes: EliminationNode[] = [];
     const activeIds = new Set(snap.activeNodes.map(n => n.id));
     const findActive = (node: EliminationNode) => {
       if (activeIds.has(node.id)) activeNodes.push(node);
@@ -342,7 +342,7 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
       cutsApplied,
       treeRoot,
     };
-  }, [currentStep, activeContext]);
+  }, [currentStep, activeContext, snapshots]);
 
   const play = useCallback(() => setIsPlaying(true), []);
   const pause = useCallback(() => setIsPlaying(false), []);

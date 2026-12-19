@@ -75,7 +75,7 @@ const MatrixView: React.FC<MatrixViewProps> = ({ data, onCellClick, mode, custom
     setHiddenCols(hidden);
   }, []);
 
-  const handleMouseEnter = React.useCallback((e: React.MouseEvent, m: number, n: number, cellRender: any) => {
+  const handleMouseEnter = React.useCallback((e: React.MouseEvent, m: number, n: number, cellRender: { minRank: number; lowerBound: number; solver: string; isAi: boolean; metricValue: number | string | null }) => {
     if (tooltipRef.current && cellRender) {
       const rect = e.currentTarget.getBoundingClientRect();
       const tooltip = tooltipRef.current;
@@ -128,7 +128,7 @@ const MatrixView: React.FC<MatrixViewProps> = ({ data, onCellClick, mode, custom
     if (mode === 'custom_formula' && customFormula.trim() !== '') {
       try {
         return math.compile(customFormula);
-      } catch (e) {
+      } catch {
         return null;
       }
     }
@@ -146,7 +146,7 @@ const MatrixView: React.FC<MatrixViewProps> = ({ data, onCellClick, mode, custom
     let opacity = 1;
 
     let metricValue: number | string | null = null;
-    let lowerBound = getLowerBound(m, n);
+    const lowerBound = getLowerBound(m, n);
 
     if (mode === 'min_rank') {
       content = cellData.min_rank;
@@ -288,7 +288,7 @@ const MatrixView: React.FC<MatrixViewProps> = ({ data, onCellClick, mode, custom
             content = typeof val === 'number' ? val.toFixed(2) : String(val);
             // simple heuristic for goodness on custom formulas
             goodness = Math.max(0.15, Math.min(1, typeof val === 'number' && !isNaN(val) ? 1 - (val / 10) : 0));
-          } catch (e) {
+          } catch {
             content = '-';
           }
         } else {

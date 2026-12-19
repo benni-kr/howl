@@ -162,7 +162,7 @@ export class PixiEngine {
           const currentCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
 
           if (this._initialPinchDistance > 0) {
-            let zoomScale = currentDist / this._initialPinchDistance;
+            const zoomScale = currentDist / this._initialPinchDistance;
             
             // Limit scale
             const newScaleRaw = this._initialPinchScale * zoomScale;
@@ -558,7 +558,7 @@ export class PixiEngine {
           const linesQuarterGfx = new PIXI.Graphics(); linesQuarterGfx.alpha = 0.35;
           const linesOtherGfx = new PIXI.Graphics(); linesOtherGfx.alpha = 0.2;
 
-          const drawDashedLine = (gfx: PIXI.Graphics, x1: number, y1: number, x2: number, y2: number, dashLength: number, spaceLength: number, strokeOptions: any) => {
+          const drawDashedLine = (gfx: PIXI.Graphics, x1: number, y1: number, x2: number, y2: number, dashLength: number, spaceLength: number, strokeOptions: PIXI.StrokeInput) => {
              const dx = x2 - x1;
              const dy = y2 - y1;
              const distance = Math.sqrt(dx * dx + dy * dy);
@@ -599,7 +599,7 @@ export class PixiEngine {
              }
              if (maxDivisor < 2) maxDivisor = 2;
 
-             let fractions: number[] = [];
+             const fractions: number[] = [];
              for (let div = 2; div <= maxDivisor; div *= 2) {
                  for (let i = 1; i < div; i += 2) {
                      fractions.push(i / div);
@@ -631,7 +631,7 @@ export class PixiEngine {
                  drawDashedLine(targetGfx, minXPixel, minYPixel + pixelOffset, maxXPixel + lineExtension, minYPixel + pixelOffset, dashLength, spaceLength, gfxOptions);
                }
 
-               let num = Math.round(frac * maxDivisor);
+               const num = Math.round(frac * maxDivisor);
                const isSmallestDivision = (num % 2 !== 0);
 
                if (!isSmallestDivision || frac === 1/2) {
@@ -833,8 +833,9 @@ export class PixiEngine {
           node!.graphics.on("pointerdown", (e) => {
             this._activePointers.set(e.pointerId, { x: e.global.x, y: e.global.y });
 
-            if (e.pointerId !== undefined && (node!.graphics as any).hasPointerCapture?.(e.pointerId)) {
-              (node!.graphics as any).releasePointerCapture(e.pointerId);
+            const target: PIXI.Graphics & Partial<Pick<Element, "hasPointerCapture" | "releasePointerCapture">> = node!.graphics;
+            if (e.pointerId !== undefined && target.hasPointerCapture?.(e.pointerId)) {
+              target.releasePointerCapture?.(e.pointerId);
             }
             
             if (e.metaKey || e.ctrlKey) {

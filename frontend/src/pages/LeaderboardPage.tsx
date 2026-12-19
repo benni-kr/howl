@@ -248,7 +248,7 @@ const LeaderboardPage: React.FC = () => {
                     <select
                       id="metric-select"
                       value={matrixMode}
-                      onChange={(e) => setMode(e.target.value as any)}
+                      onChange={(e) => setMode(e.target.value as MatrixMode)}
                       style={{
                         position: 'absolute',
                         inset: 0,

@@ -26,7 +26,7 @@ export const login = async (username: string, password: string): Promise<boolean
       return true;
     }
     return false;
-  } catch (e) {
+  } catch {
     return false;
   }
 };
@@ -39,7 +39,7 @@ export type ShapeResult = {
   best_rank: number | null;
   is_optimal: boolean | null;
   discovered_by?: string | null;
-  best_cut_sequence?: any[];
+  best_cut_sequence?: unknown[];
   shape_str?: string;
 };
 
@@ -144,7 +144,7 @@ type TopScoreResponse = {
  * over the network to { t: "c", v: [[x, y]] }. This helper safely expands it back for UI consumption, 
  * while maintaining backwards compatibility with any legacy uncompacted data in the database.
  */
-export const decompactSequence = (sequence: any): CutHistoryAction[] => {
+export const decompactSequence = (sequence: unknown): CutHistoryAction[] => {
   if (!Array.isArray(sequence)) return [];
   
   return sequence.map(action => {

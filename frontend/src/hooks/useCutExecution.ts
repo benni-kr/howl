@@ -55,9 +55,9 @@ export function useCutExecution() {
           afterPhase2();
         }
       }, 600);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      setErrorMessage(err.message || "An unexpected error occurred.");
+      setErrorMessage(err instanceof Error ? err.message : "An unexpected error occurred.");
       setIsExecuting(false);
     }
   };

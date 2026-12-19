@@ -98,7 +98,7 @@ const VictoryModal = ({
     return () => {
       mounted = false;
     };
-  }, [gridSize.m, gridSize.n, rank, alias, cutsApplied]);
+  }, [gridSize.m, gridSize.n, rank, alias, cutsApplied, oldTopScore, onScoreSubmitted]);
 
   const isNewRecord = !oldTopScore || rank < oldTopScore.rank;
   const rankColorHex = '#' + palette.highlight.toString(16).padStart(6, '0');

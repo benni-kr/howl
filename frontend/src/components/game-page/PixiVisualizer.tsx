@@ -192,7 +192,7 @@ const PixiVisualizer = forwardRef<PixiVisualizerHandle, PixiVisualizerProps>(
 
         return newSet;
       });
-    }, [displayGraphs]);
+    }, [displayGraphs, splitView, onSelectGraph]);
 
     const onNodePointerEnter = useCallback((vertex: Vertex, graphIndex: number) => {
       if (graphIndex !== 0 || !isDraggingRef.current) return;
@@ -322,7 +322,7 @@ const PixiVisualizer = forwardRef<PixiVisualizerHandle, PixiVisualizerProps>(
           settings.showGridLines
         );
       }
-    }, [width, height, displayGraphs, pendingCutSet, overridePendingCutSet, vaporizeActionType, splitView, selectedGraphIndex, bankedGraphs, settings, optimalRanks, isExecuting, hasCutsApplied, readOnly, resetTrigger]);
+    }, [width, height, displayGraphs, pendingCutSet, overridePendingCutSet, vaporizeActionType, splitView, selectedGraphIndex, bankedGraphs, settings, optimalRanks, isExecuting, hasCutsApplied, readOnly, resetTrigger, onNodePointerDown, onNodePointerEnter, onPointerUp, onSelectGraph, onAutoSolve, onIgnoreDuplicate, onDeepDiveRequest]);
 
     // Callback updates
     useEffect(() => {

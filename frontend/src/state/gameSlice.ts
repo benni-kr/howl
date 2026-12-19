@@ -303,17 +303,6 @@ const gameSlice = createSlice({
       state.gridSize = nextState.gridSize;
       state.cutsApplied = nextState.cutsApplied;
     },
-    devSolve(state) {
-      state.cutsApplied = [
-        { type: "cut", vertices: [[0, 0]] },
-        { type: "cut", vertices: [[1, 1]] }
-      ] as any;
-      state.activeGraph = { vertices: [[0, 1]], edges: [], baseRank: 2 } as any;
-      state.history = [{}] as any;
-      state.bankedGraphs = [];
-      state.recentCutGraphs = [];
-      state.maxRank = 3;
-    },
     /**
      * Remove all 1×1 (trivially solved) subgraphs from the board.
      *

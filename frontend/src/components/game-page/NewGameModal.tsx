@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useDispatch, useSelector } from "react-redux";
+import type { RootState } from "../../state/store";
 import { initializeGame } from "../../state/gameSlice";
 
 interface NewGameModalProps {
@@ -15,7 +16,7 @@ const NewGameModal: React.FC<NewGameModalProps> = ({
   forceGame = false,
 }) => {
   const dispatch = useDispatch();
-  const { gridSize } = useSelector((state: any) => state.game);
+  const { gridSize } = useSelector((state: RootState) => state.game);
   const [m, setM] = useState<string | number>(5);
   const [n, setN] = useState<string | number>(5);
 

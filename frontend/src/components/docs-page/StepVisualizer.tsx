@@ -13,7 +13,7 @@ export const StepVisualizer: React.FC = () => {
 
         let bg = 'var(--tile-primary, #334155)';
         let opacity = 1;
-        let border = 'none';
+        const border = 'none';
 
         if (step >= 1 && isMiddleCol) {
             bg = 'var(--tile-selected, #ef4444)';

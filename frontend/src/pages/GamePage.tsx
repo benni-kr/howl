@@ -95,7 +95,7 @@ const GamePage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [activeGraph, recentCutGraphs, bankedGraphs]);
+  }, [activeGraph, recentCutGraphs, bankedGraphs, checkShapesCached]);
 
   const { alias: solverName } = useAlias();
 
@@ -165,7 +165,7 @@ const GamePage: React.FC = () => {
       setSelectedGraphIndex(null);
       setResetToken((value) => value + 1);
     }
-  }, [dispatch, selectedGraphIndex]);
+  }, [dispatch, selectedGraphIndex, setResetToken]);
 
   return (
     <>
@@ -370,7 +370,7 @@ const GamePage: React.FC = () => {
             dispatch(undoCut());
             setResetToken((v) => v + 1);
           }}
-          onScoreSubmitted={() => clearCache()}
+          onScoreSubmitted={clearCache}
         />
       )}
     </>
