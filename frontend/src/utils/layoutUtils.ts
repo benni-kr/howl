@@ -22,8 +22,10 @@ function calculateBoundingBox(graph: Graph): BoundingBox {
     return { minX: 0, maxX: 0, minY: 0, maxY: 0, width: 1, height: 1 };
   }
 
-  let minX = Infinity, maxX = -Infinity;
-  let minY = Infinity, maxY = -Infinity;
+  let minX = Infinity,
+    maxX = -Infinity;
+  let minY = Infinity,
+    maxY = -Infinity;
   for (const v of graph.vertices) {
     if (v.x < minX) minX = v.x;
     if (v.x > maxX) maxX = v.x;

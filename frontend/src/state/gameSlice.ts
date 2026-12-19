@@ -31,7 +31,7 @@ export const getLocalGraphFingerprint = (graph: Graph) => {
   const cached = _fingerprintCache.get(graph.vertices);
   if (cached !== undefined) return cached;
 
-  const sorted = [...graph.vertices].sort((a, b) => a.x === b.x ? a.y - b.y : a.x - b.x);
+  const sorted = [...graph.vertices].sort((a, b) => (a.x === b.x ? a.y - b.y : a.x - b.x));
   const fp = sorted.map((v) => `${v.x},${v.y}`).join("|");
   _fingerprintCache.set(graph.vertices, fp);
   return fp;
@@ -89,9 +89,7 @@ const cloneGraph = (graph: Graph | null): Graph | null => {
 const snapshotState = (state: GameState): GameHistoryEntry => ({
   activeGraph: cloneGraph(state.activeGraph),
   bankedGraphs: state.bankedGraphs.map((graph) => cloneGraph(graph) as Graph),
-  recentCutGraphs: state.recentCutGraphs.map(
-    (graph) => cloneGraph(graph) as Graph,
-  ),
+  recentCutGraphs: state.recentCutGraphs.map((graph) => cloneGraph(graph) as Graph),
   maxRank: state.maxRank,
   gridSize: { ...state.gridSize },
   cutsApplied: [...state.cutsApplied],
@@ -118,15 +116,19 @@ const pullNextGraph = (state: GameState) => {
 };
 
 /** Shared helper to safely extract a graph from its array/slot. */
-const removeGraphFromLocation = (state: GameState, location: 'active' | 'banked' | 'recent', index?: number): Graph | null => {
+const removeGraphFromLocation = (
+  state: GameState,
+  location: "active" | "banked" | "recent",
+  index?: number,
+): Graph | null => {
   let targetGraph: Graph | null = null;
-  if (location === 'active' && state.activeGraph) {
+  if (location === "active" && state.activeGraph) {
     targetGraph = state.activeGraph;
     state.activeGraph = null;
-  } else if (location === 'banked' && index !== undefined) {
+  } else if (location === "banked" && index !== undefined) {
     targetGraph = state.bankedGraphs[index];
     state.bankedGraphs.splice(index, 1);
-  } else if (location === 'recent' && index !== undefined) {
+  } else if (location === "recent" && index !== undefined) {
     targetGraph = state.recentCutGraphs[index];
     state.recentCutGraphs.splice(index, 1);
   }
@@ -175,7 +177,7 @@ const gameSlice = createSlice({
      * Invariant: after this reducer, `recentCutGraphs` may be non-empty,
      * requiring split-view selection before the next cut.
      */
-    applyCutResult(state, action: PayloadAction<{ subgraphs: Graph[], cutSet: Vertex[] }>) {
+    applyCutResult(state, action: PayloadAction<{ subgraphs: Graph[]; cutSet: Vertex[] }>) {
       const { subgraphs, cutSet } = action.payload;
       if (!state.activeGraph) {
         return;
@@ -186,7 +188,7 @@ const gameSlice = createSlice({
       }
 
       pushHistory(state);
-      
+
       state.cutsApplied.push({ type: "cut", vertices: cutSet });
 
       if (subgraphs.length === 0) {
@@ -201,8 +203,8 @@ const gameSlice = createSlice({
       const subgraphsVertexCount = subgraphs.reduce((sum, g) => sum + g.vertices.length, 0);
       const cutSize = state.activeGraph.vertices.length - subgraphsVertexCount;
       const newBaseRank = state.activeGraph.baseRank + cutSize;
-      
-      const rankedSubgraphs = subgraphs.map(g => ({ ...g, baseRank: newBaseRank }));
+
+      const rankedSubgraphs = subgraphs.map((g) => ({ ...g, baseRank: newBaseRank }));
 
       state.activeGraph = rankedSubgraphs[0];
       state.recentCutGraphs = rankedSubgraphs.slice(1);
@@ -215,8 +217,10 @@ const gameSlice = createSlice({
      */
     confirmGraphSelection(state, action: PayloadAction<number>) {
       const index = action.payload;
-      const allOptions = state.activeGraph ? [state.activeGraph, ...state.recentCutGraphs] : [...state.recentCutGraphs];
-      
+      const allOptions = state.activeGraph
+        ? [state.activeGraph, ...state.recentCutGraphs]
+        : [...state.recentCutGraphs];
+
       if (index >= 0 && index < allOptions.length) {
         state.activeGraph = allOptions[index];
         allOptions.forEach((g, i) => {
@@ -294,7 +298,7 @@ const gameSlice = createSlice({
         recentCutGraphs: [...state.recentCutGraphs],
         maxRank: state.maxRank,
         cutsApplied: [...state.cutsApplied],
-        gridSize: {...state.gridSize}
+        gridSize: { ...state.gridSize },
       });
       state.activeGraph = nextState.activeGraph;
       state.bankedGraphs = nextState.bankedGraphs;
@@ -345,12 +349,21 @@ const gameSlice = createSlice({
     },
     /**
      * Vaporize multiple graphs simultaneously.
-     * 
+     *
      * Gathers all provided targets, removes them from active/recent/banked,
      * adds individual vaporize events to cutsApplied, and updates maxRank.
      * Processes indices in descending order to prevent shifting issues.
      */
-    autoSolveMultipleGraphs(state, action: PayloadAction<{ targets: { location: 'active' | 'banked' | 'recent', index?: number, optimalRank: number }[] }>) {
+    autoSolveMultipleGraphs(
+      state,
+      action: PayloadAction<{
+        targets: {
+          location: "active" | "banked" | "recent";
+          index?: number;
+          optimalRank: number;
+        }[];
+      }>,
+    ) {
       const { targets } = action.payload;
       if (targets.length === 0) return;
 
@@ -372,15 +385,21 @@ const gameSlice = createSlice({
           state.cutsApplied.push({
             type: "vaporize",
             vertices: [...targetGraph.vertices],
-            optimal_rank: target.optimalRank
+            optimal_rank: target.optimalRank,
           });
         }
       }
 
       pullNextGraph(state);
     },
-    ignoreMultipleGraphs(state, action: PayloadAction<{ targets: { location: 'active' | 'banked' | 'recent', index?: number }[], actionType?: 'ignore' | 'subgraph' }>) {
-      const { targets, actionType = 'ignore' } = action.payload;
+    ignoreMultipleGraphs(
+      state,
+      action: PayloadAction<{
+        targets: { location: "active" | "banked" | "recent"; index?: number }[];
+        actionType?: "ignore" | "subgraph";
+      }>,
+    ) {
+      const { targets, actionType = "ignore" } = action.payload;
       if (targets.length === 0) return;
 
       pushHistory(state);
@@ -397,7 +416,7 @@ const gameSlice = createSlice({
         if (targetGraph) {
           state.cutsApplied.push({
             type: actionType,
-            vertices: [...targetGraph.vertices]
+            vertices: [...targetGraph.vertices],
           });
         }
       }
@@ -438,17 +457,17 @@ export const selectIsGameWon = (state: GameState): boolean => {
   if (state.history.length === 0) {
     return false;
   }
-  
+
   const allGraphs = [
     ...(state.activeGraph ? [state.activeGraph] : []),
     ...state.bankedGraphs,
-    ...state.recentCutGraphs
+    ...state.recentCutGraphs,
   ];
-  
+
   if (allGraphs.length === 0) {
     return true;
   }
-  
+
   return allGraphs.every(isSolvedGraph);
 };
 

@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { useDispatch } from "react-redux";
 import { store } from "../state/store";
-import { Graph, Vertex, applyCutResult, removeSolvedSubgraphs, pullFromBankIfNeeded } from "../state/gameSlice";
+import {
+  Graph,
+  Vertex,
+  applyCutResult,
+  removeSolvedSubgraphs,
+  pullFromBankIfNeeded,
+} from "../state/gameSlice";
 import { executeCutLocal } from "../utils/graphUtils";
 
 export function useCutExecution() {
@@ -14,7 +20,7 @@ export function useCutExecution() {
     pendingCutSet: Vertex[],
     setPendingCutSet: (set: Vertex[]) => void,
     setSelectedGraphIndex: (val: number | null) => void,
-    setResetToken: React.Dispatch<React.SetStateAction<number>>
+    setResetToken: React.Dispatch<React.SetStateAction<number>>,
   ) => {
     if (!activeGraph || pendingCutSet.length === 0) return;
 
@@ -30,8 +36,14 @@ export function useCutExecution() {
       setTimeout(() => {
         // PHASE 2: 1x1 Subgraph Explosion
         const stateBeforeRemove = store.getState().game;
-        const has1x1s = stateBeforeRemove.recentCutGraphs.some((g: Graph) => g.vertices.length <= 1) || (stateBeforeRemove.activeGraph && stateBeforeRemove.activeGraph.vertices.length <= 1);
-        const willReplaceFromBank = (stateBeforeRemove.activeGraph && stateBeforeRemove.activeGraph.vertices.length <= 1) && stateBeforeRemove.recentCutGraphs.length === 0 && stateBeforeRemove.bankedGraphs.length > 0;
+        const has1x1s =
+          stateBeforeRemove.recentCutGraphs.some((g: Graph) => g.vertices.length <= 1) ||
+          (stateBeforeRemove.activeGraph && stateBeforeRemove.activeGraph.vertices.length <= 1);
+        const willReplaceFromBank =
+          stateBeforeRemove.activeGraph &&
+          stateBeforeRemove.activeGraph.vertices.length <= 1 &&
+          stateBeforeRemove.recentCutGraphs.length === 0 &&
+          stateBeforeRemove.bankedGraphs.length > 0;
 
         dispatch(removeSolvedSubgraphs());
 

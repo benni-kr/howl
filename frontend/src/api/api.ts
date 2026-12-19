@@ -1,7 +1,5 @@
 import type { Graph, CutHistoryAction } from "../state/gameSlice";
 
-
-
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
 
 const apiFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -30,8 +28,6 @@ export const login = async (username: string, password: string): Promise<boolean
     return false;
   }
 };
-
-
 
 export type ShapeResult = {
   hash: string;
@@ -137,25 +133,25 @@ type TopScoreResponse = {
 
 /**
  * Decompacts the network-optimized cut sequence back into the verbose format used by the frontend.
- * 
+ *
  * Architecture Note (DTO Pattern):
- * The frontend relies on a verbose format (e.g. { type: "cut", vertices: [{x, y}] }) for readability 
+ * The frontend relies on a verbose format (e.g. { type: "cut", vertices: [{x, y}] }) for readability
  * in React components and Redux state. However, to save bandwidth and DB storage, the data is compacted
- * over the network to { t: "c", v: [[x, y]] }. This helper safely expands it back for UI consumption, 
+ * over the network to { t: "c", v: [[x, y]] }. This helper safely expands it back for UI consumption,
  * while maintaining backwards compatibility with any legacy uncompacted data in the database.
  */
 export const decompactSequence = (sequence: unknown): CutHistoryAction[] => {
   if (!Array.isArray(sequence)) return [];
-  
-  return sequence.map(action => {
+
+  return sequence.map((action) => {
     // Legacy / uncompacted format
-    if (action.type && action.vertices && (!action.vertices.length || ('x' in action.vertices[0]))) {
+    if (action.type && action.vertices && (!action.vertices.length || "x" in action.vertices[0])) {
       return action as CutHistoryAction;
     }
-    
+
     // Compact format { t, v, r }
     const vertices = Array.isArray(action.v) ? action.v.map(([x, y]: number[]) => ({ x, y })) : [];
-    
+
     if (action.t === "v") {
       return {
         type: "vaporize",
@@ -184,10 +180,10 @@ export const decompactSequence = (sequence: unknown): CutHistoryAction[] => {
 export const fetchTopScore = async (
   m: number,
   n: number,
-  solverName?: string
+  solverName?: string,
 ): Promise<TopScoreResponse | null> => {
   try {
-    const url = solverName 
+    const url = solverName
       ? `${API_BASE_URL}/solution/${m}/${n}?solver_name=${encodeURIComponent(solverName)}`
       : `${API_BASE_URL}/solution/${m}/${n}`;
     const response = await apiFetch(url);
@@ -218,9 +214,9 @@ export type MatrixCellData = {
 };
 
 export const fetchMatrixLeaderboard = async (
-  solverType: 'all' | 'humans' | 'ai' = 'all'
+  solverType: "all" | "humans" | "ai" = "all",
 ): Promise<MatrixCellData[]> => {
-  const query = solverType !== 'all' ? `?solver_type=${solverType}` : '';
+  const query = solverType !== "all" ? `?solver_type=${solverType}` : "";
   const response = await apiFetch(`${API_BASE_URL}/leaderboard/matrix${query}`);
   if (!response.ok) {
     throw new Error(`fetchMatrixLeaderboard failed: ${response.status}`);
@@ -236,15 +232,13 @@ export type TopSolverData = {
 
 export const fetchTopSolvers = async (
   squareOnly: boolean = false,
-  solverType: 'all' | 'humans' | 'ai' = 'all'
+  solverType: "all" | "humans" | "ai" = "all",
 ): Promise<TopSolverData[]> => {
   const params = new URLSearchParams();
-  if (squareOnly) params.append('square_only', 'true');
-  if (solverType !== 'all') params.append('solver_type', solverType);
-  const query = params.toString() ? `?${params.toString()}` : '';
-  const response = await apiFetch(
-    `${API_BASE_URL}/leaderboard/top_solvers${query}`,
-  );
+  if (squareOnly) params.append("square_only", "true");
+  if (solverType !== "all") params.append("solver_type", solverType);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  const response = await apiFetch(`${API_BASE_URL}/leaderboard/top_solvers${query}`);
   if (!response.ok) {
     throw new Error(`fetchTopSolvers failed: ${response.status}`);
   }
@@ -262,7 +256,7 @@ export async function fetchGridLeaderboard(m: number, n: number): Promise<GridLe
   const url = `${API_BASE_URL}/leaderboard/grid/${m}/${n}`;
   const response = await apiFetch(url);
   if (!response.ok) {
-    throw new Error('Failed to fetch grid leaderboard');
+    throw new Error("Failed to fetch grid leaderboard");
   }
   return response.json();
 }
@@ -283,28 +277,33 @@ export async function fetchIssues(): Promise<Issue[]> {
   const url = `${API_BASE_URL}/issues/`;
   const response = await apiFetch(url);
   if (!response.ok) {
-    throw new Error('Failed to fetch issues');
+    throw new Error("Failed to fetch issues");
   }
   return response.json();
 }
 
-export async function submitIssue(type: string, description: string, influenced_runs: string | null, created_by: string): Promise<Issue> {
+export async function submitIssue(
+  type: string,
+  description: string,
+  influenced_runs: string | null,
+  created_by: string,
+): Promise<Issue> {
   const url = `${API_BASE_URL}/issues/`;
   const payload = {
     type,
     description,
     influenced_runs,
-    created_by
+    created_by,
   };
   const response = await apiFetch(url, {
-    method: 'POST',
+    method: "POST",
     headers: {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     },
     body: JSON.stringify(payload),
   });
   if (!response.ok) {
-    throw new Error('Failed to submit issue');
+    throw new Error("Failed to submit issue");
   }
   return response.json();
 }
@@ -312,14 +311,14 @@ export async function submitIssue(type: string, description: string, influenced_
 export async function updateIssue(id: number, updates: Partial<Issue>): Promise<Issue> {
   const url = `${API_BASE_URL}/issues/${id}`;
   const response = await apiFetch(url, {
-    method: 'PATCH',
+    method: "PATCH",
     headers: {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     },
     body: JSON.stringify(updates),
   });
   if (!response.ok) {
-    throw new Error('Failed to update issue');
+    throw new Error("Failed to update issue");
   }
   return response.json();
 }
@@ -327,9 +326,9 @@ export async function updateIssue(id: number, updates: Partial<Issue>): Promise<
 export async function deleteIssue(id: number): Promise<void> {
   const url = `${API_BASE_URL}/issues/${id}`;
   const response = await apiFetch(url, {
-    method: 'DELETE',
+    method: "DELETE",
   });
   if (!response.ok) {
-    throw new Error('Failed to delete issue');
+    throw new Error("Failed to delete issue");
   }
 }

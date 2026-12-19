@@ -33,14 +33,14 @@ const AliasModal: React.FC<AliasModalProps> = ({
     if (forceRequired && !trimmed) {
       return; // Do not allow saving empty if forced
     }
-    
+
     // Alias Blocking
     const lower = trimmed.toLowerCase();
     if (lower === "computer" || lower === "god" || lower.includes("alphawolf")) {
       setErrorMsg("This alias is reserved by the system.");
       return;
     }
-    
+
     setErrorMsg(null);
     onSave(trimmed);
   };
@@ -75,10 +75,14 @@ const AliasModal: React.FC<AliasModalProps> = ({
           onKeyDown={(e) => {
             if (e.key === "Enter") handleSave();
           }}
-          style={{ padding: "12px", fontSize: "1rem", borderColor: errorMsg ? 'var(--text-danger)' : undefined }}
+          style={{
+            padding: "12px",
+            fontSize: "1rem",
+            borderColor: errorMsg ? "var(--text-danger)" : undefined,
+          }}
         />
         {errorMsg && (
-          <div style={{ color: 'var(--text-danger)', fontSize: '0.85rem', marginTop: '8px' }}>
+          <div style={{ color: "var(--text-danger)", fontSize: "0.85rem", marginTop: "8px" }}>
             {errorMsg}
           </div>
         )}

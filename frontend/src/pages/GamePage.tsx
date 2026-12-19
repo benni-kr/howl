@@ -4,9 +4,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../state/store";
 import { store } from "../state/store";
 
-import PixiVisualizer, {
-  PixiVisualizerHandle,
-} from "../components/game-page/PixiVisualizer";
+import PixiVisualizer, { PixiVisualizerHandle } from "../components/game-page/PixiVisualizer";
 import VictoryModal from "../components/game-page/VictoryModal";
 import { fetchTopScore } from "../api/api";
 
@@ -36,17 +34,23 @@ const DEBUG_SPAWN_AREA = false;
 
 const GamePage: React.FC = () => {
   const dispatch = useDispatch();
-  const { activeGraph, bankedGraphs, recentCutGraphs, maxRank, history, futureHistory, gridSize, cutsApplied } =
-    useSelector((state: RootState) => state.game);
+  const {
+    activeGraph,
+    bankedGraphs,
+    recentCutGraphs,
+    maxRank,
+    history,
+    futureHistory,
+    gridSize,
+    cutsApplied,
+  } = useSelector((state: RootState) => state.game);
   const settings = useSelector((state: RootState) => state.settings);
   const activePalette = selectActivePalette({ settings });
-  const isGameWon = useSelector((state: RootState) =>
-    selectIsGameWon(state.game),
-  );
+  const isGameWon = useSelector((state: RootState) => selectIsGameWon(state.game));
 
   const currentRank = activeGraph ? activeGraph.baseRank : maxRank;
   const rankColor = settings.mode === "light" ? activePalette.tileB : activePalette.highlight;
-  const rankColorHex = '#' + rankColor.toString(16).padStart(6, '0');
+  const rankColorHex = "#" + rankColor.toString(16).padStart(6, "0");
 
   const gridRef = useRef<PixiVisualizerHandle>(null);
   const { width, height } = useStageSize({ hasSidebar: true });
@@ -59,7 +63,12 @@ const GamePage: React.FC = () => {
     setResetTokenRaw(value);
   }, []);
 
-  const [optimalRanks, setOptimalRanks] = useState<Map<string, { best_rank: number, is_optimal: boolean, discovered_by?: string | null, hash: string }>>(new Map());
+  const [optimalRanks, setOptimalRanks] = useState<
+    Map<
+      string,
+      { best_rank: number; is_optimal: boolean; discovered_by?: string | null; hash: string }
+    >
+  >(new Map());
 
   const { checkShapesCached, clearCache } = useShapeCache();
 
@@ -75,14 +84,17 @@ const GamePage: React.FC = () => {
     if (graphsToCheck.length > 0) {
       checkShapesCached(graphsToCheck).then((results) => {
         if (!isMounted) return;
-        const newRanks = new Map<string, { best_rank: number, is_optimal: boolean, discovered_by?: string | null, hash: string }>();
+        const newRanks = new Map<
+          string,
+          { best_rank: number; is_optimal: boolean; discovered_by?: string | null; hash: string }
+        >();
         results.forEach((res, index) => {
           if (res.hash) {
-            newRanks.set(getLocalGraphFingerprint(graphsToCheck[index]), { 
-              best_rank: res.best_rank ?? 999999, 
-              is_optimal: !!res.is_optimal, 
+            newRanks.set(getLocalGraphFingerprint(graphsToCheck[index]), {
+              best_rank: res.best_rank ?? 999999,
+              is_optimal: !!res.is_optimal,
               discovered_by: res.discovered_by ?? null,
-              hash: res.hash
+              hash: res.hash,
             });
           }
         });
@@ -106,20 +118,25 @@ const GamePage: React.FC = () => {
 
   const [topScore, setTopScore] = useState<{ rank: number; solver_name: string } | null>(null);
 
-  const hasWand = cutsApplied.length > 0 && Array.from(optimalRanks.values()).some(opt => opt.best_rank !== null);
-  const hasAbacus = cutsApplied.length > 0 && Array.from(optimalRanks.values()).some(opt => opt.is_optimal);
+  const hasWand =
+    cutsApplied.length > 0 &&
+    Array.from(optimalRanks.values()).some((opt) => opt.best_rank !== null);
+  const hasAbacus =
+    cutsApplied.length > 0 && Array.from(optimalRanks.values()).some((opt) => opt.is_optimal);
 
   const hasSubgraphs = useMemo(() => {
     if (cutsApplied.length === 0) return false;
     const candidates: Graph[] = [];
     if (activeGraph) candidates.push(activeGraph);
-    recentCutGraphs.forEach(g => candidates.push(g));
-    
+    recentCutGraphs.forEach((g) => candidates.push(g));
+
     for (let i = 0; i < candidates.length; i++) {
       for (let j = 0; j < candidates.length; j++) {
         if (i === j) continue;
-        if (candidates[i].vertices.length < candidates[j].vertices.length &&
-            isSubgraphOf(candidates[i].vertices, candidates[j].vertices)) {
+        if (
+          candidates[i].vertices.length < candidates[j].vertices.length &&
+          isSubgraphOf(candidates[i].vertices, candidates[j].vertices)
+        ) {
           return true;
         }
       }
@@ -177,11 +194,10 @@ const GamePage: React.FC = () => {
       />
 
       <main className="main-stage">
-
         {/* Onboarding Tooltips */}
         {splitView && (
-          <OnboardingTooltip 
-            tutorialKey="hasSeenCanvasSelect" 
+          <OnboardingTooltip
+            tutorialKey="hasSeenCanvasSelect"
             position="fixed-canvas"
             content="✂️ Tip: You've split the board! Click on a piece to select which one you want to continue working on, then click 'Select'."
           />
@@ -194,15 +210,15 @@ const GamePage: React.FC = () => {
           />
         )}
         {hasWand && (
-          <OnboardingTooltip 
-            tutorialKey="hasSeenVaporize" 
+          <OnboardingTooltip
+            tutorialKey="hasSeenVaporize"
             position="fixed-canvas"
             content="🪄 Tip: The Magic Wand means the community has found a good score for this shape. Click the wand on the board to vaporize the shape and inherit that score!"
           />
         )}
         {hasAbacus && (
-          <OnboardingTooltip 
-            tutorialKey="hasSeenAbacus" 
+          <OnboardingTooltip
+            tutorialKey="hasSeenAbacus"
             position="fixed-canvas"
             content="🧮 Tip: The Abacus means the score is mathematically perfect. Click it to securely vaporize the shape!"
           />
@@ -222,21 +238,29 @@ const GamePage: React.FC = () => {
           />
         )}
         <OnboardingTooltip
-            tutorialKey="hasSeenZoomPan"
-            position="fixed-canvas"
-            content={<>🔎 Tip: Use your scroll wheel to zoom into the board. Hold <kbd>⌘ Cmd</kbd> (or <kbd>Ctrl</kbd>) and drag to pan the camera.</>}
+          tutorialKey="hasSeenZoomPan"
+          position="fixed-canvas"
+          content={
+            <>
+              🔎 Tip: Use your scroll wheel to zoom into the board. Hold <kbd>⌘ Cmd</kbd> (or{" "}
+              <kbd>Ctrl</kbd>) and drag to pan the camera.
+            </>
+          }
         />
 
-        <RankPanel 
-          gridSize={gridSize} 
-          currentRank={currentRank} 
-          maxRank={maxRank} 
-          rankColorHex={rankColorHex} 
+        <RankPanel
+          gridSize={gridSize}
+          currentRank={currentRank}
+          maxRank={maxRank}
+          rankColorHex={rankColorHex}
         />
 
         {/* Floating single-piece auto-solve button was removed in favor of Magic Wands inside Pixi */}
 
-        <div className="stage-shell" style={DEBUG_SPAWN_AREA ? { border: '2px dashed red' } : undefined}>
+        <div
+          className="stage-shell"
+          style={DEBUG_SPAWN_AREA ? { border: "2px dashed red" } : undefined}
+        >
           <PixiVisualizer
             ref={gridRef}
             width={width}
@@ -255,11 +279,17 @@ const GamePage: React.FC = () => {
               if (!graph) return;
               const opt = optimalRanks.get(getLocalGraphFingerprint(graph));
               if (opt) {
-                dispatch(autoSolveMultipleGraphs({ targets: [{
-                  location: graphIndex === 0 ? "active" : "recent",
-                  index: graphIndex === 0 ? undefined : graphIndex - 1,
-                  optimalRank: opt.best_rank
-                }]}));
+                dispatch(
+                  autoSolveMultipleGraphs({
+                    targets: [
+                      {
+                        location: graphIndex === 0 ? "active" : "recent",
+                        index: graphIndex === 0 ? undefined : graphIndex - 1,
+                        optimalRank: opt.best_rank,
+                      },
+                    ],
+                  }),
+                );
                 // After vaporizing, check if multiple subgraphs remain — if so, enter split view
                 const stateAfterSolve = store.getState().game;
                 if (stateAfterSolve.recentCutGraphs.length > 0) {
@@ -286,8 +316,6 @@ const GamePage: React.FC = () => {
 
         {errorMessage && <div className="error-toast">{errorMessage}</div>}
 
-
-
         <div className="action-bar">
           <button
             className="btn secondary"
@@ -304,13 +332,19 @@ const GamePage: React.FC = () => {
           {!splitView ? (
             <button
               className="btn secondary large"
-              disabled={pendingCutSet.length === 0 || (activeGraph && pendingCutSet.length === activeGraph.vertices.length) || isExecuting}
+              disabled={
+                pendingCutSet.length === 0 ||
+                (activeGraph && pendingCutSet.length === activeGraph.vertices.length) ||
+                isExecuting
+              }
               onClick={handleCut}
               style={{
-                display: 'flex', alignItems: 'center', gap: '8px',
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
                 opacity: pendingCutSet.length > 0 ? 1 : 0.5,
-                minWidth: '120px',
-                justifyContent: 'center'
+                minWidth: "120px",
+                justifyContent: "center",
               }}
             >
               Cut

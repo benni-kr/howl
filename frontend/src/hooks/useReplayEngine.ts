@@ -66,20 +66,28 @@ const getVertexKey = (v: Vertex) => `${v.x},${v.y}`;
  */
 export const sanitizeCutSequence = (sequence: CutHistoryAction[]): CutHistoryAction[] => {
   if (!sequence || !Array.isArray(sequence)) return [];
-  return sequence.filter(action => {
+  return sequence.filter((action) => {
     if (!action) return false;
-    if ((action.type === "vaporize" || action.type === "ignore") && action.vertices && action.vertices.length <= 1) {
+    if (
+      (action.type === "vaporize" || action.type === "ignore") &&
+      action.vertices &&
+      action.vertices.length <= 1
+    ) {
       return false;
     }
     return true;
   });
 };
 
-export const useReplayEngine = (initialM: number, initialN: number, globalSequence: CutHistoryAction[]) => {
+export const useReplayEngine = (
+  initialM: number,
+  initialN: number,
+  globalSequence: CutHistoryAction[],
+) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
   const [playbackSpeed, setPlaybackSpeed] = useState(1000);
-  
+
   const cleanGlobalSequence = useMemo(() => sanitizeCutSequence(globalSequence), [globalSequence]);
 
   // The playback stack starts with the Main Run
@@ -88,16 +96,22 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
   // We sync the initial state dynamically because globalSequence loads asynchronously
   useEffect(() => {
     if (stack.length === 0 && cleanGlobalSequence.length > 0) {
-      setStack([{
-        id: "root",
-        title: "Main Run",
-        m: initialM,
-        n: initialN,
-        sequence: cleanGlobalSequence,
-        savedStep: 0,
-      }]);
-    } else if (stack.length > 0 && stack[0].sequence.length === 0 && cleanGlobalSequence.length > 0) {
-      setStack(prev => {
+      setStack([
+        {
+          id: "root",
+          title: "Main Run",
+          m: initialM,
+          n: initialN,
+          sequence: cleanGlobalSequence,
+          savedStep: 0,
+        },
+      ]);
+    } else if (
+      stack.length > 0 &&
+      stack[0].sequence.length === 0 &&
+      cleanGlobalSequence.length > 0
+    ) {
+      setStack((prev) => {
         const newStack = [...prev];
         newStack[0] = { ...newStack[0], sequence: cleanGlobalSequence, m: initialM, n: initialN };
         return newStack;
@@ -133,7 +147,11 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
 
   const snapshots = useMemo(() => {
     const initialGraph: Graph = activeContext.initialGraph
-      ? { vertices: [...activeContext.initialGraph.vertices], edges: [...activeContext.initialGraph.edges], baseRank: 0 }
+      ? {
+          vertices: [...activeContext.initialGraph.vertices],
+          edges: [...activeContext.initialGraph.edges],
+          baseRank: 0,
+        }
       : buildGridGraph(activeContext.m, activeContext.n);
 
     const graphs: Graph[] = [initialGraph];
@@ -143,17 +161,17 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
     const treeRoot: EliminationNode = {
       id: "root",
       graph: graphs[0],
-      children: []
+      children: [],
     };
     const activeNodes: EliminationNode[] = [treeRoot];
     let nextId = 1;
 
     const cache: Record<number, Snapshot> = {};
-    
+
     const cloneSnapshot = () => {
       const clonedTree = JSON.parse(JSON.stringify(treeRoot));
       const newActiveNodes: EliminationNode[] = [];
-      const activeIds = new Set(activeNodes.map(n => n.id));
+      const activeIds = new Set(activeNodes.map((n) => n.id));
       const findActive = (node: EliminationNode) => {
         if (activeIds.has(node.id)) newActiveNodes.push(node);
         node.children.forEach(findActive);
@@ -161,12 +179,12 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
       findActive(clonedTree);
 
       return {
-        graphs: graphs.map(g => ({ ...g, vertices: [...g.vertices], edges: [...g.edges] })),
+        graphs: graphs.map((g) => ({ ...g, vertices: [...g.vertices], edges: [...g.edges] })),
         cutsApplied: [...cutsApplied],
         maxRank,
         treeRoot: clonedTree,
         activeNodes: newActiveNodes,
-        nextId
+        nextId,
       };
     };
 
@@ -179,15 +197,15 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
       cutsApplied.push(action);
 
       const firstVertexKey = getVertexKey(action.vertices[0]);
-      const targetIndex = graphs.findIndex(g => 
-        g.vertices.some(v => getVertexKey(v) === firstVertexKey)
+      const targetIndex = graphs.findIndex((g) =>
+        g.vertices.some((v) => getVertexKey(v) === firstVertexKey),
       );
 
       if (targetIndex !== -1) {
         const targetGraph = graphs[targetIndex];
 
-        const nodeIndex = activeNodes.findIndex(n => 
-          n.graph.vertices.some(v => getVertexKey(v) === firstVertexKey)
+        const nodeIndex = activeNodes.findIndex((n) =>
+          n.graph.vertices.some((v) => getVertexKey(v) === firstVertexKey),
         );
         const targetNode = activeNodes[nodeIndex];
         if (targetNode) {
@@ -196,22 +214,27 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
 
         if (action.type === "cut") {
           const subgraphs = executeCutLocal(targetGraph, action.vertices);
-          const cutSize = targetGraph.vertices.length - subgraphs.reduce((sum, g) => sum + g.vertices.length, 0);
+          const cutSize =
+            targetGraph.vertices.length - subgraphs.reduce((sum, g) => sum + g.vertices.length, 0);
           const newBaseRank = targetGraph.baseRank + cutSize;
-          
-          const rankedSubgraphs = subgraphs.map(g => ({ ...g, baseRank: newBaseRank }));
-          
+
+          const rankedSubgraphs = subgraphs.map((g) => ({ ...g, baseRank: newBaseRank }));
+
           graphs.splice(targetIndex, 1, ...rankedSubgraphs);
 
           if (targetNode) {
-            targetNode.children = rankedSubgraphs.map(g => ({
+            targetNode.children = rankedSubgraphs.map((g) => ({
               id: `node_${nextId++}`,
               graph: g,
-              children: []
+              children: [],
             }));
             activeNodes.splice(nodeIndex, 1, ...targetNode.children);
           }
-        } else if (action.type === "vaporize" || action.type === "ignore" || action.type === "subgraph") {
+        } else if (
+          action.type === "vaporize" ||
+          action.type === "ignore" ||
+          action.type === "subgraph"
+        ) {
           if (action.type === "vaporize") {
             maxRank = Math.max(maxRank, targetGraph.baseRank + action.optimal_rank);
           }
@@ -229,13 +252,13 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
           }
         }
       }
-      
+
       // Cache every 10 steps and at the very end
       if ((i + 1) % 10 === 0 || i + 1 === activeContext.sequence.length) {
         cache[i + 1] = cloneSnapshot();
       }
     }
-    
+
     return cache;
   }, [activeContext]);
 
@@ -245,19 +268,23 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
     const snap = snapshots[nearestStep] || snapshots[0];
 
     // Clone the snapshot to avoid mutating the cache
-    const graphs = snap.graphs.map(g => ({ ...g, vertices: [...g.vertices], edges: [...g.edges] }));
+    const graphs = snap.graphs.map((g) => ({
+      ...g,
+      vertices: [...g.vertices],
+      edges: [...g.edges],
+    }));
     const cutsApplied = [...snap.cutsApplied];
     let maxRank = snap.maxRank;
-    
+
     const treeRoot: EliminationNode = JSON.parse(JSON.stringify(snap.treeRoot));
     const activeNodes: EliminationNode[] = [];
-    const activeIds = new Set(snap.activeNodes.map(n => n.id));
+    const activeIds = new Set(snap.activeNodes.map((n) => n.id));
     const findActive = (node: EliminationNode) => {
       if (activeIds.has(node.id)) activeNodes.push(node);
       node.children.forEach(findActive);
     };
     findActive(treeRoot);
-    
+
     let nextId = snap.nextId;
 
     for (let i = nearestStep; i < currentStep; i++) {
@@ -268,16 +295,16 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
 
       // Find the graph that contains the first vertex of this action
       const firstVertexKey = getVertexKey(action.vertices[0]);
-      const targetIndex = graphs.findIndex(g => 
-        g.vertices.some(v => getVertexKey(v) === firstVertexKey)
+      const targetIndex = graphs.findIndex((g) =>
+        g.vertices.some((v) => getVertexKey(v) === firstVertexKey),
       );
 
       if (targetIndex !== -1) {
         const targetGraph = graphs[targetIndex];
 
         // Find corresponding leaf node in activeNodes
-        const nodeIndex = activeNodes.findIndex(n => 
-          n.graph.vertices.some(v => getVertexKey(v) === firstVertexKey)
+        const nodeIndex = activeNodes.findIndex((n) =>
+          n.graph.vertices.some((v) => getVertexKey(v) === firstVertexKey),
         );
         const targetNode = activeNodes[nodeIndex];
         if (targetNode) {
@@ -286,23 +313,28 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
 
         if (action.type === "cut") {
           const subgraphs = executeCutLocal(targetGraph, action.vertices);
-          const cutSize = targetGraph.vertices.length - subgraphs.reduce((sum, g) => sum + g.vertices.length, 0);
+          const cutSize =
+            targetGraph.vertices.length - subgraphs.reduce((sum, g) => sum + g.vertices.length, 0);
           const newBaseRank = targetGraph.baseRank + cutSize;
-          
-          const rankedSubgraphs = subgraphs.map(g => ({ ...g, baseRank: newBaseRank }));
-          
+
+          const rankedSubgraphs = subgraphs.map((g) => ({ ...g, baseRank: newBaseRank }));
+
           // Replace target with new subgraphs
           graphs.splice(targetIndex, 1, ...rankedSubgraphs);
 
           if (targetNode) {
-            targetNode.children = rankedSubgraphs.map(g => ({
+            targetNode.children = rankedSubgraphs.map((g) => ({
               id: `node_${nextId++}`,
               graph: g,
-              children: []
+              children: [],
             }));
             activeNodes.splice(nodeIndex, 1, ...targetNode.children);
           }
-        } else if (action.type === "vaporize" || action.type === "ignore" || action.type === "subgraph") {
+        } else if (
+          action.type === "vaporize" ||
+          action.type === "ignore" ||
+          action.type === "subgraph"
+        ) {
           // Vaporize/Ignore/Subgraph action means the graph is completely removed
           if (action.type === "vaporize") {
             maxRank = Math.max(maxRank, targetGraph.baseRank + action.optimal_rank);
@@ -346,37 +378,46 @@ export const useReplayEngine = (initialM: number, initialN: number, globalSequen
 
   const play = useCallback(() => setIsPlaying(true), []);
   const pause = useCallback(() => setIsPlaying(false), []);
-  const setStep = useCallback((step: number) => {
-    setCurrentStep(Math.max(0, Math.min(step, totalSteps)));
-    setIsPlaying(false);
-  }, [totalSteps]);
+  const setStep = useCallback(
+    (step: number) => {
+      setCurrentStep(Math.max(0, Math.min(step, totalSteps)));
+      setIsPlaying(false);
+    },
+    [totalSteps],
+  );
 
-  const diveIn = useCallback((title: string, m: number, n: number, sequence: CutHistoryAction[], initialGraph?: Graph) => {
-    setIsPlaying(false);
-    setStack(prev => {
-      const updatedPrev = [...prev];
-      if (updatedPrev.length > 0) {
-        updatedPrev[updatedPrev.length - 1] = { ...updatedPrev[updatedPrev.length - 1], savedStep: currentStep };
-      }
-      return [
-        ...updatedPrev,
-        {
-          id: `dive_${Date.now()}`,
-          title,
-          m,
-          n,
-          sequence: sanitizeCutSequence(sequence),
-          savedStep: 0,
-          initialGraph,
+  const diveIn = useCallback(
+    (title: string, m: number, n: number, sequence: CutHistoryAction[], initialGraph?: Graph) => {
+      setIsPlaying(false);
+      setStack((prev) => {
+        const updatedPrev = [...prev];
+        if (updatedPrev.length > 0) {
+          updatedPrev[updatedPrev.length - 1] = {
+            ...updatedPrev[updatedPrev.length - 1],
+            savedStep: currentStep,
+          };
         }
-      ];
-    });
-    setCurrentStep(0);
-  }, [currentStep]);
+        return [
+          ...updatedPrev,
+          {
+            id: `dive_${Date.now()}`,
+            title,
+            m,
+            n,
+            sequence: sanitizeCutSequence(sequence),
+            savedStep: 0,
+            initialGraph,
+          },
+        ];
+      });
+      setCurrentStep(0);
+    },
+    [currentStep],
+  );
 
   const diveOut = useCallback((targetIndex: number) => {
     setIsPlaying(false);
-    setStack(prev => {
+    setStack((prev) => {
       const sliced = prev.slice(0, targetIndex + 1);
       setCurrentStep(sliced[sliced.length - 1].savedStep);
       return sliced;

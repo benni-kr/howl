@@ -47,12 +47,12 @@ export function spawnExplosion(
   y: number,
   colors: number[],
   readOnly: boolean = false,
-  totalVertexCount: number = 0
+  totalVertexCount: number = 0,
 ) {
   if (totalVertexCount > 900) return; // Minimal & Performance: no particles
 
   const maxParticles = totalVertexCount > 200 ? 200 : 600;
-  let baseCount = totalVertexCount > 200 ? 6 : (readOnly ? 8 : 15);
+  let baseCount = totalVertexCount > 200 ? 6 : readOnly ? 8 : 15;
 
   // Scale down particles per node dynamically based on how many nodes are exploding simultaneously
   if (dyingCount > 10) {
@@ -74,11 +74,17 @@ export function spawnExplosion(
 }
 
 export function drawNode(
-  node: { vertex: Vertex; graphics: PIXI.Graphics; glowGraphics: PIXI.Graphics; isPendingCut: boolean; color: number },
+  node: {
+    vertex: Vertex;
+    graphics: PIXI.Graphics;
+    glowGraphics: PIXI.Graphics;
+    isPendingCut: boolean;
+    color: number;
+  },
   cellSize: number,
   palette: Palette | null,
   isSelected: boolean = false,
-  vaporizeActionType: 'vaporize' | 'ignore' | 'subgraph' | null = null
+  vaporizeActionType: "vaporize" | "ignore" | "subgraph" | null = null,
 ) {
   node.graphics.clear();
   node.glowGraphics.clear();
@@ -104,26 +110,51 @@ export function drawNode(
   node.graphics
     .roundRect(-size / 2, -size / 2, size, size, 4)
     .fill({ color: node.color, alpha: 1.0 })
-    .stroke({ width: 1, color: node.isPendingCut && palette && !vaporizeActionType ? palette.selectBorder : (palette?.border ?? 0x1f2937), alignment: 0 });
+    .stroke({
+      width: 1,
+      color:
+        node.isPendingCut && palette && !vaporizeActionType
+          ? palette.selectBorder
+          : (palette?.border ?? 0x1f2937),
+      alignment: 0,
+    });
 
   if (palette) {
     if (node.isPendingCut) {
       if (vaporizeActionType) {
         const padding = 6;
-        const glowColor = vaporizeActionType === 'vaporize' ? palette.select : palette.highlight;
+        const glowColor = vaporizeActionType === "vaporize" ? palette.select : palette.highlight;
         node.glowGraphics
-          .roundRect(-cellSize / 2 - padding, -cellSize / 2 - padding, cellSize + padding * 2, cellSize + padding * 2, 8)
+          .roundRect(
+            -cellSize / 2 - padding,
+            -cellSize / 2 - padding,
+            cellSize + padding * 2,
+            cellSize + padding * 2,
+            8,
+          )
           .fill({ color: glowColor, alpha: 0.95 });
       } else {
         const padding = 2;
         node.glowGraphics
-          .roundRect(-cellSize / 2 - padding, -cellSize / 2 - padding, cellSize + padding * 2, cellSize + padding * 2, 6)
+          .roundRect(
+            -cellSize / 2 - padding,
+            -cellSize / 2 - padding,
+            cellSize + padding * 2,
+            cellSize + padding * 2,
+            6,
+          )
           .fill({ color: palette.selectGlow, alpha: 0.6 });
       }
     } else if (isSelected) {
       const padding = 4;
       node.glowGraphics
-        .roundRect(-cellSize / 2 - padding, -cellSize / 2 - padding, cellSize + padding * 2, cellSize + padding * 2, 8)
+        .roundRect(
+          -cellSize / 2 - padding,
+          -cellSize / 2 - padding,
+          cellSize + padding * 2,
+          cellSize + padding * 2,
+          8,
+        )
         .fill({ color: palette.highlight, alpha: 0.6 });
     }
   }

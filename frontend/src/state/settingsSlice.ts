@@ -146,7 +146,13 @@ const settingsSlice = createSlice({
   },
 });
 
-export const { setMode, setColorTheme, setShowGridIndices, setShowCoordinateSystem, setShowGridLines } = settingsSlice.actions;
+export const {
+  setMode,
+  setColorTheme,
+  setShowGridIndices,
+  setShowCoordinateSystem,
+  setShowGridLines,
+} = settingsSlice.actions;
 
 export const selectActivePalette = (state: { settings: SettingsState }): Palette => {
   const theme = THEMES.find((t) => t.id === state.settings.colorId) || THEMES[0];

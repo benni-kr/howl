@@ -10,11 +10,7 @@ interface NewGameModalProps {
   forceGame?: boolean;
 }
 
-const NewGameModal: React.FC<NewGameModalProps> = ({
-  isOpen,
-  onClose,
-  forceGame = false,
-}) => {
+const NewGameModal: React.FC<NewGameModalProps> = ({ isOpen, onClose, forceGame = false }) => {
   const dispatch = useDispatch();
   const { gridSize } = useSelector((state: RootState) => state.game);
   const [m, setM] = useState<string | number>(5);
@@ -28,8 +24,8 @@ const NewGameModal: React.FC<NewGameModalProps> = ({
   }, [isOpen, gridSize]);
 
   const handleStart = () => {
-    let finalM = typeof m === 'string' ? parseInt(m, 10) : m;
-    let finalN = typeof n === 'string' ? parseInt(n, 10) : n;
+    let finalM = typeof m === "string" ? parseInt(m, 10) : m;
+    let finalN = typeof n === "string" ? parseInt(n, 10) : n;
 
     if (isNaN(finalM) || finalM <= 0) finalM = 1;
     if (isNaN(finalN) || finalN <= 0) finalN = 1;
@@ -41,12 +37,12 @@ const NewGameModal: React.FC<NewGameModalProps> = ({
     onClose(true);
   };
 
-  const parsedM = typeof m === 'string' ? parseInt(m, 10) || 0 : m;
-  const parsedN = typeof n === 'string' ? parseInt(n, 10) || 0 : n;
+  const parsedM = typeof m === "string" ? parseInt(m, 10) || 0 : m;
+  const parsedN = typeof n === "string" ? parseInt(n, 10) || 0 : n;
   const isInvalid = parsedM > 100 || parsedN > 100;
 
   const adjustM = (delta: number) => {
-    let val = typeof m === 'string' ? parseInt(m, 10) || 1 : m;
+    let val = typeof m === "string" ? parseInt(m, 10) || 1 : m;
     val += delta;
     if (val < 1) val = 1;
     if (val > 100) val = 100;
@@ -54,7 +50,7 @@ const NewGameModal: React.FC<NewGameModalProps> = ({
   };
 
   const adjustN = (delta: number) => {
-    let val = typeof n === 'string' ? parseInt(n, 10) || 1 : n;
+    let val = typeof n === "string" ? parseInt(n, 10) || 1 : n;
     val += delta;
     if (val < 1) val = 1;
     if (val > 100) val = 100;
@@ -84,38 +80,62 @@ const NewGameModal: React.FC<NewGameModalProps> = ({
                 <div className="grid-label">
                   Columns (m)
                   <div className="stepper-wrapper">
-                    <button className="stepper-btn" onClick={() => adjustM(-1)}>-</button>
+                    <button className="stepper-btn" onClick={() => adjustM(-1)}>
+                      -
+                    </button>
                     <input
                       type="number"
                       min="1"
                       max="100"
                       value={m}
                       onChange={(e) => setM(e.target.value)}
-                      className={`grid-input modal-input ${parsedM > 100 ? 'invalid' : ''}`}
-                      style={parsedM > 100 ? { borderColor: 'var(--rank-0)', color: 'var(--rank-0)' } : {}}
+                      className={`grid-input modal-input ${parsedM > 100 ? "invalid" : ""}`}
+                      style={
+                        parsedM > 100
+                          ? { borderColor: "var(--rank-0)", color: "var(--rank-0)" }
+                          : {}
+                      }
                     />
-                    <button className="stepper-btn" onClick={() => adjustM(1)}>+</button>
+                    <button className="stepper-btn" onClick={() => adjustM(1)}>
+                      +
+                    </button>
                   </div>
                 </div>
                 <div className="grid-label">
                   Rows (n)
                   <div className="stepper-wrapper">
-                    <button className="stepper-btn" onClick={() => adjustN(-1)}>-</button>
+                    <button className="stepper-btn" onClick={() => adjustN(-1)}>
+                      -
+                    </button>
                     <input
                       type="number"
                       min="1"
                       max="100"
                       value={n}
                       onChange={(e) => setN(e.target.value)}
-                      className={`grid-input modal-input ${parsedN > 100 ? 'invalid' : ''}`}
-                      style={parsedN > 100 ? { borderColor: 'var(--rank-0)', color: 'var(--rank-0)' } : {}}
+                      className={`grid-input modal-input ${parsedN > 100 ? "invalid" : ""}`}
+                      style={
+                        parsedN > 100
+                          ? { borderColor: "var(--rank-0)", color: "var(--rank-0)" }
+                          : {}
+                      }
                     />
-                    <button className="stepper-btn" onClick={() => adjustN(1)}>+</button>
+                    <button className="stepper-btn" onClick={() => adjustN(1)}>
+                      +
+                    </button>
                   </div>
                 </div>
               </div>
               {isInvalid && (
-                <div style={{ color: 'var(--rank-0)', fontSize: '0.85rem', marginTop: '8px', textAlign: 'center', fontWeight: 600 }}>
+                <div
+                  style={{
+                    color: "var(--rank-0)",
+                    fontSize: "0.85rem",
+                    marginTop: "8px",
+                    textAlign: "center",
+                    fontWeight: 600,
+                  }}
+                >
                   Max grid size is 100x100!
                 </div>
               )}
@@ -123,11 +143,7 @@ const NewGameModal: React.FC<NewGameModalProps> = ({
 
             <div className="modal-actions">
               {!forceGame && (
-                <button
-                  className="btn secondary"
-                  style={{ flex: 1 }}
-                  onClick={() => onClose()}
-                >
+                <button className="btn secondary" style={{ flex: 1 }} onClick={() => onClose()}>
                   Cancel
                 </button>
               )}

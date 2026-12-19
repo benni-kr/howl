@@ -1,4 +1,4 @@
-import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 interface UserPreferencesState {
   tutorialsSeen: Record<string, boolean>;
@@ -11,7 +11,7 @@ const initialState: UserPreferencesState = {
 };
 
 export const userPreferencesSlice = createSlice({
-  name: 'userPreferences',
+  name: "userPreferences",
   initialState,
   reducers: {
     markAsSeen: (state, action: PayloadAction<string>) => {
@@ -40,6 +40,7 @@ export const userPreferencesSlice = createSlice({
   },
 });
 
-export const { markAsSeen, requestShowTooltip, resetTutorials, clearActiveTooltip } = userPreferencesSlice.actions;
+export const { markAsSeen, requestShowTooltip, resetTutorials, clearActiveTooltip } =
+  userPreferencesSlice.actions;
 
 export default userPreferencesSlice.reducer;

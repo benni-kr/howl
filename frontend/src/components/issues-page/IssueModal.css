@@ -95,7 +95,6 @@
   justify-content: center;
 }
 
-
 /* === BEAUTIFUL VIEW MODE === */
 
 .issue-view-header {
@@ -191,7 +190,7 @@
   overflow-wrap: break-word;
   word-wrap: break-word;
   word-break: break-word;
-  
+
   max-height: 40vh;
   overflow-y: auto;
   scrollbar-width: thin;

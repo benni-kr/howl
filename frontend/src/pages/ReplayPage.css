@@ -273,7 +273,7 @@
     display: block;
     overflow: visible;
   }
-  
+
   .replay-canvas-pane {
     flex: none;
     width: 100%;
@@ -286,7 +286,7 @@
     position: relative;
     overflow: hidden;
   }
-  
+
   .replay-side-pane {
     max-width: 100%;
     border-left: none;
