@@ -83,7 +83,7 @@ A verifier must be able to reproduce the original decision even after a dictiona
 
 ## Running the independent checks
 
-The [cut verifier](../core_engine/core_engine/cut_verifier.py) checks compact `c` actions on a rectangle or a supplied set of occupied cells. The caller supplies the original geometry from a trusted source. Use it before any permissive normalization, which could discard invalid actions. This branch adds an offline check. The existing API, tablebase, saved runs and training pipeline remain unchanged.
+The [cut verifier](../core_engine/core_engine/cut_verifier.py) checks compact `c` actions on a rectangle or a supplied set of occupied cells. The caller supplies the original geometry from a trusted source. Use it before any permissive normalization, which could discard invalid actions. Small dictionary decisions now use this checker. The full-grid submission path still uses historical replay semantics.
 
 From the repository root with the development environment active, run the focused suite.
 
@@ -117,4 +117,41 @@ To test completeness, include the singleton separately and expand each represent
 
 This finite check suffices for connected shapes. Any connected shape can be grown one cell at a time along a spanning tree. Restricting its ranking to a prefix preserves validity. The first missing connected shape of rank at most 3 would therefore appear among the tested extensions.
 
-The tracked file covers the stated family. A runtime miss can still reflect a partial import, stale cache, unavailable store or different geometry. A rank-4 claim still needs a checked construction and a reason to exclude smaller ranks on that exact shape. [MATH-01](BACKLOG.md#math-01) remains open.
+The tracked file covers the stated family. A runtime miss can still reflect a partial import, stale cache, unavailable store or different geometry. A rank-4 claim still needs a checked construction and a reason to exclude smaller ranks on that exact shape. See the [MATH-01 regression](BACKLOG.md#math-01).
+
+## Small shape optimality
+
+The [small-rank solver](../core_engine/core_engine/small_rank.py) computes the smaller of four and the exact rank for a connected grid shape. For a singleton it returns 1. For a star with an edge it returns 2. Otherwise try removing each possible highest cell. If all remaining pieces are stars or singletons, the construction needs three levels. If every choice fails, the rank is at least four. Four is only a lower bound until a complete construction of height four is independently checked.
+
+One removed cell can touch at most four remaining components. A star in a grid has at most five cells. Therefore a connected shape with rank at most 3 has at most `1 + 4 × 5 = 21` cells. The analogous limit for rank 4 is 85 cells. These bounds keep small-rank decisions independent of the total dictionary size. The [exhaustive tests](../tests/test_small_rankings.py) compare the result with the exact oracle on all connected 3×3 and 4×4 subsets.
+
+The [evidence policy](../core_engine/core_engine/optimality.py) requires a canonical key, exact geometry and a verified replay of that shape in isolation. Search and the shape API also compare the requested geometry. A row flag or lookup miss has no authority. The API and AlphaWolf apply the same policy to new dictionary entries. Read checks protect against stale historical flags without changing the database.
+
+| Outcome         | Meaning                                                                        | Use                                                                             |
+| --------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `EXACT`         | The checked construction meets the lower bound.                                | Eligible for the Abacus and exact search pruning.                               |
+| `RECONSTRUCTED` | Independent recovery supplies a checked construction matching the lower bound. | Same mathematical guarantee. Keep the original history separate.                |
+| `UPPER_BOUND`   | A valid construction uses more levels than necessary.                          | Retain the achieved score without an optimality claim.                          |
+| `UNVERIFIED`    | Missing geometry, missing evidence, unsupported moves or inconsistent claims.  | Withhold from small-shape reuse and pruning. Preserve existing rows for review. |
+| `PROVISIONAL`   | Larger records remain outside this proof.                                      | Legacy hints only. No optimality claim.                                         |
+
+The default cut verifier still rejects shortcuts. The small dictionary adapter can consume one historical terminal marker per completed singleton. For a saved **proper child** of a height-four construction, at most three levels remain. Require the exact live child and construct its ranking directly from its cells. Check the submitted rank, verify those new plain cuts, attach the resulting tree under its real ancestors, then check the whole forest. This proves a score without asserting which original dictionary revision was used. Missing mirror or subset dependencies on live pieces remain unresolved.
+
+Some historical rows use coordinates from the original board. On read only, retry with one transform when the union of all action coordinates exactly identifies the stored geometry under translation, rotation or reflection. Reject duplicate cells and partial matches. Recheck the entire transformed history, including every child. This compatibility step cannot authorize an arbitrary coordinate change on a new submission.
+
+## Historical inventory
+
+Run the following command against a separate SQLite snapshot. The former blanket promotion command now opens an explicit file read-only. It ignores the deployment database URL and reports only aggregate counts for ranks through four and any higher flagged records.
+
+```bash
+python -m backend.scripts.migrate_rank4_induction .howl/example-snapshot/howl.db
+```
+
+The Phase 0 snapshot matched its original checksum before and after the rehearsal. These counts describe that snapshot only.
+
+| Stored flag | Exact | Reconstructed | Unverified | Total |
+| ----------- | ----: | ------------: | ---------: | ----: |
+| Set         | 2,223 |           830 |         39 | 3,092 |
+| Clear       |     4 |             6 |          3 |    13 |
+
+Of the 830 reconstructed flagged records, 194 worked in the stored frame and 636 required a single coordinate transformation. Five of the 39 unresolved flagged records lacked geometry. A missing proof is not evidence that the score is wrong. The inventory changes no records or credit. Preserve the remaining histories until their dependencies and coordinate frames can be established. Larger unflagged records are outside the inventory.

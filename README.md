@@ -13,7 +13,7 @@ A highly responsive, web-based crowdsourcing game designed to solve the vertex $
 - **Interactive Grid Visualizer**: High-performance PixiJS-based WebGL renderer featuring cut selection, split-view pane layouts, and responsive dynamic resizing.
 - **Custom Grid Sizes**: Create or restart any grid up to $100 \times 100$.
 - **Cut Set Management**: Toggle vertices for removal and explore permutations with full undo/redo history.
-- **Batch Actions** let players reuse a solution for identical or contained shapes. The Abacus uses the database's provisional optimality flag. See the [known limitation](docs/BACKLOG.md#math-01).
+- **Batch Actions** let players reuse a solution for identical or contained shapes. The Abacus uses [checked optimality evidence](docs/SCORING_RULES.md#small-shape-optimality). Larger stored records and full-grid submissions still require separate verification.
 - **The Magic Wand**: Encounter a shape the community has already solved? Click the magic wand icon to instantly "vaporize" it using the best known solution from our database.
 - **Game Replays**: A full VCR-style replay engine. Watch community solutions, step through cut-by-cut, and observe the dynamic elimination tree construct the rank. Fork any replay to branch off and find a better score.
 - **Leaderboard Matrix**: A robust matrix view of best scores across all grid sizes, including perfection gap analytics, linear density scaling, and top-solver standings.

@@ -65,7 +65,7 @@ The UI uses `getLocalGraphFingerprint` as a position-dependent key for its local
 
 ## The subgraph dictionary and mathematical bounds
 
-A dictionary entry stores the best reported rank for a shape and may include a supporting replay. A valid construction supplies an upper bound. The Magic Wand reuses stored ranks. The `is_optimal` flag currently depends on which process wrote the record. See [the three-cell counterexample](../docs/BACKLOG.md#math-01).
+A dictionary entry stores the best reported rank for a shape and may include a supporting replay. The API matches the requested geometry and [rechecks small-shape evidence](../docs/SCORING_RULES.md#small-shape-optimality) before returning a hit. Unverified small records are withheld. Larger records are provisional and cannot trigger the Abacus. The stored flag alone never proves exactness.
 
 The [leaderboard matrix](../frontend/src/components/leaderboard-page/MatrixView.tsx) and [AlphaWolf](../alphawolf/bounds.py) calculate reference bounds separately. A gap to a lower bound can remain positive even for an optimal score. The gap indicates uncertainty about possible improvement.
 

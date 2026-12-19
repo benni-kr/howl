@@ -126,8 +126,8 @@ On large grids ($10\times 10 \dots 15\times 15$), choosing cuts inside dense sol
 - **Segmented Leaf Batching**: Concurrently expands up to `mcts_batch_size=8` leaves using virtual loss penalties (`VIRTUAL_LOSS_PENALTY = 3.0`), combining all leaf graphs into a single `Batch.from_data_list()` GPU forward pass.
 - **Value Grounding & Clamping**:
   - Terminal states: $Z = \text{cuts\_made}$.
-  - Subgraph Tablebase hits: if a cut fractures the board into known subgraphs, stored ranks can be substituted during search.
-  - Unseen shapes: clamped to $\max(v(s), 4.0)$ because all subgraphs with rank $\le 3$ exist in the base tablebase.
+  - Tablebase hits stop search only when a [checked construction and matching lower bound](../docs/SCORING_RULES.md#small-shape-optimality) prove the exact rank for the requested geometry.
+  - For a miss, derive the minimum estimate from the current connected cells. A missing row does not imply a rank of at least four. Larger records remain provisional search hints.
 
 ---
 
@@ -162,7 +162,7 @@ Where $R_{\text{bisect}}(m, n) = \min(m, n) + R_{\text{target}}(\lfloor \max(m, 
 - **Replay consistency check**: Every game completed in self-play is re-simulated through `core_engine.replay_engine.replay_and_extract_subgraphs`. If the calculated bottom-up rank does not match the claimed rank, the discovery is rejected with zero database writes.
 - **Base Case & Ghost Operation Prevention**: Single isolated vertices ($1 \times 1$) have an intrinsic rank of 1 and require 0 cuts. In `train.py`, remaining fragments with $\le 1$ vertex are assigned rank 1 directly without issuing redundant tablebase queries or generating explicit vaporize plans (`{"t": "v", "r": 1}`). Duplicate fragments are only emitted as ignore actions (`{"t": "i"}`) if they contain $>1$ vertices. This prevents "ghost operations" in the community replay UI.
 - **Non-Degradation Invariant**: Database entries are updated strictly if $\text{rank}_{\text{new}} < \text{rank}_{\text{db}}$.
-- **Community UI Synchronization**: The writer targets `grid_solutions` and `subgraph_dictionary` in the configured SQLite database. See [run isolation](../docs/PHASE_0.md#run-alphawolf-on-a-copy). Each upsert can commit separately. The [known optimality issue](../docs/BACKLOG.md#math-01) applies even after a successful replay.
+- **Community UI Synchronization**: Both writers assess small subgraph evidence before insertion. Positive and negative SQLite caches refresh after commits from other connections. Each AlphaWolf upsert can still commit separately. Root scores and larger records still follow [historical replay semantics](../docs/BACKLOG.md#math-02).
 
 ---
 
