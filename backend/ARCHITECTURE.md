@@ -6,11 +6,11 @@
 
 The FastAPI server receives game histories, uses the pure Python core for replay and canonical geometry, and stores records through SQLAlchemy. See [the data map](../docs/PHASE_0.md#data-and-output-locations) for database selection, backup and test isolation. [Open mathematical incidents](../docs/BACKLOG.md#mathematical-incidents) limit what the stored scores establish.
 
-| Layer | Responsibility |
-| --- | --- |
-| [main.py](main.py) and [routes](routes) | Startup, authentication, game requests, leaderboard and issues |
-| [core_engine](../core_engine/core_engine) | Graph operations, hashing, normalization and replay scoring |
-| [services](services) | Subgraph updates and notifications |
+| Layer                                                                           | Responsibility                                                     |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [main.py](main.py) and [routes](routes)                                         | Startup, authentication, game requests, leaderboard and issues     |
+| [core_engine](../core_engine/core_engine)                                       | Graph operations, hashing, normalization and replay scoring        |
+| [services](services)                                                            | Subgraph updates and notifications                                 |
 | [database.py](database.py), [models.py](models.py) and [schemas.py](schemas.py) | Database engine and sessions, persistent models and API data types |
 
 ## Data flow
@@ -31,17 +31,25 @@ When a player wins, the frontend sends a flat log of actions (`cutsApplied`). Th
 The compact format stores `t` for the action type and `v` for coordinates. For example, the following 2×2 diagonal cut scores 3.
 
 ```json
-[{"t": "c", "v": [[0, 0], [1, 1]]}]
+[
+  {
+    "t": "c",
+    "v": [
+      [0, 0],
+      [1, 1]
+    ]
+  }
+]
 ```
 
 The core also accepts verbose historical actions. See the [shared examples](../docs/PHASE_0.md#shared-examples) for expected components and inherited costs. Each step operates on the list of active tree nodes.
 
-| Action | Current matching and scoring |
-| --- | --- |
-| Cut (`c`) | Select the component containing the cut set. Remove those vertices, split by four-way adjacency and attach the connected components as children. The node costs the number cut plus the largest child rank, or just the cut size when no child remains. |
-| Vaporize (`v`) | Try the exact set of coordinates, then a component containing the first target vertex. Use the submitted `r` value. |
-| Ignore (`i` or `s`) | Use the same target matching as vaporize. Score the ignored node as zero. |
-| Remaining leaf | A singleton costs one. An unfinished larger leaf returns the sentinel `999999`. |
+| Action              | Current matching and scoring                                                                                                                                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cut (`c`)           | Select the component containing the cut set. Remove those vertices, split by four-way adjacency and attach the connected components as children. The node costs the number cut plus the largest child rank, or just the cut size when no child remains. |
+| Vaporize (`v`)      | Try the exact set of coordinates, then a component containing the first target vertex. Use the submitted `r` value.                                                                                                                                     |
+| Ignore (`i` or `s`) | Use the same target matching as vaporize. Score the ignored node as zero.                                                                                                                                                                               |
+| Remaining leaf      | A singleton costs one. An unfinished larger leaf returns the sentinel `999999`.                                                                                                                                                                         |
 
 **Validation limits.** A missing target can raise `ValueError`. The current shortcuts still depend on caller-provided information and skip proof of the referenced ranking or embedding. A replay match alone cannot certify the run. The frontend filters redundant historical singleton actions. Keep original data when testing compatibility with old recordings.
 
@@ -65,29 +73,29 @@ The [leaderboard matrix](../frontend/src/components/leaderboard-page/MatrixView.
 
 ### `grid_solutions`
 
-| Column        | Type     | Description                              |
-|---------------|----------|------------------------------------------|
-| id            | INTEGER  | Primary key                              |
-| m             | INTEGER  | Grid width                               |
-| n             | INTEGER  | Grid height                              |
-| rank          | INTEGER  | Best achieved rank for this solver        |
-| solver_name   | TEXT     | Player alias                             |
-| cut_sequence  | JSON     | The full action log                      |
-| created_at    | DATETIME | Submission timestamp                     |
+| Column       | Type     | Description                        |
+| ------------ | -------- | ---------------------------------- |
+| id           | INTEGER  | Primary key                        |
+| m            | INTEGER  | Grid width                         |
+| n            | INTEGER  | Grid height                        |
+| rank         | INTEGER  | Best achieved rank for this solver |
+| solver_name  | TEXT     | Player alias                       |
+| cut_sequence | JSON     | The full action log                |
+| created_at   | DATETIME | Submission timestamp               |
 
 **Unique constraint:** `(m, n, solver_name)` — one entry per player per grid.
 
 ### `subgraph_dictionary`
 
-| Column            | Type     | Description                                    |
-|-------------------|----------|------------------------------------------------|
-| hash              | TEXT     | Canonical hash (primary key)                   |
-| shape_str         | TEXT     | Origin-normalized representation of geometry   |
-| best_rank         | INTEGER  | Best known intrinsic rank for this shape        |
-| is_optimal        | BOOLEAN  | Provisional optimality flag                     |
-| best_cut_sequence | JSON     | The sequence to achieve best_rank              |
-| discovered_by     | TEXT     | Player or AI alias                             |
-| last_updated      | DATETIME | Timestamp of last modification                 |
+| Column            | Type     | Description                                  |
+| ----------------- | -------- | -------------------------------------------- |
+| hash              | TEXT     | Canonical hash (primary key)                 |
+| shape_str         | TEXT     | Origin-normalized representation of geometry |
+| best_rank         | INTEGER  | Best known intrinsic rank for this shape     |
+| is_optimal        | BOOLEAN  | Provisional optimality flag                  |
+| best_cut_sequence | JSON     | The sequence to achieve best_rank            |
+| discovered_by     | TEXT     | Player or AI alias                           |
+| last_updated      | DATETIME | Timestamp of last modification               |
 
 ---
 
