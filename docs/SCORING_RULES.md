@@ -80,3 +80,41 @@ Record four independent identifiers with each decision.
 4. **Bound catalog** identifies the reviewed theorem or exact computation and applicable graph family. Changing a bound can change an optimality claim without changing the historical achieved score.
 
 A verifier must be able to reproduce the original decision even after a dictionary improvement. A recheck under newer rules creates a new decision. The compact legacy actions `v`, `i` and `s` alone do not identify their evidence. Never silently substitute the latest best row.
+
+## Running the independent checks
+
+The [cut verifier](../core_engine/core_engine/cut_verifier.py) checks compact `c` actions on a rectangle or a supplied set of occupied cells. The caller supplies the original geometry from a trusted source. Use it before any permissive normalization, which could discard invalid actions. This branch adds an offline check. The existing API, tablebase, saved runs and training pipeline remain unchanged.
+
+From the repository root with the development environment active, run the focused suite.
+
+```bash
+python -m pytest -q tests/test_scoring_rules.py tests/test_certificate.py \
+  tests/test_cut_verifier.py tests/test_small_rankings.py tests/test_seed_evidence.py
+```
+
+A complete construction returns its score and a read-only parent map. This example certifies the middle cut on a path.
+
+```python
+from core_engine.cut_verifier import verify_grid_cuts
+
+result = verify_grid_cuts(3, 1, [{"t": "c", "v": [[1, 0]]}], claimed_score=2)
+assert result.parents == {(1, 0): None, (0, 0): (1, 0), (2, 0): (1, 0)}
+```
+
+The default rejects removing a whole piece. A trusted historical adapter may explicitly set `allow_full_cut=True` for a nonsingleton piece. Cutting all but one gives the same cost as removing the entire piece. Never let a submission choose this switch. The raw verifier takes no legacy aliases or implicit conversions. Unsupported shortcuts raise `MissingEvidence`. A legal prefix raises `IncompleteReplay`. An illegal cut or score mismatch raises `InvalidReplay`. An invalid forest raises `InvalidCertificate` and warrants investigation of the producer.
+
+The verifier turns each cut into a chain ordered by coordinates. Each remaining component hangs from the last cell in that chain. The [checker](../core_engine/core_engine/certificate.py) independently reconstructs all horizontal and vertical edges from the supplied cells and rejects any edge whose endpoints are incomparable in the forest. Iterative traversal checks coverage, parents, cycles and depth. Assign a cell at depth `d` the label `height + 1 - d`, with roots at depth one. Distinct cells at the same depth lie in separate subtrees. Any grid path between them must pass through a shallower ancestor because no edge can cross between incomparable subtrees. This establishes a valid ranking of the stated height.
+
+The checker takes linear time and memory in the number of cells. The current producer can revisit a large remaining component at every cut. A long history can therefore take quadratic time. Measure and bound that work before connecting it to a public endpoint.
+
+The [small exact oracle](../tests/test_small_rankings.py) tries every possible highest cell for each connected shape. Deleting it leaves independent components with one fewer available level. Conversely a new highest label joins any such solutions. Minimizing over all choices gives the optimum. The tests rebuild witnesses and compare the resulting parents on every nonempty subset of the 3×3 and 4×4 boards. They also check the empty forest, compare the 3×3 results with the seed generator, and test the existing Python bounds for rectangles through 4×4. Larger bounds need separate review.
+
+## Seed evidence
+
+The [seed tests](../tests/test_seed_evidence.py) load the tracked SQL into disposable in-memory SQLite. They check the stored keys and geometry, reconstruct all 2,221 cut histories and check the claimed ranks. A connected shape with at least two cells has rank 2 exactly when it is a star, including a single edge. Deleting the unique highest cell must leave only isolated vertices. Conversely a center adjacent to all others suffices on a triangle-free grid. The five rank-2 entries meet this test. The other 2,216 entries have constructions of height 3 and cannot use only two labels.
+
+To test completeness, include the singleton separately and expand each representative by every possible neighboring cell. Compare exact coordinates under translation, rotation and reflection, independently of dictionary hashes. For an absent extension, try every possible highest cell. The remainder would have to be a union of stars and isolated vertices. This holds precisely when no two adjacent remaining vertices both have degree at least two. Every absent extension fails that test.
+
+This finite check suffices for connected shapes. Any connected shape can be grown one cell at a time along a spanning tree. Restricting its ranking to a prefix preserves validity. The first missing connected shape of rank at most 3 would therefore appear among the tested extensions.
+
+The tracked file covers the stated family. A runtime miss can still reflect a partial import, stale cache, unavailable store or different geometry. A rank-4 claim still needs a checked construction and a reason to exclude smaller ranks on that exact shape. [MATH-01](BACKLOG.md#math-01) remains open.
