@@ -51,7 +51,9 @@ jobs:
               assert client.get("/openapi.json").status_code == 200
           PY
       - name: Test the API and core against SQLite
-        run: python -m pytest -q backend/tests tests/test_examples.py tests/test_snapshot.py
+        run: >-
+          python -m pytest -q backend/tests tests/test_examples.py tests/test_snapshot.py
+          tests/test_certificate.py tests/test_cut_verifier.py tests/test_scoring_rules.py
 
   verify:
     # Both pinned Python patch releases have x64 builds for 24.04. See docs/PHASE_0_5.md.

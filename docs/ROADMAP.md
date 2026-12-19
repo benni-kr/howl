@@ -49,7 +49,7 @@ Local checks and the SQLite restore drill passed on 18 December 2026. Browser au
 - [x] Enforce ESLint, TypeScript, Prettier, Markdown linting and workflow validation.
 - [x] Test Render's startup command and schema on the deployment interpreter. Detect version drift in CI.
 - [x] Establish `integration/pre-alphawolf` from the Phase 0 tip. Review one topic branch at a time through Phase 4. Keep `master` releasable.
-- [ ] Record the first green hosted workflows and review the browser screenshots. The real-device journeys in 0.4 still require observed results.
+- [x] Record the [first green hosted workflows and screenshot review](PHASE_0_5.md#verification-and-remaining-evidence). The real-device journeys in 0.4 still require observed results.
 
 **Exit check.** The local command runs the new checks on a clean checkout. Both Python jobs pass on the hosted runner, and the Chromium artifacts show the expected state. Keep device evidence separate from static analysis.
 
@@ -59,22 +59,28 @@ Local checks and the SQLite restore drill passed on 18 December 2026. Browser au
 
 Start with [the problem description](Problem_Description.md), [the replay engine](../core_engine/core_engine/replay_engine.py), [the submission route](../backend/routes/game.py) and [AlphaWolf's tablebase](../alphawolf/db/tablebase.py). Keep the core pure Python. The API and AI can supply evidence and persist results through adapters. Neither needs its own definition of validity.
 
+Review the [proposed scoring rules](SCORING_RULES.md) and [concrete constructions](../tests/test_scoring_rules.py) before changing any write path. The historical replay tests document behavior separately from the proposed acceptance policy.
+
 #### 1.1 · Write the rules before changing the implementation
 
 - [ ] **One owner for scoring.** Keep replay semantics and evidence validation in the pure Python core. Retire duplicated scoring in `backend/scripts/sanitize_db.py` once the shared verifier supports standalone shapes. API submissions, imports and AlphaWolf writes must agree on valid, incomplete and unsupported histories. Preserve an independent oracle for testing.
 
 - [ ] Define grid orientation, orthogonal adjacency, connected components, inherited cost, legal cut sets, terminal cases, simultaneous actions and completion. Resolve contradictions in code, documentation and project guidance. For example, cutting every remaining vertex yields a valid but potentially poor ranking if each gets a distinct label. Separately decide whether the game permits that move and how old replays behave.
-- [ ] Distinguish an **achieved score** (constructive upper bound), a **best verified score** (lowest accepted so far), a **proven lower bound**, an **exact rank** and an **AI estimate**. Require a traceable justification for each exact claim. A training target, missing lookup or small numeric value alone cannot prove optimality.
+- [x] Distinguish an **achieved score** (constructive upper bound), a **best verified score** (lowest accepted so far), a **proven lower bound**, an **exact rank** and an **AI estimate**. Require a traceable justification for each exact claim. A training target, missing lookup or small numeric value alone cannot prove optimality.
 - [ ] Specify the recurrence for a particular cut tree. An empty remainder contributes 0, a singleton contributes 1, disconnected components combine by maximum, and a cut costs its number of distinct vertices plus the largest child score. For example, a cut of 3 leaving scores 4 and 6 costs 9. Improving 4 to 3 leaves the score at 9. Improving 6 to 5 reduces it to 8. This same example should appear in tests, onboarding and the AlphaWolf benchmark.
 - [ ] Version the rules, action protocol, canonical coordinates and bound sources separately. Define explicit outcomes for incomplete, invalid, valid and unverifiable historical records. Keep compatibility conversion separate from strict validation of new submissions. Replace numeric sentinels such as `999999` at domain boundaries with named results.
 
 #### 1.2 · Build two independent ways to catch mistakes
 
+- [x] Check [plain cut certificates](SCORING_RULES.md#running-the-independent-checks) on rectangles and standalone shapes. Shortcut expansion and write enforcement remain in 1.3.
+- [x] Exhaust all 512 subsets of 3×3 and all 65,536 subsets of 4×4 in the regular test run. Compare 3×3 with the independent seed generator.
+- [x] Verify the [tracked seed](SCORING_RULES.md#seed-evidence) for connected rank-2 and rank-3 shapes. Keep runtime lookup evidence separate.
+
 - [ ] **One versioned source for bounds.** Replace the parallel formulas in `alphawolf/bounds.py` and `MatrixView.tsx` with reviewed definitions and generated data for both consumers. Compare all supported rectangles and transposes. Require a reviewed reason for each change.
-- [ ] **Verify the rank-4 prerequisite.** Establish seed coverage for smaller ranks, exact geometry and singleton treatment before relying on a tablebase miss. Exercise seeded, incomplete and empty tables against the [same witnesses](BACKLOG.md#math-01).
+- [ ] **Verify the rank-4 prerequisite at runtime.** Require evidence of the loaded seed, exact geometry and singleton treatment before relying on a tablebase miss. Exercise seeded, incomplete and empty tables against the [same witnesses](BACKLOG.md#math-01).
 
 1. **Check a proposed ranking at any supported size.** Expand a replay into a certificate, such as a parent for each vertex in an elimination forest. Turn each multi-vertex cut into a deterministic chain above its children. A small independent checker reconstructs the original grid, checks vertex coverage, parents, roots and acyclicity, verifies that each original edge joins an ancestor and descendant, and counts the maximum depth. Compare that depth with the stated score. The checker should have no dependency on replay scoring, the database, or model predictions. See the [PACE treedepth specification](https://pacechallenge.org/2020/td/).
-2. **Check the optimum on small graphs.** Build a deliberately simple exact solver in tests using independent graph representation and exhaustive single-vertex removal with memoization. Review the existing [seed generator](../backend/scripts/seed_generator.py) as a second comparison. Start with all 512 subsets of a 3×3 grid, including disconnected shapes. Expand the nightly set to 4×4 subsets if measured cost permits. Require lower bound ≤ exact rank ≤ verified score. Equality is required for claims of optimality.
+2. **Check the optimum on small graphs.** Build a deliberately simple exact solver in tests using independent graph representation and exhaustive single-vertex removal with memoization. Review the existing [seed generator](../backend/scripts/seed_generator.py) as a second comparison. Include disconnected and empty shapes. A full 4×4 check including witness replay took about ten seconds locally. Require lower bound ≤ exact rank ≤ verified score. Equality is required for claims of optimality.
 
 **A concrete first regression.** A read-only comparison of [the Python bounds](../alphawolf/bounds.py) and [the matrix formula](../frontend/src/components/leaderboard-page/MatrixView.tsx) found the same weakness in both. Each gives 8 for 4×5 and 7 for 4×6. An independent exhaustive vertex-removal calculation returned 8 for both. A score of 8 on 4×6 would therefore show a gap of 1 despite being optimal.
 
