@@ -160,7 +160,7 @@ def check_shapes(
                     shape_str=canonical_data.get("shape_str"),
                     found=True,
                     best_rank=entry.best_rank,
-                    is_optimal=evidence is Evidence.EXACT,
+                    is_optimal=evidence.proves_optimum,
                     best_cut_sequence=entry.best_cut_sequence,
                     discovered_by=entry.discovered_by,
                     last_updated=entry.last_updated,

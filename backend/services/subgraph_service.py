@@ -43,7 +43,7 @@ def update_subgraph_dictionary(
             evidence = assess_subgraph(canonical_hash, shape_str, rank, sequence)
             if evidence is Evidence.UNVERIFIED:
                 continue
-            optimal = evidence is Evidence.EXACT
+            optimal = evidence.proves_optimum
             sub_entry = existing_map.get(canonical_hash)
 
             if sub_entry is None:

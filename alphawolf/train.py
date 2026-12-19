@@ -22,7 +22,7 @@ from alphawolf.db.tablebase import (
 from alphawolf.envs.howl_env import HowlEnv
 from alphawolf.logger import TrainingLogger
 from alphawolf.models.net import AlphaWolfNet, batch_graphs
-from core_engine.optimality import connected_rank_floor
+from core_engine.small_rank import connected_rank_floor
 
 C_PUCT = 1.0
 

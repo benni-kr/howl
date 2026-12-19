@@ -3,7 +3,8 @@
 import pytest
 
 from core_engine.hashing import generate_canonical_data
-from core_engine.optimality import Evidence, assess_subgraph, connected_rank_floor
+from core_engine.optimality import Evidence, assess_subgraph
+from core_engine.small_rank import connected_rank_floor
 
 
 def path(length: int):
@@ -66,3 +67,47 @@ def test_historical_singleton_markers_require_a_completed_cell_and_correct_rank(
         [*middle, {**right, "v": [[0, 0], [0, 2]]}],
     ):
         assert assess_subgraph(key, text, 2, moves) is Evidence.UNVERIFIED
+
+
+def saved(rank, *indices):
+    return {"t": "v", "v": [[0, i] for i in indices], "r": rank}
+
+
+def test_complete_saved_children_can_be_rebuilt_without_lookup():
+    from core_engine.cut_verifier import MissingEvidence, verify_shape_cuts
+
+    cells = frozenset((0, i) for i in range(8))
+    actions = [*cuts(3), saved(2, 0, 1, 2), saved(3, 4, 5, 6, 7)]
+    with pytest.raises(MissingEvidence):
+        verify_shape_cuts(cells, actions, claimed_score=4)
+    proof = verify_shape_cuts(cells, actions, claimed_score=4, reconstruct_small_children=True)
+    assert proof.reconstructed and proof.parents.keys() == cells
+    shape = path(8)
+    result = assess_subgraph(shape["hash"], shape["shape_str"], 4, actions)
+    assert result is Evidence.RECONSTRUCTED and result.proves_optimum
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        saved(1, 0, 1, 2),
+        saved(3, 0, 1, 2),
+        saved(2, 0, 1),
+        saved(2, 0, 1, 1),
+        saved(2, 0, 1, 4),
+        saved(2, 0, 1, 3),
+        saved(2.0, 0, 1, 2),
+        {**saved(2, 0, 1, 2), "extra": 0},
+        {"t": "i", "v": [[0, 0], [0, 1], [0, 2]]},
+    ],
+)
+def test_invalid_saved_child_cannot_hide_behind_more_expensive_sibling(first):
+    shape = path(8)
+    actions = [*cuts(3), first, saved(3, 4, 5, 6, 7)]
+    assert assess_subgraph(shape["hash"], shape["shape_str"], 4, actions) is Evidence.UNVERIFIED
+
+
+def test_a_whole_root_shortcut_is_not_a_saved_child():
+    shape = path(3)
+    result = assess_subgraph(shape["hash"], shape["shape_str"], 2, [saved(2, 0, 1, 2)])
+    assert result is Evidence.UNVERIFIED

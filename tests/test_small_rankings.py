@@ -10,8 +10,8 @@ from alphawolf.bounds import get_bisection_upper_bound, get_lower_bound
 from backend.scripts import seed_generator
 from core_engine.certificate import check_forest
 from core_engine.cut_verifier import verify_grid_cuts, verify_shape_cuts
-from core_engine.optimality import connected_rank_floor
 from core_engine.replay_engine import replay_and_extract_subgraphs
+from core_engine.small_rank import connected_rank_floor
 
 Cell = tuple[int, int]
 Shape = frozenset[Cell]

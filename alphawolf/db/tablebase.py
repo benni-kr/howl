@@ -125,7 +125,7 @@ def _lookup(requested: dict) -> dict:
         for key, geometry, rank, raw in rows:
             evidence = assess_subgraph(key, geometry, rank, decode_sequence(raw))
             if evidence is not Evidence.UNVERIFIED:
-                _hit_cache[key] = (geometry, rank, evidence is Evidence.EXACT)
+                _hit_cache[key] = (geometry, rank, evidence.proves_optimum)
         if len(_miss_cache) + len(missing) > _MISS_CACHE_LIMIT:
             _miss_cache.clear()
         _miss_cache.update(key for key in missing if key not in _hit_cache)
@@ -151,7 +151,7 @@ def upsert_subgraph(
     evidence = assess_subgraph(shape_hash, shape_str, best_rank, best_cut_sequence)
     if evidence is Evidence.UNVERIFIED:
         return
-    optimal = evidence is Evidence.EXACT
+    optimal = evidence.proves_optimum
     sequence_json = json.dumps(best_cut_sequence)
     conn = get_db_connection()
     try:

@@ -10,6 +10,7 @@ from types import MappingProxyType
 
 from core_engine.certificate import Cell, check_forest
 from core_engine.graph_logic import GridGraph
+from core_engine.small_rank import small_construction
 
 
 class InvalidReplay(ValueError):
@@ -28,6 +29,7 @@ class MissingEvidence(ValueError):
 class VerifiedCuts:
     score: int
     parents: Mapping[Cell, Cell | None]
+    reconstructed: bool = False
 
 
 def _parse_cut(action: object, step: int, remaining: int) -> set[Cell]:
@@ -74,6 +76,7 @@ def verify_shape_cuts(
     claimed_score: int,
     allow_full_cut: bool = False,
     allow_legacy_singletons: bool = False,
+    reconstruct_small_children: bool = False,
 ) -> VerifiedCuts:
     """Check a standalone occupied shape, without inherited cost or translation."""
     if not cells or len(cells) > 10_000:
@@ -87,7 +90,15 @@ def verify_shape_cuts(
             raise InvalidReplay("Invalid shape coordinates")
     board = GridGraph(max(x for x, _ in cells) + 1, max(y for _, y in cells) + 1)
     board.apply_cut_set(board.vertices - cells)
-    return _verify(board, cells, actions, claimed_score, allow_full_cut, allow_legacy_singletons)
+    return _verify(
+        board,
+        cells,
+        actions,
+        claimed_score,
+        allow_full_cut,
+        allow_legacy_singletons,
+        reconstruct_small_children,
+    )
 
 
 def _consume_terminal_marker(action: object, finished: set[Cell]) -> bool:
@@ -119,14 +130,19 @@ def _verify(
     claimed_score: int,
     allow_full_cut: bool,
     allow_legacy_singletons: bool = False,
+    reconstruct_small_children: bool = False,
 ) -> VerifiedCuts:
-    if type(allow_full_cut) is not bool or type(allow_legacy_singletons) is not bool:
+    if any(
+        type(switch) is not bool
+        for switch in (allow_full_cut, allow_legacy_singletons, reconstruct_small_children)
+    ):
         raise InvalidReplay("Expected explicit boolean compatibility switches")
     if type(claimed_score) is not int or not 1 <= claimed_score <= len(cells):
         raise InvalidReplay("Invalid claimed score")
     if not isinstance(actions, list) or len(actions) > len(cells):
         raise InvalidReplay("Invalid action list")
 
+    reconstructed = False
     finished: set[Cell] = set()
     parents: dict[Cell, Cell | None] = {}
     live: dict[Cell, tuple[GridGraph, Cell | None]] = {}
@@ -147,6 +163,10 @@ def _verify(
         register(initial, None)
     for step, action in enumerate(actions, 1):
         if finished and _consume_terminal_marker(action, finished):
+            continue
+        if reconstruct_small_children and isinstance(action, dict) and action.get("t") == "v":
+            _recover_child(action, step, live, parents)
+            reconstructed = True
             continue
         cut = _parse_cut(action, step, len(live))
         target = live.get(next(iter(cut)))
@@ -171,4 +191,32 @@ def _verify(
     score = check_forest(cells, parents)
     if score != claimed_score:
         raise InvalidReplay(f"Claimed score {claimed_score} differs from verified score {score}")
-    return VerifiedCuts(score, MappingProxyType(parents))
+    return VerifiedCuts(score, MappingProxyType(parents), reconstructed)
+
+
+def _recover_child(
+    action: dict,
+    step: int,
+    live: dict[Cell, tuple[GridGraph, Cell | None]],
+    parents: dict[Cell, Cell | None],
+) -> None:
+    """Reconstruct a historical saved child without trusting its submitted rank.
+
+    A proper child of a height-four construction has at most three levels
+    available. Build new evidence for that shape, preserving the original log.
+    """
+    if action.keys() != {"t", "v", "r"} or type(action["r"]) is not int:
+        raise InvalidReplay(f"Step {step}: malformed saved shape")
+    cells = frozenset(_parse_cut({"t": "c", "v": action["v"]}, step, len(live)))
+    target = live.get(next(iter(cells)))
+    if target is None or target[1] is None or target[0].vertices != cells:
+        raise InvalidReplay(f"Step {step}: expected a complete live child")
+    solution = small_construction(cells)
+    if solution is None or solution[0] != action["r"]:
+        raise MissingEvidence(f"Step {step}: cannot reproduce the saved score")
+    moves = [{"t": "c", "v": [[x, y]]} for x, y in solution[1]]
+    # Only generated plain cuts are allowed in this nested verification.
+    child = verify_shape_cuts(cells, moves, claimed_score=solution[0])
+    for cell, parent in child.parents.items():
+        parents[cell] = target[1] if parent is None else parent
+        del live[cell]
