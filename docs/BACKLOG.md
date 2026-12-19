@@ -22,9 +22,7 @@ The [API](../backend/services/subgraph_service.py) and [AlphaWolf](../alphawolf/
 
 ### MATH-03
 
-**P1 · Confirmed weaker bound · Phase 1.** Compare 4×5 and 4×6 in [the reference bounds](../alphawolf/bounds.py) and [the matrix](../frontend/src/components/leaderboard-page/MatrixView.tsx). The raw bound falls from 8 to 7 despite containment. Among 5,050 rectangles with sides through 100 the Python scan reproduced 120 weaker bounds. This can inflate the displayed gap and misdirect training. These counts describe the formulas, not corrupt records.
-
-**Acceptance.** Review the domain of every theorem first. Independently solve the two examples. For every rectangle compare to the best reviewed bound of any contained rectangle in both orientations. Include the transposes and make the UI and training use the same reviewed data. See [the scan procedure](ROADMAP.md#phase-1).
+**Resolved for supported rectangles · Phase 1.** The independent optimum is 8 for both 4×5 and 4×6. The old bound dropped to 7 on 4×6. [Catalog 1](GRID_BOUNDS.md) corrects 120 weak bounds, including that example. Tests compare all 5,050 rectangles and their transposes. AlphaWolf imports the core function and the matrix consumes its generated output. Validating actual stored scores remains part of MATH-02.
 
 ## Reliability and attribution
 

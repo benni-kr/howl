@@ -107,7 +107,7 @@ The verifier turns each cut into a chain ordered by coordinates. Each remaining 
 
 The checker takes linear time and memory in the number of cells. The current producer can revisit a large remaining component at every cut. A long history can therefore take quadratic time. Measure and bound that work before connecting it to a public endpoint.
 
-The [small exact oracle](../tests/test_small_rankings.py) tries every possible highest cell for each connected shape. Deleting it leaves independent components with one fewer available level. Conversely a new highest label joins any such solutions. Minimizing over all choices gives the optimum. The tests rebuild witnesses and compare the resulting parents on every nonempty subset of the 3×3 and 4×4 boards. They also check the empty forest, compare the 3×3 results with the seed generator, and test the existing Python bounds for rectangles through 4×4. Larger bounds need separate review.
+The [small exact oracle](../tests/test_small_rankings.py) tries every possible highest cell for each connected shape. Deleting it leaves independent components with one fewer available level. Conversely a new highest label joins any such solutions. Minimizing over all choices gives the optimum. The tests rebuild witnesses and compare the resulting parents on every nonempty subset of the 3×3 and 4×4 boards. They also check the empty forest, compare the 3×3 results with the seed generator, and test the existing Python bounds for rectangles through 4×4. The [rectangle catalog](GRID_BOUNDS.md) covers the full supported range and records the independent 4×5 and 4×6 checks.
 
 ## Seed evidence
 
