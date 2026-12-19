@@ -59,6 +59,8 @@ Local checks and the SQLite restore drill passed on 18 December 2026. Browser au
 
 Start with [the problem description](Problem_Description.md), [the replay engine](../core_engine/core_engine/replay_engine.py), [the submission route](../backend/routes/game.py) and [AlphaWolf's tablebase](../alphawolf/db/tablebase.py). Keep the core pure Python. The API and AI can supply evidence and persist results through adapters. Neither needs its own definition of validity.
 
+Review the [proposed scoring rules](SCORING_RULES.md) and [concrete constructions](../tests/test_scoring_rules.py) before changing any write path. The historical replay tests document behavior separately from the proposed acceptance policy.
+
 #### 1.1 · Write the rules before changing the implementation
 
 - [ ] **One owner for scoring.** Keep replay semantics and evidence validation in the pure Python core. Retire duplicated scoring in `backend/scripts/sanitize_db.py` once the shared verifier supports standalone shapes. API submissions, imports and AlphaWolf writes must agree on valid, incomplete and unsupported histories. Preserve an independent oracle for testing.
