@@ -9,7 +9,8 @@ import pytest
 from alphawolf.bounds import get_bisection_upper_bound, get_lower_bound
 from backend.scripts import seed_generator
 from core_engine.certificate import check_forest
-from core_engine.cut_verifier import verify_shape_cuts
+from core_engine.cut_verifier import verify_grid_cuts, verify_shape_cuts
+from core_engine.replay_engine import replay_and_extract_subgraphs
 
 Cell = tuple[int, int]
 Shape = frozenset[Cell]
@@ -91,3 +92,23 @@ def test_small_rectangle_bounds():
                 ), (width, height)
     finally:
         exact.cache_clear()
+
+
+@pytest.mark.parametrize(("width", "height"), [(2, 3), (3, 2), (3, 3)])
+def test_every_legal_first_cut(width, height):
+    """Cover simultaneous cuts, including ones whose cells are far apart."""
+    grid = nx.grid_2d_graph(width, height)
+    for size in range(1, len(grid)):
+        for cut in combinations(grid.nodes, size):
+            remaining = grid.copy()
+            remaining.remove_nodes_from(cut)
+            pieces = list(nx.connected_components(remaining))
+            moves = [{"t": "c", "v": [list(c) for c in cut]}]
+            for piece in pieces:
+                # Leave exactly one terminal cell, costing |piece| in total.
+                if len(piece) > 1:
+                    moves.append({"t": "c", "v": [list(c) for c in sorted(piece)[1:]]})
+            expected = size + max(map(len, pieces))
+            result = verify_grid_cuts(width, height, moves, claimed_score=expected)
+            _, historical = replay_and_extract_subgraphs(width, height, moves)
+            assert historical == result.score == expected, cut
