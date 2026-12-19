@@ -1,0 +1,86 @@
+"""Small exact oracle. Deliberately separate from the graph engine and seed solver."""
+
+from functools import cache
+from itertools import combinations
+
+import networkx as nx
+import pytest
+
+from alphawolf.bounds import get_bisection_upper_bound, get_lower_bound
+from backend.scripts import seed_generator
+from core_engine.certificate import check_forest
+
+Cell = tuple[int, int]
+Shape = frozenset[Cell]
+
+
+def components(shape: Shape) -> list[Shape]:
+    """Flood fill using Manhattan distance, without production adjacency helpers."""
+    unseen = set(shape)
+    result = []
+    while unseen:
+        start = unseen.pop()
+        piece = {start}
+        todo = [start]
+        while todo:
+            x, y = todo.pop()
+            neighbors = {(u, v) for u, v in unseen if abs(x - u) + abs(y - v) == 1}
+            unseen -= neighbors
+            piece.update(neighbors)
+            todo.extend(neighbors)
+        result.append(frozenset(piece))
+    return result
+
+
+@cache
+def exact(shape: Shape) -> int:
+    # Each connected component must have a unique highest-labelled vertex.
+    # Try every possible choice. Disconnected components can reuse labels.
+    if len(shape) <= 1:
+        return len(shape)
+    pieces = components(shape)
+    if len(pieces) > 1:
+        return max(exact(piece) for piece in pieces)
+    return 1 + min(exact(shape - {cell}) for cell in shape)
+
+
+def witness(shape: Shape, parent: Cell | None = None) -> dict[Cell, Cell | None]:
+    forest = {}
+    for piece in components(shape):
+        root = min(sorted(piece), key=lambda cell: exact(piece - {cell}))
+        forest[root] = parent
+        forest.update(witness(piece - {root}, root))
+    return forest
+
+
+@pytest.mark.parametrize("side", [3, 4])
+def test_every_induced_shape(side, monkeypatch):
+    monkeypatch.setattr(seed_generator, "ROBUST_CACHE", {})
+    grid = nx.grid_2d_graph(side, side)
+    try:
+        for size in range(len(grid) + 1):
+            for subset in combinations(grid.nodes, size):
+                shape = frozenset(subset)
+                rank = exact(shape)
+                assert check_forest(shape, witness(shape)) == rank, subset
+                if side == 3:
+                    assert seed_generator.get_vertex_rank(grid.subgraph(subset).copy()) == rank, (
+                        subset
+                    )
+    finally:
+        exact.cache_clear()
+
+
+def test_small_rectangle_bounds():
+    try:
+        for width in range(1, 5):
+            for height in range(1, 5):
+                shape = frozenset((x, y) for x in range(width) for y in range(height))
+                rank = exact(shape)
+                assert (
+                    get_lower_bound(width, height)
+                    <= rank
+                    <= get_bisection_upper_bound(width, height)
+                ), (width, height)
+    finally:
+        exact.cache_clear()
