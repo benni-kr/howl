@@ -4,6 +4,8 @@
 
 **Status** — The local verification command, cross-language examples, SQLite recovery and repeated CPU measurements passed. Chromium execution, a desktop playthrough and a physical phone recording remain open. No deployed service or production database was tested or changed. Results describe the implementation at this point in development. They cannot establish that an old result is valid or optimal.
 
+This record preserves the original measurements and test counts. See [Phase 0.5](PHASE_0_5.md) for updated tooling and the [branch guide](../CONTRIBUTING.md) for the current process.
+
 ## Run the checks
 
 After [installing the pinned development environment](../README.md#set-up-a-checkout), run from the project root.
@@ -12,13 +14,13 @@ After [installing the pinned development environment](../README.md#set-up-a-chec
 python -m tools.check
 ```
 
-| Stage            | What a pass establishes                                                                                                                                                                               |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ruff             | Lint, import order and formatting agree with [ruff.toml](../ruff.toml). No auto-fixes run in the check.                                                                                               |
-| Python           | Tests collect with either package first. Separate processes passed 19 backend, 60 AlphaWolf and 14 cross-project tests. The one expected failure is the [three-cell optimality defect](BACKLOG.md#math-01).                                        |
-| Frontend         | TypeScript accepts the app and browser fixture. Node runs 12 tests against bundled project modules. The browser fixture and production app both build.                                                |
-| Reproduction     | Two new Python processes independently rebuild the seed database, submit a synthetic solution, time the same workloads and replay the AI results. The command fails if their inputs or scores differ. |
-| Optional browser | `--browser` adds the [Chromium checks](#browser-and-device-checks). A successful build alone leaves this stage untested.                                                                              |
+| Stage            | What a pass establishes                                                                                                                                                                                     |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ruff             | Lint, import order and formatting agree with [ruff.toml](../ruff.toml). No auto-fixes run in the check.                                                                                                     |
+| Python           | Tests collect with either package first. Separate processes passed 19 backend, 60 AlphaWolf and 14 cross-project tests. The one expected failure is the [three-cell optimality defect](BACKLOG.md#math-01). |
+| Frontend         | TypeScript accepts the app and browser fixture. Node runs 12 tests against bundled project modules. The browser fixture and production app both build.                                                      |
+| Reproduction     | Two new Python processes independently rebuild the seed database, submit a synthetic solution, time the same workloads and replay the AI results. The command fails if their inputs or scores differ.       |
+| Optional browser | `--browser` adds the [Chromium checks](#browser-and-device-checks). A successful build alone leaves this stage untested.                                                                                    |
 
 Outputs are ignored under `.howl/`. To inspect the expected failure directly run `python -m pytest -q -rx tests/test_optimality.py`. The next check replaces `baseline-1.json`, `baseline-2.json` and generated browser files. The production build uses a temporary output directory. Review timings by workload. There is no wall-clock threshold and the two-run comparison does not enforce a fixed historical score. Preserve the reference JSON when a later change intentionally improves a score.
 
@@ -38,7 +40,7 @@ Decide the target **before starting a process**. The API engine and auth setting
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | API          | [database.py](../backend/database.py) reads `DATABASE_URL` from the environment, with dotenv fallback unless `HOWL_LOAD_DOTENV=0`. Default `sqlite:///./howl.db` points to `backend/howl.db` from `backend/` and a different `howl.db` from the root. The API also supports PostgreSQL with the deployment driver. Startup creates missing tables. Submissions can update both solutions and reusable shapes. Issues and moderation have separate writes. |
 | AlphaWolf    | [tablebase.py](../alphawolf/db/tablebase.py) uses `HOWL_TABLEBASE`, then the process's SQLite `DATABASE_URL`, then the absolute path to `backend/howl.db`. It does not load the API dotenv file. A non-SQLite URL requires an explicit SQLite tablebase. Training and evaluation can update scores and shapes. Set `HOWL_TABLEBASE_READONLY=1` for readers. `query_db` always opens read-only.                                                            |
-| Artifacts    | `HOWL_RUN_DIR` selects `checkpoints/` and `logs/` within that directory. Otherwise training uses `alphawolf/models/checkpoints/` and `alphawolf/logs/`. Benchmark caches can be created beside model files. Run promotion only on copied checkpoints. Set the tablebase separately to isolate database writes.                                                                                                                            |
+| Artifacts    | `HOWL_RUN_DIR` selects `checkpoints/` and `logs/` within that directory. Otherwise training uses `alphawolf/models/checkpoints/` and `alphawolf/logs/`. Benchmark caches can be created beside model files. Run promotion only on copied checkpoints. Set the tablebase separately to isolate database writes.                                                                                                                                            |
 | Maintenance  | `migrate_db` and `migrate_sequences` read the process URL directly. `migrate_md5`, `migrate_shapes`, `migrate_rank4_induction` and `sanitize_db` import the API database configuration. `migrate_canonical_grids` and `sanitize_ghost_ops` default to `backend/howl.db`. `seed_generator` emits SQL to stdout only when invoked. Review each script before use, especially those with fixed paths. Rehearse on a copy.                                    |
 | Tests        | The [root test environment](../conftest.py) disables dotenv, substitutes test secrets, disables Discord and overrides inherited database locations before collection. Each API client and AI test gets disposable storage. The AI fixture resets cached connections and redirects checkpoints and logs. A test loading the tracked model disables its benchmark cache.                                                                                    |
 | Measurements | [baseline.py](../tools/baseline.py) creates a disposable API database and a read-only copy of its seed data for AlphaWolf. No real player rows or configured webhook are needed. The frontend unit and browser fixtures use synthetic local inputs.                                                                                                                                                                                                       |
@@ -102,12 +104,12 @@ This procedure was exercised on a disposable restore. One evaluation wrote a gri
 
 Each case records its origin, `grid` as `[m,n]`, compact or historical `moves`, and either `score` or `reject`. Coordinates use `0 ≤ x < m` and `0 ≤ y < n`. Each `states` entry lists the remaining components after one visible action, ordered by smallest cell. Each pair contains the inherited rank and a sorted list of cell IDs `x*n+y`. Singletons are already scored and removed. An empty list means no live component remains. `swapAfter` is a one-based UI step.
 
-| Examples | What to keep stable |
-| --- | --- |
-| `diagonal`, `legacy-singletons` | The 2×2 diagonal scores 3. A 1×3 middle cut scores 2 in one visible step even with historical singleton actions. |
-| `transpose`, `bank-swap`, `nested` | Asymmetric geometry, preserved inherited ranks across branch changes and a three-level split |
-| `mirror`, `subset`, `saved-path` | Current shortcut behavior and the dependency used for recovery. Phase 1 must verify the supporting evidence. |
-| `unfinished`, `absent-vertex` | Distinguish an incomplete board from an invalid target. The fixtures name outcomes even where current code uses a numeric sentinel. |
+| Examples                           | What to keep stable                                                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `diagonal`, `legacy-singletons`    | The 2×2 diagonal scores 3. A 1×3 middle cut scores 2 in one visible step even with historical singleton actions.                    |
+| `transpose`, `bank-swap`, `nested` | Asymmetric geometry, preserved inherited ranks across branch changes and a three-level split                                        |
+| `mirror`, `subset`, `saved-path`   | Current shortcut behavior and the dependency used for recovery. Phase 1 must verify the supporting evidence.                        |
+| `unfinished`, `absent-vertex`      | Distinguish an incomplete board from an invalid target. The fixtures name outcomes even where current code uses a numeric sentinel. |
 
 Add a case with manually checked states before fixing a rule. Run both suites. For new evidence requirements keep the historical input and add a separate expected outcome for strict validation.
 
@@ -116,11 +118,11 @@ Add a case with manually checked states before fixing a rule. Run both suites. F
 The [reference JSON](baselines/phase-0.json) captures run 1 on Darwin arm64, 10 logical CPUs. Its base revision is `7d79464`. The source fingerprint includes relative paths and bytes of non-test Python files in the core package, backend, AlphaWolf and tools, including uncommitted changes. It excludes the frontend. The JSON separately identifies weights, config, seed SQL and replay examples by SHA-256. Compare those inputs before interpreting performance. Check out the matching source and use the exact package pins for a historical comparison.
 
 | Square side | Local graph split p50 / p95, ms | In-process shape request p50 / p95, ms |
-| ---: | ---: | ---: |
-| 5 | 0.05 / 0.07 | 1.65 / 2.11 |
-| 20 | 0.56 / 0.78 | 2.16 / 2.61 |
-| 50 | 3.83 / 4.68 | 3.87 / 4.08 |
-| 100 | 13.97 / 24.81 | 9.88 / 23.51 |
+| ----------: | ------------------------------: | -------------------------------------: |
+|           5 |                     0.05 / 0.07 |                            1.65 / 2.11 |
+|          20 |                     0.56 / 0.78 |                            2.16 / 2.61 |
+|          50 |                     3.83 / 4.68 |                            3.87 / 4.08 |
+|         100 |                   13.97 / 24.81 |                           9.88 / 23.51 |
 
 - Node times `executeCutLocal` on a center-line removal after three warmups. The app builds the graph outside the timed section. Rendering, animations, Redux and input latency are excluded.
 - FastAPI's test client posts one full square to `/api/check_shapes`, including JSON processing, canonicalization and the database call. The test covers local SQLite. Network, deployed service latency and PostgreSQL are unmeasured.
@@ -135,9 +137,9 @@ The runner builds the SQLAlchemy schema, loads the tracked [seed SQL](../backend
 Python, NumPy and Torch use seed 42. CPU inference uses one thread, greedy selection, no exploration noise, 20 simulations and batch size 1. Each board runs once per process. The timer excludes model loading. Both processes returned the following provisional scores, including the same number of played moves. The current replay engine recomputed each score.
 
 | Board | Rank | Moves | Run 1, ms |
-| --- | ---: | ---: | ---: |
-| 4×4 | 7 | 5 | 144.60 |
-| 4×5 | 9 | 6 | 155.05 |
+| ----- | ---: | ----: | --------: |
+| 4×4   |    7 |     5 |    144.60 |
+| 4×5   |    9 |     6 |    155.05 |
 
 This small sample checks repeatability. It cannot certify optimality, estimate strength across larger grids or justify promoting a model. Keep the weights fixed while measuring the verifier and expand the comparison set in Phase 5.
 
@@ -153,12 +155,12 @@ On Linux CI installs Chromium with `--with-deps`. [The fixture](../frontend/test
 
 The fixture compiled locally. This environment could not launch the isolated browser or open the fixture, and no physical phone was available. No screenshots, touch results or frame times are claimed. Treat the narrow viewport as a layout check. The following recordings are still needed on desktop and a real phone.
 
-| Journey | Evidence to collect using a disposable API and synthetic alias |
-| --- | --- |
-| First play | Start as guest, create a 2×2 board, select the diagonal, cut, finish at 3 and submit once. Record focus, visible score and server acknowledgement. |
-| Split and return | Follow `bank-swap`, switch the active piece, finish, undo and redo. Capture the selected piece and bank after each transition. |
-| Replay and fork | Locate the submitted run, step back and forward, fork, continue and reopen the original. Check the original score and action history. |
-| Large board | On 20×20 and 100×100 pan, zoom, select, split and undo. Record first paint, interaction latency, long frames and peak memory where available. |
+| Journey             | Evidence to collect using a disposable API and synthetic alias                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| First play          | Start as guest, create a 2×2 board, select the diagonal, cut, finish at 3 and submit once. Record focus, visible score and server acknowledgement.                 |
+| Split and return    | Follow `bank-swap`, switch the active piece, finish, undo and redo. Capture the selected piece and bank after each transition.                                     |
+| Replay and fork     | Locate the submitted run, step back and forward, fork, continue and reopen the original. Check the original score and action history.                              |
+| Large board         | On 20×20 and 100×100 pan, zoom, select, split and undo. Record first paint, interaction latency, long frames and peak memory where available.                      |
 | Access and recovery | Check keyboard navigation, touch targets, orientation, contrast and reduced motion. Interrupt a submission, retry once and check saved work and duplicate records. |
 
 For each capture include the revision, device, OS, browser, viewport, pixel ratio, input method, connection and repeat count. Store recordings under ignored `.howl/`, omit credentials and personal information, and add sanitized observations to the [backlog](BACKLOG.md). Close roadmap item 0.4 only after reviewing both device classes.
