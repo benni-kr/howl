@@ -57,7 +57,7 @@ def test_save_and_load_full_checkpoint(tmp_path):
     assert meta["metrics"]["policy_loss"] == 1.23
 
     # Weights must match bit-for-bit
-    for p1, p2 in zip(net1.parameters(), net2.parameters()):
+    for p1, p2 in zip(net1.parameters(), net2.parameters(), strict=True):
         assert torch.equal(p1, p2)
 
 
@@ -71,7 +71,7 @@ def test_load_legacy_raw_state_dict(tmp_path):
     gen, meta = load_checkpoint(ckpt_path, net2)
 
     assert gen == 12
-    for p1, p2 in zip(net1.parameters(), net2.parameters()):
+    for p1, p2 in zip(net1.parameters(), net2.parameters(), strict=True):
         assert torch.equal(p1, p2)
 
 

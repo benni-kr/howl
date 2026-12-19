@@ -18,7 +18,7 @@ def test_logger_initialization_and_files(tmp_path):
     logger.error("Test message error")
     logger.close()
 
-    with open(logger.log_file_path, "r", encoding="utf-8") as f:
+    with open(logger.log_file_path, encoding="utf-8") as f:
         content = f.read()
 
     assert "Test message info" in content
@@ -82,7 +82,7 @@ def test_logger_generation_lifecycle_and_metrics(tmp_path):
     logger.close()
 
     # Verify log content
-    with open(logger.log_file_path, "r", encoding="utf-8") as f:
+    with open(logger.log_file_path, encoding="utf-8") as f:
         log_text = f.read()
         assert "GENERATION 1/10" in log_text
         assert "Foundations" in log_text
@@ -93,7 +93,7 @@ def test_logger_generation_lifecycle_and_metrics(tmp_path):
         assert "PROMOTED" in log_text
 
     # Verify metrics JSONL content
-    with open(logger.metrics_file_path, "r", encoding="utf-8") as f:
+    with open(logger.metrics_file_path, encoding="utf-8") as f:
         lines = [line.strip() for line in f if line.strip()]
 
     assert len(lines) == 1
@@ -115,7 +115,7 @@ def test_logger_exception_handling(tmp_path):
 
     logger.close()
 
-    with open(logger.log_file_path, "r", encoding="utf-8") as f:
+    with open(logger.log_file_path, encoding="utf-8") as f:
         log_text = f.read()
 
     assert "Unhandled exception in Unit Test Crash: Simulated training crash" in log_text

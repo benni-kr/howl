@@ -36,7 +36,7 @@ def create_gauntlet(
         try:
             config_path = os.path.join(os.path.dirname(__file__), "config.json")
             if os.path.exists(config_path):
-                with open(config_path, "r", encoding="utf-8") as f:
+                with open(config_path, encoding="utf-8") as f:
                     cfg = json.load(f)
                 max_size = int(cfg.get("self_play_max_grid", 9))
         except Exception:
@@ -124,7 +124,7 @@ def load_benchmark_cache(
     if not os.path.exists(meta_path):
         return None
     try:
-        with open(meta_path, "r", encoding="utf-8") as f:
+        with open(meta_path, encoding="utf-8") as f:
             meta = json.load(f)
         cur_file_hash = compute_file_sha256(model_path)
         cur_gauntlet_hash = compute_gauntlet_hash(gauntlet_boards, num_simulations, mcts_batch_size)

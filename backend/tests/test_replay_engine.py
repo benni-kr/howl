@@ -22,7 +22,7 @@ def test_replay_and_extract_subgraphs_empty():
     # a 1x1 grid without cuts should return a dict with hash
     # actually a 1x1 grid un-cut is 1 vertex. rank should be 1
     assert len(ranks) == 1
-    for key, val in ranks.items():
+    for val in ranks.values():
         assert val["rank"] == 1
         assert val["sequence"] == []
 

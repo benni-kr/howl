@@ -480,7 +480,7 @@ def play_episode(
                             v_estimates = [v_estimates]
 
                     r_max = max(v_estimates)
-                    for it, est_v in zip(unresolved_items, v_estimates):
+                    for it, est_v in zip(unresolved_items, v_estimates, strict=True):
                         diff = r_max - est_v
                         if diff <= 1.0:
                             it["sims"] = num_simulations
@@ -1050,7 +1050,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     config_path = os.path.join(os.path.dirname(__file__), "config.json")
-    with open(config_path, "r", encoding="utf-8") as f:
+    with open(config_path, encoding="utf-8") as f:
         config = json.load(f)
 
     num_generations = args.generations or config.get("total_generations", 50)

@@ -344,7 +344,7 @@ class HowlEnv(gym.Env):
 
         # Map each vertex to its component's feature dict
         v_to_feats = {}
-        for comp, feats in zip(components, comp_feats):
+        for comp, feats in zip(components, comp_feats, strict=True):
             for v in comp:
                 v_to_feats[v] = feats
 

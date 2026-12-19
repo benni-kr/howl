@@ -98,6 +98,7 @@ def run(work: Path):
     # This database has never been connected to the developer's data.
     with TestClient(app) as client:
         with closing(engine.raw_connection()) as conn:
+            assert conn.driver_connection is not None
             conn.driver_connection.executescript(SEED.read_text().replace("::json", ""))
         inputs["seed_rows"] = backup(db, snapshot)["rows"]
         headers = {"Authorization": "Bearer benchmark-guest"}
@@ -105,7 +106,7 @@ def run(work: Path):
             vertices = [{"x": x, "y": y} for x in range(size) for y in range(size)]
             payload = {"subgraphs": [{"index": 0, "vertices": vertices}]}
 
-            def lookup():
+            def lookup(payload=payload):
                 r = client.post("/api/check_shapes", json=payload, headers=headers)
                 r.raise_for_status()
                 assert len(r.json()["results"]) == 1

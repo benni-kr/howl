@@ -91,11 +91,7 @@ def run_query():
     # ------------------------------------------------------------------------
     max_dim = min(
         15,
-        max(
-            [m for m, n in grid_map.keys() if m <= 15]
-            + [n for m, n in grid_map.keys() if n <= 15]
-            + [10]
-        ),
+        max([m for m, n in grid_map if m <= 15] + [n for m, n in grid_map if n <= 15] + [10]),
     )
     print_section(f"{max_dim}x{max_dim} Grid Best-Rank Matrix")
 

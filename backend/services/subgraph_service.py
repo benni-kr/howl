@@ -65,8 +65,7 @@ def update_subgraph_dictionary(
                     sub_entry.discovered_by = solver_name
                     sub_entry.last_updated = datetime.now(timezone.utc)
 
-        # Flush subgraph dictionary writes so they survive a potential
-        # IntegrityError rollback on the GridSolution insert later.
+        # Flush within the current transaction. The caller must replay after rollback.
         db.flush()
 
         return root_rank
@@ -78,4 +77,4 @@ def update_subgraph_dictionary(
         raise HTTPException(
             status_code=400,
             detail=f"Invalid cut sequence: the replay engine failed to reconstruct the run. ({str(e)})",
-        )
+        ) from e

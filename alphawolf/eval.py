@@ -96,7 +96,7 @@ if __name__ == "__main__":
     config = {}
     if os.path.exists(config_path):
         try:
-            with open(config_path, "r", encoding="utf-8") as f:
+            with open(config_path, encoding="utf-8") as f:
                 config = json.load(f)
         except Exception:
             pass

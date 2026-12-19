@@ -15,7 +15,7 @@ def main():
         for name, width, height in [("desktop", 1440, 1000), ("narrow", 390, 844)]:
             page = browser.new_page(viewport={"width": width, "height": height})
             errors = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("pageerror", errors.append)
 
             # Serve only an in-memory fixture under a test origin. No live requests.
             def route(request):
@@ -38,9 +38,13 @@ def main():
                 # A blank WebGL surface can have the correct size. Verify that both
                 # checkerboard colours fill substantial regions after undo and redo.
                 pixels = image.getcolors(maxcolors=image.width * image.height)
+                assert pixels is not None
                 for color in [(192, 132, 252), (107, 33, 168)]:
                     area = sum(
-                        n for n, rgb in pixels if max(abs(x - y) for x, y in zip(rgb, color)) <= 5
+                        n
+                        for n, rgb in pixels
+                        if isinstance(rgb, tuple)
+                        and max(abs(x - y) for x, y in zip(rgb, color, strict=True)) <= 5
                     )
                     assert area > image.width * image.height * 0.02, (name, color, area)
                 assert not errors, errors
