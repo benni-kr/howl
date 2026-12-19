@@ -32,7 +32,7 @@ const VALID_SOLVERS: SolverFilter[] = ["all", "humans", "ai"];
 const MODE_LABELS: Record<MatrixMode, string> = {
   min_rank: "Min Rank",
   top_solver: "Top Solver",
-  perfection_gap: "Perfection Gap",
+  perfection_gap: "Bound Gap",
   density_linear: "Lin. Density",
   rank_jump: "Rank Jump",
   diagonal_jump: "Diag. Jump",
@@ -479,11 +479,12 @@ const LeaderboardPage: React.FC = () => {
                 × n grid.
               </li>
               <li>
-                <strong>Top Solver:</strong> The alias of the player who holds the optimal rank.
+                <strong>Top Solver:</strong> The alias of the player with the lowest recorded rank.
               </li>
               <li>
-                <strong>Perfection Gap:</strong> <code>Min Rank - Lower Bound</code>. A lower bound
-                is calculated based on known theoretical limits. 0 means optimal.
+                <strong>Bound Gap</strong> subtracts the lower bound from the recorded minimum. A
+                verified solution with a gap of zero is optimal. A positive gap can also mean the
+                bound is weak. An exclamation mark flags a rank outside the possible range.
               </li>
               <li>
                 <strong>Rank Jump:</strong> <code>min(rank - rank_above, rank - rank_left)</code>.

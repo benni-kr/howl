@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import catalog from "../src/utils/gridBounds.json";
+import { boundGap, getLowerBound, MAX_GRID_SIDE } from "../src/utils/gridBoundLookup";
 import examples from "../../fixtures/replays.json";
 import { decompactSequence } from "../src/api/api";
 import { sanitizeCutSequence } from "../src/hooks/useReplayEngine";
@@ -101,4 +103,31 @@ test("local cut timings on the same column split", () => {
     timings.sort((a, b) => a - b);
     console.log(`split ${size} p50=${timings[9].toFixed(2)}ms p95=${timings[18].toFixed(2)}ms`);
   }
+});
+
+test("matrix maps every rectangle and transpose to the reviewed catalog", () => {
+  assert.equal(MAX_GRID_SIDE, 100);
+  assert.equal(catalog.version, 1);
+  let count = 0;
+  for (const [i, row] of catalog.rows.entries()) {
+    const m = i + 1;
+    for (const [offset, bound] of row.entries()) {
+      const n = m + offset;
+      assert.equal(getLowerBound(m, n), bound);
+      assert.equal(getLowerBound(n, m), bound);
+      count++;
+    }
+  }
+  assert.equal(count, 5050);
+  for (const side of [0, -1, 101, 2.5, true, "3", NaN]) {
+    assert.throws(() => getLowerBound(1, side), RangeError);
+    assert.throws(() => getLowerBound(side, 1), RangeError);
+  }
+});
+
+test("bound gap distinguishes matching, larger and impossible ranks", () => {
+  assert.equal(boundGap(4, 5, 8), 0);
+  assert.equal(boundGap(6, 4, 8), 0);
+  assert.equal(boundGap(4, 6, 9), 1);
+  for (const rank of [7, 8.5, 25, NaN]) assert.equal(boundGap(4, 6, rank), null);
 });

@@ -123,15 +123,15 @@ const DocsPage: React.FC = () => {
       <div className="docs-section-card">
         <h2 className="docs-heading-2">Decoding the Leaderboards</h2>
         <p>
-          Comparing a 4&times;4 score to a 100&times;100 score directly doesn't make sense. That's
-          why the Matrix views offer advanced metrics to evaluate your score against mathematical
-          theory:
+          Each matrix cell compares scores for one grid size. A larger grid contains every smaller
+          rectangle that fits inside it, so its optimal rank can never be lower than theirs.
         </p>
         <ul className="docs-list">
           <li>
-            <strong>Perfection Gap:</strong> The difference between the community's Min Rank and the
-            theoretical <strong>Lower Bound</strong>. A gap of 0 means the solution is proven
-            mathematically perfect!
+            <strong>Bound Gap</strong> subtracts the mathematical lower bound from the lowest
+            recorded rank. A verified solution with a gap of zero is optimal. A positive gap can
+            mean a better solution exists or the bound is weak. An exclamation mark flags a rank
+            outside the possible range.
             <details
               style={{
                 marginTop: "12px",
@@ -142,53 +142,28 @@ const DocsPage: React.FC = () => {
               }}
             >
               <summary style={{ cursor: "pointer", fontWeight: "bold", userSelect: "none" }}>
-                View Exact Mathematical Formulas
+                How the lower bound works
               </summary>
               <div style={{ marginTop: "16px", fontSize: "0.95em", lineHeight: "1.6" }}>
                 <p style={{ marginTop: 0 }}>
-                  The lower bound <code>r(m,n)</code> is calculated recursively.{" "}
-                  <strong>
-                    Assume <code>m &le; n</code>
-                  </strong>
-                  :
+                  Let <code>m</code> be the shorter side and <code>n</code> the longer side. We take
+                  the largest applicable bound, including those for smaller rectangles. For example,
+                  a 4×6 grid contains a 4×5 grid of rank 8, so the 4×6 bound is at least 8.
                 </p>
-                <ul
-                  style={{
-                    paddingLeft: "20px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "10px",
-                    marginBottom: 0,
-                  }}
-                >
+                <ul>
                   <li>
-                    <strong>Paths (m = 1):</strong> Exact logarithmic bound.
-                    <br />
-                    <code className="docs-math-code">
-                      r(1,n) = ⌊log<sub>2</sub>(n)⌋ + 1
-                    </code>
+                    Paths have rank <code>⌊log₂(n)⌋ + 1</code>.
                   </li>
                   <li>
-                    <strong>Ladder Grids (m = 2):</strong> Exact recursive formula.
-                    <br />
-                    <code className="docs-math-code">r(2,n) = 2 + r(2, ⌈(n - 2) / 2⌉)</code>
+                    The 2×2, 3×3 and 4×4 squares have ranks 3, 5 and 7. The 4×5 grid has rank 8.
                   </li>
                   <li>
-                    <strong>Narrow Grids (m = 3, 4):</strong> Recursive lower limits.
-                    <br />
-                    <code className="docs-math-code">r(3,n) ≥ 3 + r(3, ⌈(n - 3) / 2⌉)</code>
-                    <br />
-                    <code className="docs-math-code docs-math-code-block">
-                      r(4,n) ≥ 4 + r(4, ⌈(n - 4) / 2⌉)
-                    </code>
+                    For other rectangles with <code>2 ≤ m ≤ 4</code>, add <code>m</code> to the
+                    bound for a rectangle of size <code>m × ⌈(n − m) / 2⌉</code>.
                   </li>
                   <li>
-                    <strong>Large Grids (m ≥ 5):</strong> Evaluated as the stricter of the linear
-                    square-grid limit or its largest 4&times;n subgrid.
-                    <br />
-                    <code className="docs-math-code">
-                      r(m,n) ≥ max( ⌈(5/3)m - (25/9)⌉, r(4,n) )
-                    </code>
+                    For <code>m ≥ 5</code>, the contained square gives a lower bound of{" "}
+                    <code>⌈(15m − 25) / 9⌉</code>.
                   </li>
                 </ul>
               </div>
