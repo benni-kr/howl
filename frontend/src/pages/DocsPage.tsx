@@ -123,6 +123,16 @@ const DocsPage: React.FC = () => {
       <div className="docs-section-card">
         <h2 className="docs-heading-2">Decoding the Leaderboards</h2>
         <p>
+          The research matrix includes verified AI results and forks. Competition counts original
+          player runs and active guests, including in-game shortcuts. Everyone tied for the best
+          score earns one first place per grid. A rectangle and its transpose count once.
+        </p>
+        <p>
+          Guest credit lasts until sign-out or session expiry, up to eight hours. Your verified
+          research contributions remain. Register before playing for permanent credit. To report an
+          attribution dispute, send the maintainer a replay link privately.
+        </p>
+        <p>
           Each matrix cell compares scores for one grid size. A larger grid contains every smaller
           rectangle that fits inside it, so its optimal rank can never be lower than theirs.
         </p>

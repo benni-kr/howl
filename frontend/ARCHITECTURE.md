@@ -40,7 +40,10 @@ Manages global UI configurations.
 
 - **`theme`**: Toggles between `light` and `dark` modes.
 - **`colorPalette`**: Determines the block coloring scheme (e.g., Default, Neon, Pastel, Monokai) inside the PixiJS canvas.
-- **`alias`**: The player's chosen name for leaderboard submissions.
+
+### Identity and sessions
+
+[Session state](src/api/session.ts) keeps credentials in memory and loads the display name from the server. [Credit rules](../docs/ATTRIBUTION.md) distinguish research and competition. Forks carry the immutable parent run ID and prefix length in game state until a fresh grid is initialized.
 
 ### `userPreferencesSlice.ts`
 

@@ -102,10 +102,12 @@ The [live action protocol](SCORING_RULES.md#live-action-protocol-v2) requires pi
 
 #### 1.4 · Separate mathematical validity from fair attribution
 
-- [ ] Keep guest play easy. Give persistent competitive identities a server-owned ID. Treat aliases as display names. Define permissions for guest, player, evaluator and administrator across submissions, replays, issues, imports, moderation and deletion. Check permissions on the server for each operation. Follow the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
-- [ ] Record provenance independently of display names. Distinguish original runs, assisted runs, forks, AI runs and imported records. Preserve parent and contributor credit. Decide which appear together in research results and competitive standings. A verified decomposition proves score validity. A replay alone cannot establish that a human received no outside assistance.
-- [ ] Define a policy for ties, renamed players, legacy aliases, duplicate submissions and appeals. Keep valuable verified solutions even if competitive attribution is under review. Consider a separate challenge mode with explicit allowed tools only if players want it.
-- [ ] Review session lifetime, guest links, production secret configuration, allowed origins, webhook transport, request limits and safe public errors. Keep diagnostics private and redact sensitive fields. Test allowed and denied operations with isolated fixtures.
+See [identity, credit and historical records](ATTRIBUTION.md) for decisions and rollout checks. Historical imports remain outside verified standings pending Phase 1.5.
+
+- [x] Keep guest play easy. Give persistent competitive identities a server-owned ID. Treat aliases as display names. Define permissions for guest, player, evaluator and administrator across submissions, replays, issues, imports, moderation and deletion. Check permissions on the server for each operation. Follow the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+- [x] Record provenance independently of display names. Distinguish original runs, assisted runs, forks, AI runs and imported records. Preserve parent and contributor credit. Decide which appear together in research results and competitive standings. A verified decomposition proves score validity. A replay alone cannot establish that a human received no outside assistance.
+- [x] Define a policy for ties, renamed players, legacy aliases, duplicate submissions and appeals. Keep valuable verified solutions even if competitive attribution is under review. Consider a separate challenge mode with explicit allowed tools only if players want it.
+- [x] Review session lifetime, guest links, production secret configuration, allowed origins, webhook transport, request limits and safe public errors. Keep diagnostics private and redact sensitive fields. Test allowed and denied operations with isolated fixtures.
 
 #### 1.5 · Preserve discoveries, then recheck history
 
@@ -141,7 +143,7 @@ Use the same cycle for each journey. Observe it, reduce a failure to a repeatabl
 - [ ] **One transition per action.** The [cut hook](../frontend/src/hooks/useCutExecution.ts) coordinates game changes with fixed delays. Introduce explicit game phases and cancellable presentation effects. A restart, page change or undo must invalidate old callbacks. Re-enabling input must work with animations disabled.
 - [ ] **One replay step function.** The [replay hook](../frontend/src/hooks/useReplayEngine.ts) applies actions in separate snapshot and seek loops. Extract one deterministic transition. Reuse it for playback, seeks, deep dives and forks. Compare replay from the beginning with direct seek at every step. Cover the last vertex and whole-component cuts.
 - [ ] **One account of each piece.** Use stable component IDs across the active board, recent pieces and bank. Centralize shortcut eligibility and status so hints, buttons and Pixi overlays agree. Model loading, missing, available, proven and failed explicitly. Tie responses to the board revision and discard stale results.
-- [ ] **One account of each record.** The [leaderboard](../backend/routes/leaderboard.py) describes counting all ties but reduces them to one earliest player. Specify both display and credit policy. Derive first place, personal best, tied and unchanged outcomes on the server. Make retries idempotent and preserve an unsent run until acknowledged. Add versioned drafts with clear resume and discard options.
+- [ ] **One account of each record.** The [standings policy](ATTRIBUTION.md) counts verified ties and handles exact retries. Surface server-confirmed first place, personal best, tied and unchanged outcomes after submission. Preserve an unsent run until acknowledged. Add versioned drafts with clear resume and discard options.
 - [ ] **Simpler boundaries.** Keep state changes in pure functions, UI orchestration in hooks and drawing in Pixi. Split the rendering engine by input, camera, layout, drawing and effects as tests cover each part. Generate or check TypeScript contracts against API schemas. Replace loosely typed action arrays, duplicate graph constructors, stray debug paths and repeated inline styles incrementally. Remove old paths after parity tests pass.
 
 **Exit check.** No known unresolved issue loses progress, changes a score or blocks a primary journey on the supported device matrix. Browser tests cover the table above, including offline and slow responses. Review remaining lower-impact issues and assign a next step. Document state transitions, protocol examples, common failures and how to add a new action.
@@ -299,14 +301,14 @@ During these changes, capture the performance traces and 2.3 baseline in phase 0
 
 ## Decisions to make
 
-| Decide by            | Question                                      | Recommended starting position                                                                                                     |
-| -------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Rules specification  | Does removing every remaining vertex count?   | Accept the explicit distinct-label construction if the game permits it. Document any stricter gameplay restriction separately.    |
-| Ranked submissions   | Which contributions receive credit?           | Preserve guest participation. Show assistance, AI and fork ancestry. Reserve persistent competitive credit for a stable identity. |
-| Leaderboard redesign | Who gets first place on a tie?                | Credit every tied best score and label the earliest verified discovery separately.                                                |
-| Historical migration | What happens when proof is missing?           | Archive the original, attempt reconstruction, label the status and publish a correction log.                                      |
-| Design prototype     | How much guidance should the board give?      | Keep explanations available, distinguish forecasts from verified scores and let advanced players hide hints.                      |
-| Performance baseline | What hardware and operating cost matter most? | Choose a real everyday phone, laptop and representative server deployment. Set budgets from repeatable traces.                    |
-| AlphaWolf selection  | What constitutes a worthwhile gain?           | Prioritize lower verified rank at equal time on difficult boards. Track faster play and training cost separately.                 |
+| Decide by            | Question                                      | Recommended starting position                                                                                                  |
+| -------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Rules specification  | Does removing every remaining vertex count?   | Accept the explicit distinct-label construction if the game permits it. Document any stricter gameplay restriction separately. |
+| Ranked submissions   | Which contributions receive credit?           | Players keep credit. Guests compete until logout or expiry. AI and declared forks contribute to research.                      |
+| Leaderboard redesign | Who gets first place on a tie?                | Credit every tied best score and label the earliest verified discovery separately.                                             |
+| Historical migration | What happens when proof is missing?           | Archive the original, attempt reconstruction, label the status and publish a correction log.                                   |
+| Design prototype     | How much guidance should the board give?      | Keep explanations available, distinguish forecasts from verified scores and let advanced players hide hints.                   |
+| Performance baseline | What hardware and operating cost matter most? | Choose a real everyday phone, laptop and representative server deployment. Set budgets from repeatable traces.                 |
+| AlphaWolf selection  | What constitutes a worthwhile gain?           | Prioritize lower verified rank at equal time on difficult boards. Track faster play and training cost separately.              |
 
 **First milestone demo.** Solve a small board, reuse a mirrored fragment, submit it, open it from the matrix and verify the exported result in isolation. Change the best known solution for that fragment in a disposable database. The old replay should still explain exactly how the original score was earned. That demonstration establishes the contract the rest of the roadmap builds on.

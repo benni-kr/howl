@@ -1,6 +1,6 @@
 # HOWL - Hyper Optimizing Wolf's Logic
 
-> 🎮 **Live Web App:** [https://howl-lovat.vercel.app/?access=howl-guest](https://howl-lovat.vercel.app/?access=howl-guest) _(1-Click Instant Guest Access)_
+> 🎮 **Live Web App:** [https://howl-lovat.vercel.app/?guest=1](https://howl-lovat.vercel.app/?guest=1) _(1-Click Instant Guest Access)_
 
 A highly responsive, web-based crowdsourcing game designed to solve the vertex $k$-ranking problem on grid graphs. By disguising rigorous mathematical bounding as a spatial puzzle, HOWL lets humans use their innate pattern recognition to contribute to open graph theory research.
 
@@ -63,11 +63,10 @@ In a terminal with the environment activated, use a local SQLite database. This 
 ```bash
 mkdir -p .howl
 HOWL_LOAD_DOTENV=0 DISCORD_WEBHOOK_URL='' DATABASE_URL=sqlite:///./.howl/dev.db \
-  AUTH_SECRET=local-admin GUEST_SECRET=local-guest \
   python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-In a second terminal at the root, run `VITE_API_URL=/api npm run dev --prefix frontend`. Open [local guest play](http://localhost:3000/?access=local-guest) or the [local API docs](http://127.0.0.1:8000/docs). These example credentials are for loopback development only.
+In a second terminal at the root, run `VITE_API_URL=/api npm run dev --prefix frontend`. Open [local guest play](http://localhost:3000/?guest=1) or the [local API docs](http://127.0.0.1:8000/docs). Guest play requires no password. See [identity and credit](docs/ATTRIBUTION.md) for accounts, session limits and competitive rules.
 
 The existing `cd backend` followed by `python -m uvicorn main:app --reload` still works. That command loads the configured database and webhook. Check the [database map](docs/PHASE_0.md#data-and-output-locations) before using it.
 
@@ -93,7 +92,7 @@ Training and evaluation can publish records and write checkpoints. Follow the [i
 The project has two deployment targets.
 
 - **Frontend**: Deployed as a static Vite/React application (e.g. on Vercel). Expects a `VITE_API_URL` environment variable pointing to the backend.
-- **Backend**: Deployed running FastAPI (e.g. on Render) with a persistent volume or PostgreSQL database. Requires an `AUTH_SECRET` environment variable for administrative gatekeeping, and optionally `GUEST_SECRET` (defaults to `howl-guest`) for visitor access.
+- **Backend** runs FastAPI with persistent storage. Configure `HOWL_ORIGINS` for the frontend and rotate legacy secrets. Follow the [deployment checklist](docs/ATTRIBUTION.md#deployment-checklist) before switching the frontend and API together.
 
 ## Architecture
 

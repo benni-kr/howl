@@ -16,8 +16,8 @@ The FastAPI server receives game histories, uses the pure Python core for replay
 ## Data flow
 
 1. The frontend keeps the player's action history in Redux. It requests uncached shapes from `POST /api/check_shapes`.
-2. [The game route](routes/game.py) checks the original log and claimed rank with [the core submission verifier](../core_engine/core_engine/submission.py) before touching either table. See [live action protocol v2](../docs/SCORING_RULES.md#live-action-protocol-v2).
-3. [The subgraph service](services/subgraph_service.py) stages independently replayable discoveries. The route commits these and any improved personal score together. SQLite serializes the comparison with `BEGIN IMMEDIATE`. PostgreSQL uses row locks and one retry on an insert conflict. Hosted PostgreSQL behavior still needs a staging rehearsal.
+2. [The game route](routes/game.py) checks the original log and claimed rank with [the core submission verifier](../core_engine/core_engine/submission.py) before writing evidence. See [live action protocol v2](../docs/SCORING_RULES.md#live-action-protocol-v2).
+3. [The subgraph service](services/subgraph_service.py) stages independently replayable discoveries. The route commits these, a verified replay and any improved personal score together. SQLite serializes the comparison with `BEGIN IMMEDIATE`. PostgreSQL uses row locks and one retry on an insert conflict. Hosted PostgreSQL behavior still needs a staging rehearsal.
 4. Playback retains the assisted log. Reusable dictionary entries contain plain cuts, so a saved solution remains reproducible when its dependencies change. The historical [replay engine](../core_engine/core_engine/replay_engine.py) remains available for comparison with legacy behavior.
 
 ## Canonical Hash Algorithm
@@ -38,6 +38,10 @@ The [leaderboard matrix](../frontend/src/components/leaderboard-page/MatrixView.
 
 ## Database Schema
 
+### Verified runs and identity
+
+[Verified runs](run_record.py) are append-only evidence for new submissions. [Standings](services/standings.py) derive personal bests using server-owned identities, current player names, active guest sessions and the latest credit decisions. The original grid table remains a compatibility cache and legacy replay source. See [historical recovery](../docs/ATTRIBUTION.md#historical-recovery).
+
 ### `grid_solutions`
 
 | Column       | Type     | Description                        |
@@ -46,7 +50,7 @@ The [leaderboard matrix](../frontend/src/components/leaderboard-page/MatrixView.
 | m            | INTEGER  | Grid width                         |
 | n            | INTEGER  | Grid height                        |
 | rank         | INTEGER  | Best achieved rank for this solver |
-| solver_name  | TEXT     | Player alias                       |
+| solver_name  | TEXT     | Legacy name or stable actor ID     |
 | cut_sequence | JSON     | The full action log                |
 | created_at   | DATETIME | Submission timestamp               |
 
@@ -72,4 +76,4 @@ Follow the [snapshot and restore procedure](../docs/PHASE_0.md#take-and-restore-
 
 ## Authentication and permissions
 
-[Login](routes/auth.py) supports shared admin and guest credentials. Game and leaderboard routes require a bearer token. The issue handlers currently have no matching token dependency. Review [the outstanding access-control work](../docs/BACKLOG.md#reliability-and-attribution) before relying on application permissions. Use local test credentials and disable outbound notifications for experiments.
+[Session issuance](routes/auth.py) and [role checks](services/identity.py) protect the data routes. [Identity and credit](../docs/ATTRIBUTION.md) documents the role matrix, session expiry, request limits, configuration and review procedures.
