@@ -33,19 +33,26 @@ class GridGraph:
         if generate:
             self._generate_grid()
 
+    @classmethod
+    def from_cells(cls, cells: frozenset[Vertex]) -> GridGraph:
+        """Build a nonempty sparse shape without allocating its bounding rectangle."""
+        graph = cls(max(x for x, _ in cells) + 1, max(y for _, y in cells) + 1, generate=False)
+        for cell in cells:
+            graph._add_vertex(cell)
+        graph._connect_neighbors()
+        return graph
+
     def _generate_grid(self) -> None:
-        """Generate vertices and edges for a standard m x n grid."""
         for x in range(self.m):
             for y in range(self.n):
                 self._add_vertex((x, y))
+        self._connect_neighbors()
 
-        for x in range(self.m):
-            for y in range(self.n):
-                current = (x, y)
-                if x + 1 < self.m:
-                    self._add_edge(current, (x + 1, y))
-                if y + 1 < self.n:
-                    self._add_edge(current, (x, y + 1))
+    def _connect_neighbors(self) -> None:
+        for x, y in self.vertices:
+            for neighbor in ((x + 1, y), (x, y + 1)):
+                if neighbor in self.vertices:
+                    self._add_edge((x, y), neighbor)
 
     def _add_vertex(self, vertex: Vertex) -> None:
         """Add a vertex to the graph."""

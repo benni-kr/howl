@@ -5,12 +5,16 @@ separately from the actions. No shortcut is ever silently dropped or trusted.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
 from core_engine.certificate import Cell, check_forest
 from core_engine.graph_logic import GridGraph
 from core_engine.small_rank import small_construction
+
+if TYPE_CHECKING:
+    from core_engine.submission import SubmissionTrace
 
 
 class InvalidReplay(ValueError):
@@ -30,6 +34,22 @@ class VerifiedCuts:
     score: int
     parents: Mapping[Cell, Cell | None]
     reconstructed: bool = False
+    cuts: tuple[tuple[Cell, ...], ...] = field(default=(), compare=False)
+
+    def plain_actions(self) -> list[dict]:
+        return [{"t": "c", "v": [list(cell) for cell in cut]} for cut in self.cuts]
+
+
+@dataclass
+class WorkBudget:
+    """Bound component scans shared by the main walk and embedded proofs."""
+
+    remaining: int = 2_000_000
+
+    def charge(self, size: int) -> None:
+        self.remaining -= size
+        if self.remaining < 0:
+            raise InvalidReplay("Replay exceeds the component verification budget")
 
 
 def _parse_cut(action: object, step: int, remaining: int) -> set[Cell]:
@@ -77,6 +97,7 @@ def verify_shape_cuts(
     allow_full_cut: bool = False,
     allow_legacy_singletons: bool = False,
     reconstruct_small_children: bool = False,
+    budget: WorkBudget | None = None,
 ) -> VerifiedCuts:
     """Check a standalone occupied shape, without inherited cost or translation."""
     if not cells or len(cells) > 10_000:
@@ -88,8 +109,7 @@ def verify_shape_cuts(
             or any(type(i) is not int or not 0 <= i < 100 for i in cell)
         ):
             raise InvalidReplay("Invalid shape coordinates")
-    board = GridGraph(max(x for x, _ in cells) + 1, max(y for _, y in cells) + 1)
-    board.apply_cut_set(board.vertices - cells)
+    board = GridGraph.from_cells(cells)
     return _verify(
         board,
         cells,
@@ -98,6 +118,7 @@ def verify_shape_cuts(
         allow_full_cut,
         allow_legacy_singletons,
         reconstruct_small_children,
+        budget=budget,
     )
 
 
@@ -127,21 +148,28 @@ def _verify(
     board: GridGraph,
     cells: frozenset[Cell],
     actions: object,
-    claimed_score: int,
+    claimed_score: int | None,
     allow_full_cut: bool,
     allow_legacy_singletons: bool = False,
     reconstruct_small_children: bool = False,
+    *,
+    trace: "SubmissionTrace | None" = None,
+    budget: WorkBudget | None = None,
 ) -> VerifiedCuts:
+    budget = budget or WorkBudget()
     if any(
         type(switch) is not bool
         for switch in (allow_full_cut, allow_legacy_singletons, reconstruct_small_children)
     ):
         raise InvalidReplay("Expected explicit boolean compatibility switches")
-    if type(claimed_score) is not int or not 1 <= claimed_score <= len(cells):
+    if (trace is None or claimed_score is not None) and (
+        type(claimed_score) is not int or not 1 <= claimed_score <= len(cells)
+    ):
         raise InvalidReplay("Invalid claimed score")
     if not isinstance(actions, list) or len(actions) > len(cells):
         raise InvalidReplay("Invalid action list")
 
+    plain: list[tuple[Cell, ...]] = []
     reconstructed = False
     finished: set[Cell] = set()
     parents: dict[Cell, Cell | None] = {}
@@ -165,8 +193,11 @@ def _verify(
         if finished and _consume_terminal_marker(action, finished):
             continue
         if reconstruct_small_children and isinstance(action, dict) and action.get("t") == "v":
-            _recover_child(action, step, live, parents)
+            plain.extend(_recover_child(action, step, live, parents))
             reconstructed = True
+            continue
+        if trace is not None and isinstance(action, dict) and action.get("t") in ("i", "s", "v"):
+            trace.shortcut(action, step, live, parents, plain, budget)
             continue
         cut = _parse_cut(action, step, len(live))
         target = live.get(next(iter(cut)))
@@ -176,9 +207,13 @@ def _verify(
         if cut == piece.vertices and not allow_full_cut:
             raise InvalidReplay(f"Step {step}: leave at least one cell")
 
+        budget.charge(len(piece.vertices))
+        if trace is not None:
+            trace.record(piece, min(cut), action)
+        plain.append(tuple(sorted(cut)))
         # A simultaneous cut contributes one level per distinct cell. Attach
         # every remaining component below the same deterministic chain.
-        for cell in sorted(cut):
+        for cell in plain[-1]:
             del live[cell]
             parents[cell] = parent
             parent = cell
@@ -188,10 +223,12 @@ def _verify(
 
     if live:
         raise IncompleteReplay(f"{len(live)} cells still require cuts")
+    if trace is not None:
+        trace.resolve(parents, plain, budget)
     score = check_forest(cells, parents)
-    if score != claimed_score:
-        raise InvalidReplay(f"Claimed score {claimed_score} differs from verified score {score}")
-    return VerifiedCuts(score, MappingProxyType(parents), reconstructed)
+    if claimed_score is not None and score != claimed_score:
+        raise InvalidReplay(f"Rank mismatch: claimed {claimed_score}, verified {score}")
+    return VerifiedCuts(score, MappingProxyType(parents), reconstructed, tuple(plain))
 
 
 def _recover_child(
@@ -199,7 +236,7 @@ def _recover_child(
     step: int,
     live: dict[Cell, tuple[GridGraph, Cell | None]],
     parents: dict[Cell, Cell | None],
-) -> None:
+) -> tuple[tuple[Cell, ...], ...]:
     """Reconstruct a historical saved child without trusting its submitted rank.
 
     A proper child of a height-four construction has at most three levels
@@ -220,3 +257,4 @@ def _recover_child(
     for cell, parent in child.parents.items():
         parents[cell] = target[1] if parent is None else parent
         del live[cell]
+    return child.cuts

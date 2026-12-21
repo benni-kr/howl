@@ -260,5 +260,9 @@ def canonicalize_grid_solution(m: int, n: int, cut_sequence: list) -> tuple[int,
         act = dict(norm)
         if "v" in act and isinstance(act["v"], list):
             act["v"] = [[y, x] for x, y in act["v"]]
+        if "image" in act:
+            act["image"] = [[y, x] for x, y in act["image"]]
+        if "proof" in act:
+            act["proof"] = [{"t": "c", "v": [[y, x] for x, y in cut["v"]]} for cut in act["proof"]]
         transposed_seq.append(act)
     return n, m, transposed_seq
