@@ -43,9 +43,10 @@ def password_hash(password: str, salt: bytes) -> bytes:
 
 def privileged_secret(role: str) -> str | None:
     value = os.getenv(PRIVILEGED[role], "")
-    if len(value) < 24 or any(
-        os.getenv(key) == value for other, key in PRIVILEGED.items() if other != role
-    ):
+    # Older checkouts shipped this example value. It passes a length check alone.
+    if value == "your_super_secret_password_here" or len(value.strip()) < 24:
+        return None
+    if any(os.getenv(key) == value for other, key in PRIVILEGED.items() if other != role):
         return None
     return value
 

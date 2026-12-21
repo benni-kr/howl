@@ -62,7 +62,13 @@ def test_no_shared_bearer_or_default_login(client, monkeypatch):
             client.get("/api/leaderboard", headers={"Authorization": "Bearer " + key}).status_code
             == 401
         )
-    for secret in ("", "howl2026", os.environ["EVALUATOR_SECRET"]):
+    for secret in (
+        "",
+        "howl2026",
+        " " * 24,
+        "your_super_secret_password_here",
+        os.environ["EVALUATOR_SECRET"],
+    ):
         monkeypatch.setenv("AUTH_SECRET", secret)
         assert (
             client.post(

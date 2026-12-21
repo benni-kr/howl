@@ -9,7 +9,8 @@ services:
       - key: PYTHON_VERSION
         value: 3.11.9
 
+      - key: HOWL_ORIGINS
+        value: https://howl-lovat.vercel.app
+
       - key: AUTH_SECRET
         generateValue: true
-
-
