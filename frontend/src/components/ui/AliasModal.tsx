@@ -1,110 +1,77 @@
-import React, { useState, useEffect } from "react";
-import { motion } from "framer-motion";
+import React, { useState } from "react";
+import { rename, signOut, useSession } from "../../api/session";
 
-type AliasModalProps = {
-  isOpen: boolean;
-  initialAlias: string | null;
-  onSave: (alias: string) => void;
-  onCancel?: () => void;
-  forceRequired?: boolean;
-};
-
-const AliasModal: React.FC<AliasModalProps> = ({
-  isOpen,
-  initialAlias,
-  onSave,
-  onCancel,
-  forceRequired = false,
-}) => {
-  const [inputValue, setInputValue] = useState(initialAlias || "");
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (isOpen) {
-      setInputValue(initialAlias || "");
-      setErrorMsg(null);
+export default function AliasModal({ onClose }: { onClose: () => void }) {
+  const session = useSession();
+  const [name, setName] = useState(session?.actor.alias ?? "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!session) return null;
+  const { alias, role } = session.actor;
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await rename(name);
+      onClose();
+    } catch {
+      setError("Could not save this name. Try another name or retry later.");
+    } finally {
+      setBusy(false);
     }
-  }, [isOpen, initialAlias]);
-
-  if (!isOpen) return null;
-
-  const handleSave = () => {
-    const trimmed = inputValue.trim();
-    if (forceRequired && !trimmed) {
-      return; // Do not allow saving empty if forced
-    }
-
-    // Alias Blocking
-    const lower = trimmed.toLowerCase();
-    if (lower === "computer" || lower === "god" || lower.includes("alphawolf")) {
-      setErrorMsg("This alias is reserved by the system.");
-      return;
-    }
-
-    setErrorMsg(null);
-    onSave(trimmed);
   };
-
+  async function logout() {
+    setBusy(true);
+    try {
+      await signOut();
+    } catch {
+      setError("Could not sign out. Check your connection and try again.");
+      setBusy(false);
+    }
+  }
   return (
     <div className="modal-overlay">
-      <motion.div
-        className="modal-content"
-        initial={{ opacity: 0, y: 20, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-      >
-        <h2 style={{ margin: 0, fontSize: "1.4rem" }}>
-          {forceRequired ? "Welcome to HOWL" : "Edit Profile"}
-        </h2>
-        <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.95rem" }}>
-          {forceRequired
-            ? "Please enter an alias for the global leaderboard."
-            : "Update your alias for future highscores."}
-        </p>
-
-        <input
-          type="text"
-          className="grid-input"
-          placeholder="Enter your alias..."
-          value={inputValue}
-          onChange={(e) => {
-            setInputValue(e.target.value);
-            if (errorMsg) setErrorMsg(null);
-          }}
-          maxLength={15}
-          autoFocus
-          onKeyDown={(e) => {
-            if (e.key === "Enter") handleSave();
-          }}
-          style={{
-            padding: "12px",
-            fontSize: "1rem",
-            borderColor: errorMsg ? "var(--text-danger)" : undefined,
-          }}
-        />
-        {errorMsg && (
-          <div style={{ color: "var(--text-danger)", fontSize: "0.85rem", marginTop: "8px" }}>
-            {errorMsg}
-          </div>
+      <form className="modal-content" onSubmit={submit} role="dialog" aria-label="Profile">
+        <h2>{alias}</h2>
+        <p>Session ends {new Date(session.expires_at * 1000).toLocaleString()}.</p>
+        {role === "guest" && (
+          <p>
+            Your standings are temporary. Signing out ends competitive credit. Verified replays stay
+            in research.
+          </p>
         )}
-
-        <div className="modal-actions" style={{ justifyContent: "flex-end" }}>
-          {!forceRequired && onCancel && (
-            <button className="btn secondary" type="button" onClick={onCancel}>
-              Cancel
+        {role === "player" && (
+          <>
+            <label htmlFor="alias">Display name</label>
+            <input
+              id="alias"
+              className="grid-input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              pattern="[A-Za-z0-9_\-]{2,20}"
+              title="2–20 letters, digits, underscores or hyphens"
+              maxLength={20}
+              autoFocus
+            />
+            <p>Standings use your current name. Keep signing in with your original username.</p>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <div className="modal-actions">
+          <button className="btn secondary" type="button" disabled={busy} onClick={logout}>
+            Sign out
+          </button>
+          <button className="btn secondary" type="button" onClick={onClose}>
+            Close
+          </button>
+          {role === "player" && (
+            <button className="btn primary" disabled={busy} type="submit">
+              Save
             </button>
           )}
-          <button
-            className="btn primary"
-            type="button"
-            onClick={handleSave}
-            disabled={forceRequired && !inputValue.trim()}
-          >
-            {forceRequired ? "Start Playing" : "Save"}
-          </button>
         </div>
-      </motion.div>
+      </form>
     </div>
   );
-};
-
-export default AliasModal;
+}

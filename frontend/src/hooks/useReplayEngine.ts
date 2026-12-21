@@ -93,31 +93,21 @@ export const useReplayEngine = (
   // The playback stack starts with the Main Run
   const [stack, setStack] = useState<PlaybackContext[]>([]);
 
-  // We sync the initial state dynamically because globalSequence loads asynchronously
+  // A parent link can change the run without unmounting the replay route.
   useEffect(() => {
-    if (stack.length === 0 && cleanGlobalSequence.length > 0) {
-      setStack([
-        {
-          id: "root",
-          title: "Main Run",
-          m: initialM,
-          n: initialN,
-          sequence: cleanGlobalSequence,
-          savedStep: 0,
-        },
-      ]);
-    } else if (
-      stack.length > 0 &&
-      stack[0].sequence.length === 0 &&
-      cleanGlobalSequence.length > 0
-    ) {
-      setStack((prev) => {
-        const newStack = [...prev];
-        newStack[0] = { ...newStack[0], sequence: cleanGlobalSequence, m: initialM, n: initialN };
-        return newStack;
-      });
-    }
-  }, [initialM, initialN, cleanGlobalSequence, stack]);
+    setCurrentStep(0);
+    setIsPlaying(false);
+    setStack([
+      {
+        id: "root",
+        title: "Main Run",
+        m: initialM,
+        n: initialN,
+        sequence: cleanGlobalSequence,
+        savedStep: 0,
+      },
+    ]);
+  }, [initialM, initialN, cleanGlobalSequence]);
 
   const activeContext = useMemo(() => {
     if (stack.length > 0) return stack[stack.length - 1];

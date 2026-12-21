@@ -108,12 +108,12 @@ const LeaderboardPage: React.FC = () => {
   useEffect(() => {
     if (isDrillDown && drillM && drillN) {
       setLoading(true);
-      fetchGridLeaderboard(drillM, drillN).then((data) => {
+      fetchGridLeaderboard(drillM, drillN, solverFilter).then((data) => {
         setGridData(data);
         setLoading(false);
       });
     }
-  }, [isDrillDown, drillM, drillN]);
+  }, [isDrillDown, drillM, drillN, solverFilter]);
 
   useEffect(() => {
     if (activeTab === "matrix") {
@@ -124,7 +124,7 @@ const LeaderboardPage: React.FC = () => {
       });
     } else {
       setLoading(true);
-      fetchTopSolvers(squareOnly, solverFilter).then((data) => {
+      fetchTopSolvers(squareOnly).then((data) => {
         setTopSolvers(data);
         setLoading(false);
       });
@@ -199,13 +199,13 @@ const LeaderboardPage: React.FC = () => {
               className={`btn ${activeTab === "matrix" ? "primary" : "secondary"}`}
               onClick={() => setView("matrix")}
             >
-              The Matrix
+              Research matrix
             </button>
             <button
               className={`btn ${activeTab === "solvers" ? "primary" : "secondary"}`}
               onClick={() => setView("solvers")}
             >
-              Top Solvers
+              Competition
             </button>
           </div>
 
@@ -220,77 +220,77 @@ const LeaderboardPage: React.FC = () => {
               flexWrap: "wrap",
             }}
           >
-            {/* Dropdown 1: Solver Filter (All Players / Only Humans / Only AI) */}
-            <div
-              style={{
-                position: "relative",
-                display: "flex",
-                alignItems: "center",
-                background: "var(--bg-inset)",
-                border: "1px solid var(--border-subtle)",
-                borderRadius: "8px",
-                padding: "0 12px",
-                height: "36px",
-                width: "100%",
-                maxWidth: "200px",
-              }}
-            >
+            {activeTab === "matrix" && (
               <div
                 style={{
-                  fontSize: "14px",
-                  fontWeight: 600,
-                  color: "var(--text-subtle)",
-                  marginRight: "8px",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Players:
-              </div>
-              <div
-                style={{
-                  fontSize: "14px",
-                  fontWeight: 600,
-                  color: "var(--text-main)",
-                  flex: 1,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {SOLVER_LABELS[solverFilter]}
-              </div>
-              <select
-                id="solver-filter-select"
-                value={solverFilter}
-                onChange={(e) => setSolver(e.target.value as SolverFilter)}
-                style={{
-                  position: "absolute",
-                  inset: 0,
+                  position: "relative",
+                  display: "flex",
+                  alignItems: "center",
+                  background: "var(--bg-inset)",
+                  border: "1px solid var(--border-subtle)",
+                  borderRadius: "8px",
+                  padding: "0 12px",
+                  height: "36px",
                   width: "100%",
-                  height: "100%",
-                  opacity: 0,
-                  cursor: "pointer",
-                  appearance: "none",
+                  maxWidth: "200px",
                 }}
               >
-                {VALID_SOLVERS.map((s) => (
-                  <option key={s} value={s}>
-                    {SOLVER_LABELS[s]}
-                  </option>
-                ))}
-              </select>
-              <div
-                style={{
-                  pointerEvents: "none",
-                  marginLeft: "8px",
-                  fontSize: "10px",
-                  color: "var(--text-subtle)",
-                }}
-              >
-                ▼
+                <div
+                  style={{
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    color: "var(--text-subtle)",
+                    marginRight: "8px",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Players:
+                </div>
+                <div
+                  style={{
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    color: "var(--text-main)",
+                    flex: 1,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {SOLVER_LABELS[solverFilter]}
+                </div>
+                <select
+                  id="solver-filter-select"
+                  value={solverFilter}
+                  onChange={(e) => setSolver(e.target.value as SolverFilter)}
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    width: "100%",
+                    height: "100%",
+                    opacity: 0,
+                    cursor: "pointer",
+                    appearance: "none",
+                  }}
+                >
+                  {VALID_SOLVERS.map((s) => (
+                    <option key={s} value={s}>
+                      {SOLVER_LABELS[s]}
+                    </option>
+                  ))}
+                </select>
+                <div
+                  style={{
+                    pointerEvents: "none",
+                    marginLeft: "8px",
+                    fontSize: "10px",
+                    color: "var(--text-subtle)",
+                  }}
+                >
+                  ▼
+                </div>
               </div>
-            </div>
-
+            )}
             {/* Dropdown 2: Metric / Grid dropdown */}
             <div
               style={{
@@ -570,6 +570,10 @@ const LeaderboardPage: React.FC = () => {
             ) : (
               /* ─── Top Solvers View ─── */
               <div style={{ padding: "16px", height: "100%", overflowY: "auto" }}>
+                <p className="muted">
+                  Players and active guests share first place on ties. In-game tools count. Forks
+                  and AI results appear in research.
+                </p>
                 {loading && topSolvers.length === 0 ? (
                   <div style={{ display: "grid", gap: "12px" }}>
                     {[...Array(8)].map((_, i) => (
@@ -611,10 +615,10 @@ const LeaderboardPage: React.FC = () => {
                   <div style={{ display: "grid", gap: "12px" }}>
                     {topSolvers
                       .filter((s) => s.first_places > 0)
-                      .map((solver, idx) => {
-                        const isFirst = idx === 0;
-                        const isSecond = idx === 1;
-                        const isThird = idx === 2;
+                      .map((solver) => {
+                        const isFirst = solver.position === 1;
+                        const isSecond = solver.position === 2;
+                        const isThird = solver.position === 3;
 
                         let borderStyle = "1px solid var(--border-subtle)";
                         let boxShadow = "none";
@@ -656,11 +660,12 @@ const LeaderboardPage: React.FC = () => {
                                       : "var(--text-muted)",
                               }}
                             >
-                              #{idx + 1}
+                              #{solver.position}
                             </div>
                             <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
                               <div style={{ fontSize: "1.1rem", fontWeight: 600 }}>
                                 {solver.solver_name}
+                                {solver.temporary ? " · temporary" : ""}
                               </div>
                               <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
                                 Total Grids Solved: {solver.total_grids}
@@ -755,6 +760,7 @@ const LeaderboardPage: React.FC = () => {
                                     }}
                                   >
                                     {solver.solver_name}
+                                    {solver.temporary ? " · temporary" : ""}
                                   </span>
                                   <span
                                     style={{
@@ -918,21 +924,28 @@ const LeaderboardPage: React.FC = () => {
                           </tr>
                         </thead>
                         <tbody>
-                          {gridData.map((entry, idx) => (
+                          {gridData.map((entry) => (
                             <tr
-                              key={idx}
+                              key={entry.run_id}
                               style={{
                                 borderBottom: "1px solid var(--border-subtle)",
                                 cursor: "pointer",
                               }}
                               onClick={() =>
-                                navigate(`/replay/${drillM}/${drillN}/${entry.solver_name}`)
+                                navigate(
+                                  `/replay/${drillM}/${drillN}/${encodeURIComponent(entry.solver_name)}?run=${entry.run_id}`,
+                                )
                               }
                               className="hover-row"
                             >
                               <td style={{ padding: "12px" }}>#{entry.rank_position}</td>
                               <td style={{ padding: "12px", fontWeight: 600 }}>
-                                {entry.solver_name}
+                                {entry.solver_name}{" "}
+                                <small className="muted">
+                                  {entry.source === "evaluator" ? "AI" : entry.source}
+                                  {entry.assisted ? " · assisted" : ""}
+                                  {entry.parent_id ? " · fork" : ""}
+                                </small>
                               </td>
                               <td style={{ padding: "12px" }}>{entry.achieved_rank}</td>
                               <td

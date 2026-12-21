@@ -26,7 +26,7 @@ import { useStageSize } from "../hooks/useStageSize";
 import type { Vertex, Graph, ShapeHint } from "../state/gameSlice";
 import { selectActivePalette } from "../state/settingsSlice";
 import NewGameModal from "../components/game-page/NewGameModal";
-import { useAlias } from "../hooks/useAlias";
+
 import { GameSidebar } from "../components/game-page/GameSidebar";
 import { OnboardingTooltip } from "../components/ui/OnboardingTooltip";
 
@@ -43,6 +43,7 @@ const GamePage: React.FC = () => {
     futureHistory,
     gridSize,
     cutsApplied,
+    fork,
   } = useSelector((state: RootState) => state.game);
   const settings = useSelector((state: RootState) => state.settings);
   const activePalette = selectActivePalette({ settings });
@@ -101,8 +102,6 @@ const GamePage: React.FC = () => {
       isMounted = false;
     };
   }, [activeGraph, recentCutGraphs, bankedGraphs, checkShapesCached]);
-
-  const { alias: solverName } = useAlias();
 
   const { isExecuting, errorMessage, handleCut: execCut } = useCutExecution();
   const splitView = recentCutGraphs.length > 0 && !isExecuting;
@@ -387,7 +386,7 @@ const GamePage: React.FC = () => {
           cutsApplied={cutsApplied}
           oldTopScore={topScore}
           palette={activePalette}
-          alias={solverName || "Anonymous"}
+          fork={fork}
           onPlayAgain={() => {
             setHasSolved(false);
             setIsNewGameModalOpen(true);

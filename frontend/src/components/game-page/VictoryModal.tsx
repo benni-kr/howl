@@ -4,7 +4,8 @@ import confetti from "canvas-confetti";
 
 import { submitScore } from "../../api/api";
 import type { Palette } from "../../state/settingsSlice";
-import type { CutHistoryAction } from "../../state/gameSlice";
+import { useSession } from "../../api/session";
+import type { Fork, CutHistoryAction } from "../../state/gameSlice";
 
 type VictoryModalProps = {
   rank: number;
@@ -12,13 +13,11 @@ type VictoryModalProps = {
   cutsApplied: CutHistoryAction[];
   oldTopScore: { rank: number; solver_name: string } | null;
   palette: Palette;
-  alias: string;
+  fork?: Fork;
   onPlayAgain: () => void;
   onReviewBoard: () => void;
   onScoreSubmitted?: () => void;
 };
-
-const DEFAULT_SOLVER = "Anonymous";
 
 const VictoryModal = ({
   rank,
@@ -26,11 +25,12 @@ const VictoryModal = ({
   cutsApplied,
   oldTopScore,
   palette,
-  alias,
+  fork,
   onPlayAgain,
   onReviewBoard,
   onScoreSubmitted,
 }: VictoryModalProps) => {
+  const role = useSession()?.actor.role;
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
 
@@ -44,16 +44,13 @@ const VictoryModal = ({
       setMessage(null);
       try {
         if (!submitPromiseRef.current) {
-          const latestAlias = localStorage.getItem("howl_alias") || alias;
-          const submitAlias = latestAlias.trim() || DEFAULT_SOLVER;
-
           submitPromiseRef.current = submitScore(
             gridSize.m,
             gridSize.n,
             rank,
-            submitAlias,
             cutsApplied,
-          ).then(() => submitAlias);
+            fork,
+          ).then((data) => data.solution.solver_name);
         }
 
         const usedAlias = await submitPromiseRef.current;
@@ -61,26 +58,14 @@ const VictoryModal = ({
 
         onScoreSubmitted?.();
 
-        let resultMsg = "";
-        if (!oldTopScore) {
-          resultMsg = `First to solve this grid! Saved as ${usedAlias}`;
-        } else if (rank < oldTopScore.rank) {
-          if (oldTopScore.solver_name === usedAlias) {
-            resultMsg = `You beat your own record! Saved as ${usedAlias}`;
-          } else {
-            resultMsg = `You beat ${oldTopScore.solver_name}'s record! Saved as ${usedAlias}`;
-          }
-        } else if (rank === oldTopScore.rank) {
-          if (oldTopScore.solver_name === usedAlias) {
-            resultMsg = `You matched your own record!`;
-          } else {
-            resultMsg = `You tied with ${oldTopScore.solver_name}'s record!`;
-          }
-        } else {
-          resultMsg = `Score submitted! (The record is ${oldTopScore.rank})`;
-        }
-
-        setMessage(resultMsg);
+        const credit = fork
+          ? "Fork saved for research."
+          : role === "guest"
+            ? "Guest credit ends at sign-out or session expiry."
+            : role === "player"
+              ? "Saved to your player account."
+              : "Saved for research.";
+        setMessage(`Verified for ${usedAlias}. ${credit}`);
         setStatus("success");
       } catch (error) {
         if (!mounted) return;
@@ -94,9 +79,8 @@ const VictoryModal = ({
     return () => {
       mounted = false;
     };
-  }, [gridSize.m, gridSize.n, rank, alias, cutsApplied, oldTopScore, onScoreSubmitted]);
+  }, [gridSize.m, gridSize.n, rank, role, fork, cutsApplied, onScoreSubmitted]);
 
-  const isNewRecord = !oldTopScore || rank < oldTopScore.rank;
   const rankColorHex = "#" + palette.highlight.toString(16).padStart(6, "0");
 
   // Capture palette hex codes once to avoid re-running on every render
@@ -143,7 +127,7 @@ const VictoryModal = ({
           transition={{ delay: 0.4, type: "spring", stiffness: 300 }}
           style={{ textAlign: "center", fontSize: "2rem", marginBottom: "8px" }}
         >
-          {isNewRecord ? "🎉 New Record! 🎉" : "🎉 Victory! 🎉"}
+          🎉 Victory! 🎉
         </motion.h2>
 
         <div

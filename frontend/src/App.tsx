@@ -14,69 +14,16 @@ import LoginPage from "./pages/LoginPage";
 import ReplayPage from "./pages/ReplayPage";
 import IssuesPage from "./pages/IssuesPage";
 
-import { useState } from "react";
-import { WolfLogo } from "./components/ui/WolfLogo";
-import { login } from "./api/api";
+import { useSession } from "./api/session";
 import "./styles/styles.css";
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
-  const [isVerifying, setIsVerifying] = useState<boolean>(() => {
-    const params = new URLSearchParams(window.location.search);
-    return Boolean(params.get("access") || params.get("token"));
-  });
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const accessKey = params.get("access") || params.get("token");
-
-    if (accessKey) {
-      login("guest", accessKey).then((success) => {
-        if (success) {
-          // Clean the access key from the URL without triggering a page reload
-          const url = new URL(window.location.href);
-          url.searchParams.delete("access");
-          url.searchParams.delete("token");
-          window.history.replaceState(
-            {},
-            document.title,
-            url.pathname + (url.search ? url.search : "") + url.hash,
-          );
-        }
-        setIsVerifying(false);
-      });
-    }
-  }, []);
-
-  if (isVerifying) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          height: "100vh",
-          background: "var(--bg-main)",
-        }}
-      >
-        <div style={{ color: "var(--logo-color)", animation: "pulse 1.5s infinite" }}>
-          <WolfLogo size={64} />
-        </div>
-        <p style={{ marginTop: "16px", color: "var(--text-muted)", fontSize: "0.95rem" }}>
-          Entering HOWL...
-        </p>
-      </div>
-    );
-  }
-
-  const token = localStorage.getItem("howl_auth_token");
-  if (!token) {
-    return <Navigate to="/login" replace />;
-  }
-  return <>{children}</>;
+  const session = useSession();
+  return session ? <>{children}</> : <LoginPage />;
 };
 
 const App: React.FC = () => {
+  const signedIn = !!useSession();
   const settings = useSelector((state: RootState) => state.settings);
 
   // Sync theme mode to document element
@@ -118,7 +65,7 @@ const App: React.FC = () => {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/login" element={signedIn ? <Navigate to="/" replace /> : <LoginPage />} />
         <Route
           path="/"
           element={

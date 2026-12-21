@@ -3,7 +3,8 @@ import test from "node:test";
 import catalog from "../src/utils/gridBounds.json";
 import { boundGap, getLowerBound, MAX_GRID_SIDE } from "../src/utils/gridBoundLookup";
 import examples from "../../fixtures/replays.json";
-import { compactSequence, decompactSequence } from "../src/api/api";
+import { signIn, signOut, cleanLink } from "../src/api/session";
+import { compactSequence, decompactSequence, submitScore, submitIssue } from "../src/api/api";
 import { sanitizeCutSequence } from "../src/hooks/useReplayEngine";
 import { executeCutLocal, buildGridGraph } from "../src/utils/graphUtils";
 import { findImage, isSubgraphOf } from "../src/utils/subgraphUtils";
@@ -190,4 +191,57 @@ test("saved proof and copy image survive Redux, undo and replay serialization", 
       ),
     /evidence/,
   );
+});
+
+test("links discard credentials and keep replay IDs", () => {
+  const url = new URL("https://howl.invalid/replay/3/1/A?access=private&token=private&run=15");
+  assert.equal(cleanLink(url), false);
+  assert.equal(url.search, "?run=15");
+  for (const query of ["guest=1", "access=howl-guest"]) {
+    const link = new URL("https://howl.invalid/?" + query);
+    assert.equal(cleanLink(link), true);
+    assert.equal(link.search, "");
+  }
+});
+
+test("only the session identifies the reporter and solver", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith("/auth/guest"))
+      return Response.json({ actor: { role: "guest", alias: "Guest-example" }, token: "opaque" });
+    return Response.json({});
+  });
+  await signIn("guest");
+  const fork = { parent_id: 7, prefix_steps: 1 };
+  await submitScore(
+    3,
+    1,
+    3,
+    decompactSequence([
+      { t: "c", v: [[0, 0]] },
+      { t: "c", v: [[1, 0]] },
+    ]),
+    fork,
+  );
+  await submitIssue("Bug", "Report", null);
+  await signOut();
+  assert.equal(calls[0].init.body, undefined);
+  for (const { url, init } of calls.slice(1)) {
+    assert.equal(init.headers.get("Authorization"), "Bearer opaque");
+    assert.equal(url.includes("opaque"), false);
+    assert.equal(init.redirect, "error");
+  }
+  const score = JSON.parse(calls[1].init.body);
+  assert.deepEqual(score.fork, fork);
+  assert.equal("solver_name" in score, false);
+  assert.equal("created_by" in JSON.parse(calls[2].init.body), false);
+  assert.equal(calls[3].url, "/api/auth/logout");
+});
+
+test("starting a fresh grid clears fork attribution", () => {
+  const initial = game(undefined, initializeGame({ m: 3, n: 1 }));
+  const fork = { parent_id: 1, prefix_steps: 1 };
+  const reset = game({ ...initial, fork }, initializeGame({ m: 4, n: 1 }));
+  assert.equal(reset.fork, undefined);
 });

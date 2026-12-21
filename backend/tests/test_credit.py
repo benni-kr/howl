@@ -68,13 +68,21 @@ def test_ties_transpose_and_review(client):
     transposed = PATH | {"m": 1, "n": 3, "cut_sequence": [{"t": "c", "v": [[0, 1]]}]}
     assert client.post(SUBMIT, json=transposed, headers=alice).json()["run_id"] == run
     assert client.post(SUBMIT, json=PATH, headers=bob).status_code == 200
+    assert [s["position"] for s in client.get(TOP, headers=bob).json()] == [1, 1]
+    assert client.get(MATRIX, headers=bob).json()[0]["mine"]
     assert client.post(SUBMIT, json=SQUARE, headers=alice).status_code == 200
     assert (
         client.patch("/api/auth/alias", headers=alice, json={"alias": "Raven"}).status_code == 200
     )
     assert [s["first_places"] for s in client.get(TOP, headers=alice).json()] == [2, 1]
     assert client.get(TOP + "?square_only=true", headers=alice).json() == [
-        {"solver_name": "Raven", "temporary": False, "first_places": 1, "total_grids": 1}
+        {
+            "solver_name": "Raven",
+            "position": 1,
+            "temporary": False,
+            "first_places": 1,
+            "total_grids": 1,
+        }
     ]
     assert [s["rank_position"] for s in client.get(GRID, headers=bob).json()] == [1, 1]
     assert client.get(MATRIX, headers=bob).json()[-1]["ties"] == 2

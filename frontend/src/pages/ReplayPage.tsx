@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useRef } from "react";
 import "./ReplayPage.css";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useSearchParams, useParams, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { fetchTopScore } from "../api/api";
+import { fetchTopScore, type TopScoreResponse } from "../api/api";
 import { forkGame, GameState } from "../state/gameSlice";
 import PixiVisualizer from "../components/game-page/PixiVisualizer";
 import { RootState } from "../state/store";
@@ -19,6 +19,9 @@ import { CutHistoryAction } from "../state/gameSlice";
 export default function ReplayPage() {
   const { m, n, solverName } = useParams();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const runId = params.get("run");
+  const [record, setRecord] = useState<TopScoreResponse | null>(null);
   const dispatch = useDispatch();
   const settings = useSelector((state: RootState) => state.settings);
   const activePalette = selectActivePalette({ settings });
@@ -41,11 +44,15 @@ export default function ReplayPage() {
   const engine = useReplayEngine(actualM, actualN, globalSequence);
 
   useEffect(() => {
+    let active = true;
+    setError(null);
     if (mNum > 0 && nNum > 0 && solverName) {
       setLoading(true);
-      fetchTopScore(mNum, nNum, solverName)
+      fetchTopScore(mNum, nNum, solverName, runId)
         .then((data) => {
+          if (!active) return;
           if (data && data.cut_sequence) {
+            setRecord(data);
             setGlobalSequence(data.cut_sequence);
             setRank(data.rank);
             if (data.m) setActualM(data.m);
@@ -56,11 +63,15 @@ export default function ReplayPage() {
           setLoading(false);
         })
         .catch((err) => {
+          if (!active) return;
           setError(err.message);
           setLoading(false);
         });
     }
-  }, [mNum, nNum, solverName]);
+    return () => {
+      active = false;
+    };
+  }, [mNum, nNum, solverName, runId]);
 
   const [isFetchingDive, setIsFetchingDive] = useState(false);
   const [diveError, setDiveError] = useState<string | null>(null);
@@ -137,7 +148,14 @@ export default function ReplayPage() {
     }
   };
 
+  const canFork =
+    record &&
+    record.source !== "legacy" &&
+    engine.currentStep > 0 &&
+    engine.currentStep < globalSequence.length &&
+    !!engine.boardState.activeGraph;
   const handleFork = () => {
+    if (!canFork) return;
     // Combine all current open graphs
     const allGraphs = [
       ...(engine.boardState.activeGraph ? [engine.boardState.activeGraph] : []),
@@ -161,6 +179,7 @@ export default function ReplayPage() {
     const newBanked = allGraphs.filter((_, i) => i !== selectedIndex);
 
     const forkedState: GameState = {
+      fork: { parent_id: record.id, prefix_steps: engine.boardState.cutsApplied.length },
       activeGraph: newActive,
       bankedGraphs: newBanked,
       recentCutGraphs: [], // Cleared to bypass the select screen
@@ -196,8 +215,25 @@ export default function ReplayPage() {
               Replay: {mNum} &times; {nNum}
             </h2>
             <div className="muted">
-              Solver: <strong className="replay-title-highlight">{solverName}</strong> &bull; Rank:{" "}
-              <strong>{rank}</strong>
+              Solver: <strong className="replay-title-highlight">{record?.solver_name}</strong>{" "}
+              &bull; Rank: <strong>{rank}</strong>
+              {record?.source === "legacy"
+                ? " · Historical replay, unverified"
+                : record?.assisted
+                  ? " · Assisted"
+                  : ""}
+              {record?.parent_id && (
+                <>
+                  {" "}
+                  · Forked from{" "}
+                  <Link
+                    to={`/replay/${actualM}/${actualN}/${encodeURIComponent(record.parent_alias ?? "parent")}?run=${record.parent_id}`}
+                  >
+                    {record.parent_alias}
+                  </Link>{" "}
+                  after {record.prefix_steps} steps
+                </>
+              )}
             </div>
           </div>
           <div className="replay-header-row">
@@ -205,16 +241,11 @@ export default function ReplayPage() {
               <button
                 className="btn primary"
                 onClick={handleFork}
-                disabled={engine.boardState.activeGraph === null}
-                style={
-                  engine.boardState.activeGraph === null
-                    ? { opacity: 0.5, cursor: "not-allowed" }
-                    : {}
-                }
+                disabled={!canFork}
                 title={
-                  engine.boardState.activeGraph === null
-                    ? "Cannot fork a completed run"
-                    : "Fork this run"
+                  canFork
+                    ? "Continue as a research fork"
+                    : "Choose an intermediate step of a verified replay"
                 }
               >
                 Fork Run

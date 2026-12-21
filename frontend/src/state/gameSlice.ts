@@ -63,7 +63,9 @@ export interface GameHistoryEntry {
   cutsApplied: CutHistoryAction[];
 }
 
+export type Fork = { parent_id: number; prefix_steps: number };
 export interface GameState {
+  fork?: Fork;
   activeGraph: Graph | null;
   bankedGraphs: Graph[];
   recentCutGraphs: Graph[];
@@ -175,6 +177,7 @@ const gameSlice = createSlice({
       state.maxRank = 0;
       state.gridSize = { m, n };
       state.cutsApplied = [];
+      delete state.fork;
     },
     /**
      * Apply a cut result from the backend to the active graph.

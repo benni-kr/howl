@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { MatrixCellData } from "../../api/api";
-import { useAlias } from "../../hooks/useAlias";
+
 import { boundGap, getLowerBound, MAX_GRID_SIDE as MAX } from "../../utils/gridBoundLookup";
 import * as math from "mathjs";
 
@@ -31,7 +31,6 @@ const MatrixView: React.FC<MatrixViewProps> = ({
   customFormula = "",
   solverFilter = "all",
 }) => {
-  const { alias } = useAlias();
   const tooltipRef = React.useRef<HTMLDivElement>(null);
   const [hiddenCols, setHiddenCols] = React.useState(0);
 
@@ -72,14 +71,7 @@ const MatrixView: React.FC<MatrixViewProps> = ({
         if (titleEl) titleEl.innerText = `Grid: ${m} × ${n}`;
         if (rankEl) rankEl.innerText = cellRender.minRank.toString();
         if (lbEl) lbEl.innerText = cellRender.lowerBound.toString();
-        if (solverEl) {
-          if (cellRender.isAi) {
-            solverEl.innerHTML = `${cellRender.solver} <span style="font-size: 10px; background: rgba(99, 102, 241, 0.25); color: #818cf8; padding: 1px 5px; border-radius: 4px; font-weight: 600; margin-left: 4px;">🤖 AI</span>`;
-          } else {
-            solverEl.innerText = cellRender.solver;
-          }
-        }
-
+        if (solverEl) solverEl.textContent = cellRender.solver;
         if (metricWrapEl && metricEl) {
           if (cellRender.metricValue !== null) {
             metricWrapEl.style.display = "block";
@@ -151,7 +143,7 @@ const MatrixView: React.FC<MatrixViewProps> = ({
       }
     } else if (mode === "top_solver") {
       content = cellData.solver_name.substring(0, 3).toUpperCase();
-      if (alias && cellData.solver_name.trim().toLowerCase() === alias.trim().toLowerCase()) {
+      if (cellData.mine) {
         bgColor = "var(--tile-selected)";
         color = "#fff";
       }
@@ -287,11 +279,7 @@ const MatrixView: React.FC<MatrixViewProps> = ({
       color = "#ffffff";
     }
 
-    const isAi = Boolean(
-      cellData.is_ai ||
-      cellData.solver_name.toLowerCase().includes("alphawolf") ||
-      cellData.solver_name.toLowerCase().includes("computer"),
-    );
+    const isAi = cellData.is_ai;
 
     return {
       content,
@@ -302,7 +290,10 @@ const MatrixView: React.FC<MatrixViewProps> = ({
       lowerBound,
       metricValue,
       minRank: cellData.min_rank,
-      solver: cellData.solver_name,
+      solver:
+        cellData.ties > 1
+          ? `${cellData.solver_name} + ${cellData.ties - 1} tied`
+          : cellData.solver_name,
       isAi,
     };
   };
