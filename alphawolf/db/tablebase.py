@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from backend.run_record import record_evaluation
 from core_engine.cut_verifier import verify_shape_cuts
 from core_engine.hashing import generate_canonical_data
 from core_engine.optimality import Evidence, assess_stored, assess_subgraph, decode_sequence
@@ -233,6 +234,7 @@ def upsert_grid_solution(
 def _persist(solution: VerifiedSubmission, solver_name: str):
     with closing(get_db_connection(write=True)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
+        solver_name=record_evaluation(conn,solution,solver_name)
         for key, data in solution.discoveries.items():
             _write_shape(conn, key, data["shape_str"], data["rank"], data["sequence"], solver_name)
         conn.execute(

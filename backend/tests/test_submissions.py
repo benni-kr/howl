@@ -23,9 +23,7 @@ def coords(*xs):
 
 
 def submit(client, **changes):
-    payload = dict(
-        m=3, n=1, achieved_rank=2, solver_name="fixture", cut_sequence=[{"t": "c", "v": coords(1)}]
-    )
+    payload = dict(m=3, n=1, achieved_rank=2, cut_sequence=[{"t": "c", "v": coords(1)}])
     return post(client, "submit_solution", payload | changes)
 
 
@@ -33,7 +31,7 @@ def inventory(tmp_path):
     with closing(sqlite3.connect(tmp_path / "api.db")) as db:
         return [
             db.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
-            for table in ("grid_solutions", "subgraph_dictionary")
+            for table in ("grid_solutions", "subgraph_dictionary", "verified_runs")
         ]
 
 
@@ -82,6 +80,7 @@ def test_reuse_survives_removal_of_the_source_record(client, tmp_path):
     result = submit(client, m=7, achieved_rank=3, cut_sequence=moves)
     assert result.status_code == 200
     assert result.json()["solution"]["cut_sequence"] == moves
+    assert result.json()["solution"]["assisted"] is True
     with closing(sqlite3.connect(tmp_path / "api.db")) as db:
         stored = db.execute("SELECT cut_sequence FROM grid_solutions WHERE m=7").fetchone()[0]
     assert verify_submission(7, 1, json.loads(stored), claimed_score=3).score == 3

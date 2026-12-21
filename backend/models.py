@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from sqlalchemy import JSON, Boolean, DateTime, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
-from backend.database import Base
+from backend.base import Base
 
 
 class GridSolution(Base):
@@ -81,3 +81,35 @@ class LoginSession(Base):
     actor_id: Mapped[str]
     role: Mapped[str]
     expires_at: Mapped[int] = mapped_column(index=True)
+
+
+class VerifiedRun(Base):
+    """Append-only full replays. The mutable grid_solutions cache is never a source of credit."""
+
+    __tablename__ = "verified_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(unique=True)
+    actor_id: Mapped[str] = mapped_column(index=True)
+    role: Mapped[str]
+    alias: Mapped[str]
+    assisted: Mapped[bool]
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("verified_runs.id"))
+    prefix_steps: Mapped[int]
+    rules: Mapped[str]
+    m: Mapped[int]
+    n: Mapped[int]
+    rank: Mapped[int]
+    cut_sequence: Mapped[list] = mapped_column(JSON)
+    created_at = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+
+class CreditDecision(Base):
+    """A private review history, separate from immutable mathematical evidence."""
+
+    __tablename__ = "credit_decisions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[str] = mapped_column(index=True)
+    held: Mapped[bool]
+    reason: Mapped[str]
+    reviewer: Mapped[str]
+    created_at = mapped_column(DateTime, server_default=func.now(), nullable=False)

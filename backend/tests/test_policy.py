@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from backend.main import app
 from backend.models import Issue
 from backend.services import notification_service as notifications
 from backend.services.request_policy import RequestPolicy
@@ -24,7 +25,7 @@ def test_preflight_limits_and_errors(client):
 
 
 def test_window_is_per_client_and_expires():
-    policy = RequestPolicy(None)
+    policy = RequestPolicy(app)
     with patch("backend.services.request_policy.time.monotonic", side_effect=[0, 59, 59, 60]):
         assert policy.permitted("a", "auth", 1)
         assert not policy.permitted("a", "auth", 1)

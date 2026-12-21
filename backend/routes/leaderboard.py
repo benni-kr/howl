@@ -1,248 +1,95 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy import case, func, or_
-from sqlalchemy.orm import Session
+"""Research records include every verified source. Competition applies separate credit rules."""
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session, defer
 
 from backend.database import get_db
-from backend.models import GridSolution
-from backend.schemas import SolutionResponse
-from backend.services.identity import Actor, verify_token
+from backend.models import CreditDecision
+from backend.models import VerifiedRun as Run
+from backend.schemas import Review, SolutionResponse
+from backend.services.identity import Actor, require, verify_token
+from backend.services.standings import Filter, best_runs, present
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(verify_token)])
+moderator = require("admin")
 
 
 @router.get("", response_model=list[SolutionResponse])
-def get_leaderboard(
-    actor: Actor = Depends(verify_token), db: Session = Depends(get_db)
-) -> list[GridSolution]:
-    return db.query(GridSolution).order_by(GridSolution.m.asc(), GridSolution.n.asc()).all()
-
-
-def is_ai_name(name: str) -> bool:
-    if not name:
-        return False
-    n = name.lower()
-    return "alphawolf" in n or "computer" in n
-
-
-AI_FILTER = or_(
-    GridSolution.solver_name.ilike("%alphawolf%"),
-    GridSolution.solver_name.ilike("%computer%"),
-)
+def get_leaderboard(db: Session = Depends(get_db)):
+    return [present(db, r, name) for r, name in best_runs(db)]
 
 
 @router.get("/matrix")
-def get_matrix_leaderboard(
-    solver_type: str = "all",
-    actor: Actor = Depends(verify_token),
-    db: Session = Depends(get_db),
-):
-    """
-    Returns the best records for grids up to 100×100.
-    Groups (m, n) and (n, m) as the same canonical grid and returns
-    a flat list of {m, n, min_rank, solver_name, is_optimal, is_ai}.
-    solver_type: 'all' | 'humans' | 'ai'
-    """
-    canonical_m = case(
-        (GridSolution.m >= GridSolution.n, GridSolution.m), else_=GridSolution.n
-    ).label("canonical_m")
-
-    canonical_n = case(
-        (GridSolution.m >= GridSolution.n, GridSolution.n), else_=GridSolution.m
-    ).label("canonical_n")
-
-    # Subquery: best rank per canonical grid
-    min_ranks_query = (
-        db.query(
-            canonical_m,
-            canonical_n,
-            func.min(GridSolution.rank).label("min_rank"),
-        )
-        .filter(GridSolution.m <= 100)
-        .filter(GridSolution.n <= 100)
-    )
-
-    results_query = db.query(GridSolution)
-
-    if solver_type == "humans":
-        min_ranks_query = min_ranks_query.filter(~AI_FILTER)
-        results_query = results_query.filter(~AI_FILTER)
-    elif solver_type == "ai":
-        min_ranks_query = min_ranks_query.filter(AI_FILTER)
-        results_query = results_query.filter(AI_FILTER)
-
-    min_ranks = min_ranks_query.group_by("canonical_m", "canonical_n").subquery()
-
-    # Join back to get solver details for the best rank.
-    results = (
-        results_query.join(
-            min_ranks,
-            (
-                case(
-                    (GridSolution.m >= GridSolution.n, GridSolution.m),
-                    else_=GridSolution.n,
-                )
-                == min_ranks.c.canonical_m
+def get_matrix_leaderboard(solver_type: Filter = "all", db: Session = Depends(get_db)):
+    matrix = {}
+    for run, name in best_runs(db, solver_type).options(defer(Run.cut_sequence)):
+        key = (run.m, run.n)
+        if key not in matrix:
+            matrix[key] = dict(
+                m=run.m,
+                n=run.n,
+                min_rank=run.rank,
+                solver_name=name,
+                is_optimal=False,
+                is_ai=run.role == "evaluator",
+                run_id=run.id,
+                ties=1,
             )
-            & (
-                case(
-                    (GridSolution.m >= GridSolution.n, GridSolution.n),
-                    else_=GridSolution.m,
-                )
-                == min_ranks.c.canonical_n
-            )
-            & (GridSolution.rank == min_ranks.c.min_rank),
-        )
-        .order_by(GridSolution.created_at.asc())
-        .all()
-    )
-
-    # De-duplicate ties — keep only the earliest submission per canonical grid.
-    matrix_map = {}
-    for r in results:
-        key = (max(r.m, r.n), min(r.m, r.n))
-        if key not in matrix_map:
-            matrix_map[key] = {
-                "m": key[0],
-                "n": key[1],
-                "min_rank": r.rank,
-                "solver_name": r.solver_name,
-                "is_optimal": False,
-                "is_ai": is_ai_name(r.solver_name),
-            }
-
-    return list(matrix_map.values())
+        elif run.rank == matrix[key]["min_rank"]:
+            matrix[key]["ties"] += 1
+    return list(matrix.values())
 
 
 @router.get("/top_solvers")
-def get_top_solvers(
-    solver_type: str = "all",
-    square_only: bool = False,
-    actor: Actor = Depends(verify_token),
-    db: Session = Depends(get_db),
-):
-    """
-    Returns a list of players ranked by the total number of "First Place" records
-    they hold.  All first places count, even ties.
-    Groups (m, n) and (n, m) as the same canonical grid.
-    solver_type: 'all' | 'humans' | 'ai'
-    """
-    canonical_m = case(
-        (GridSolution.m >= GridSolution.n, GridSolution.m), else_=GridSolution.n
-    ).label("canonical_m")
-
-    canonical_n = case(
-        (GridSolution.m >= GridSolution.n, GridSolution.n), else_=GridSolution.m
-    ).label("canonical_n")
-
-    query = db.query(
-        canonical_m,
-        canonical_n,
-        func.min(GridSolution.rank).label("min_rank"),
-    )
-    if square_only:
-        query = query.filter(GridSolution.m == GridSolution.n)
-
-    results_query = db.query(GridSolution)
-
-    if solver_type == "humans":
-        query = query.filter(~AI_FILTER)
-        results_query = results_query.filter(~AI_FILTER)
-    elif solver_type == "ai":
-        query = query.filter(AI_FILTER)
-        results_query = results_query.filter(AI_FILTER)
-
-    min_ranks = query.group_by("canonical_m", "canonical_n").subquery()
-
-    results = (
-        results_query.join(
-            min_ranks,
-            (
-                case(
-                    (GridSolution.m >= GridSolution.n, GridSolution.m),
-                    else_=GridSolution.n,
-                )
-                == min_ranks.c.canonical_m
-            )
-            & (
-                case(
-                    (GridSolution.m >= GridSolution.n, GridSolution.n),
-                    else_=GridSolution.m,
-                )
-                == min_ranks.c.canonical_n
-            )
-            & (GridSolution.rank == min_ranks.c.min_rank),
+def get_top_solvers(square_only: bool = False, db: Session = Depends(get_db)):
+    totals = {}
+    best = {}
+    rows = best_runs(db, competition=True, square_only=square_only).options(defer(Run.cut_sequence))
+    for run, name in rows:
+        row = totals.setdefault(
+            run.actor_id,
+            dict(solver_name=name, first_places=0, total_grids=0, temporary=run.role == "guest"),
         )
-        .order_by(GridSolution.created_at.asc())
-        .all()
+        row["total_grids"] += 1
+        if run.rank == best.setdefault((run.m, run.n), run.rank):
+            row["first_places"] += 1
+    return sorted(
+        totals.values(),
+        key=lambda row: (-row["first_places"], -row["total_grids"], row["solver_name"].lower()),
     )
-
-    # De-duplicate ties — keep only the earliest submission per canonical grid.
-    matrix_map = {}
-    for r in results:
-        key = (max(r.m, r.n), min(r.m, r.n))
-        if key not in matrix_map:
-            matrix_map[key] = r.solver_name
-
-    counts: dict[str, int] = {}
-    for solver_name in matrix_map.values():
-        counts[solver_name] = counts.get(solver_name, 0) + 1
-
-    # Fetch total grids solved per user
-    total_grids_query = db.query(
-        GridSolution.solver_name, func.count(GridSolution.id).label("total_grids")
-    )
-    if solver_type == "humans":
-        total_grids_query = total_grids_query.filter(~AI_FILTER)
-    elif solver_type == "ai":
-        total_grids_query = total_grids_query.filter(AI_FILTER)
-
-    solver_total_grids = total_grids_query.group_by(GridSolution.solver_name).all()
-    total_grids_map = {row.solver_name: row.total_grids for row in solver_total_grids}
-
-    # Ensure all solvers with at least 1 grid solved are included
-    for solver_name in total_grids_map:
-        if solver_name not in counts:
-            counts[solver_name] = 0
-
-    sorted_solvers = sorted(
-        counts.items(), key=lambda x: (x[1], total_grids_map.get(x[0], 0)), reverse=True
-    )
-    return [
-        {
-            "solver_name": s[0],
-            "first_places": s[1],
-            "total_grids": total_grids_map.get(s[0], 0),
-        }
-        for s in sorted_solvers
-    ]
 
 
 @router.get("/grid/{m}/{n}")
 def get_grid_leaderboard(
-    m: int, n: int, actor: Actor = Depends(verify_token), db: Session = Depends(get_db)
+    m: int, n: int, solver_type: Filter = "all", db: Session = Depends(get_db)
 ):
-    """
-    Drill-down view: returns all solutions for a specific canonical grid.
-    Queries both (m, n) and (n, m) orientations.
-    """
-    results = (
-        db.query(GridSolution)
-        .filter(
-            or_(
-                (GridSolution.m == m) & (GridSolution.n == n),
-                (GridSolution.m == n) & (GridSolution.n == m),
-            )
-        )
-        .order_by(GridSolution.rank.asc(), GridSolution.created_at.asc())
-        .limit(50)
-        .all()
-    )
+    rows = best_runs(db, solver_type, board=(m, n)).options(defer(Run.cut_sequence)).limit(50)
+    positions = {}
     return [
-        {
-            "rank_position": i + 1,
-            "solver_name": r.solver_name,
-            "achieved_rank": r.rank,
-            "created_at": r.created_at,
-        }
-        for i, r in enumerate(results)
+        dict(
+            rank_position=positions.setdefault(run.rank, i),
+            solver_name=name,
+            achieved_rank=run.rank,
+            created_at=run.created_at,
+            run_id=run.id,
+            source=run.role,
+            assisted=run.assisted,
+            parent_id=run.parent_id,
+        )
+        for i, (run, name) in enumerate(rows, 1)
     ]
+
+
+@router.post("/review/{run_id}", status_code=204)
+def review_credit(
+    run_id: int, review: Review, actor: Actor = Depends(moderator), db: Session = Depends(get_db)
+):
+    run = db.get(Run, run_id)
+    if not run or run.role not in ("guest", "player"):
+        raise HTTPException(404, "Unknown competitor")
+    db.add(
+        CreditDecision(
+            actor_id=run.actor_id, held=review.held, reason=review.reason, reviewer=actor.id
+        )
+    )
+    db.commit()

@@ -24,7 +24,10 @@ def test_gatekeeper_accepts_valid_solution(isolated_db):
     cursor = conn.cursor()
     cursor.execute("SELECT m, n, rank, solver_name FROM grid_solutions WHERE m = 3 AND n = 1")
     row = cursor.fetchone()
-    assert row == (3, 1, 2, "alphawolf")
+    assert row == (3, 1, 2, "ai:alphawolf")
+    assert cursor.execute("SELECT role,actor_id,rank FROM verified_runs").fetchall() == [
+        ("evaluator", "ai:alphawolf", 2)
+    ]
 
     cursor.execute("SELECT COUNT(*) FROM subgraph_dictionary")
     count = cursor.fetchone()[0]
@@ -118,7 +121,7 @@ def test_alpha_rejects_unsupported_shortcuts_and_partial_writes(isolated_db):
             "CREATE TRIGGER reject_grid BEFORE INSERT ON grid_solutions BEGIN SELECT RAISE(ABORT, 'no'); END"
         )
         assert not tb.validate_and_upsert_solution(3, 1, 2, [{"t": "c", "v": [[1, 0]]}])
-        for table in ["grid_solutions", "subgraph_dictionary"]:
+        for table in ["grid_solutions", "subgraph_dictionary", "verified_runs"]:
             assert db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
 
 
@@ -141,5 +144,24 @@ def test_pinned_shape_survives_tablebase_change(isolated_db, monkeypatch):
     assert tb.verify_training_result(7, 1, 3, [(None, 3, moves)], "other")
     with closing(sqlite3.connect(isolated_db)) as db:
         assert db.execute(
-            "SELECT COUNT(*) FROM grid_solutions WHERE solver_name='other'"
+            "SELECT COUNT(*) FROM grid_solutions WHERE solver_name='ai:other'"
         ).fetchone() == (0,)
+
+
+def test_standalone_upgrade_preserves_legacy_alias(isolated_db):
+    from contextlib import closing
+
+    with closing(sqlite3.connect(isolated_db)) as db, db:
+        db.execute("DROP TABLE verified_runs")
+        db.execute(
+            "INSERT INTO grid_solutions(m,n,rank,solver_name,cut_sequence) VALUES(3,1,3,'old','[]')"
+        )
+    for _ in range(2):
+        tb.upsert_grid_solution(3, 1, 2, [{"t": "c", "v": [[1, 0]]}], "old")
+    with closing(sqlite3.connect(isolated_db)) as db:
+        assert db.execute("SELECT actor_id,role,rank FROM verified_runs").fetchall() == [
+            ("ai:old", "evaluator", 2)
+        ]
+        assert db.execute("SELECT rank FROM grid_solutions WHERE solver_name='old'").fetchone() == (
+            3,
+        )

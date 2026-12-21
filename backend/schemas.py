@@ -28,6 +28,16 @@ class AliasRequest(RequestBody):
     alias: str = Field(pattern=r"^[a-zA-Z0-9_-]{2,20}$")
 
 
+class Fork(RequestBody):
+    parent_id: int = Field(ge=1, le=2147483647)
+    prefix_steps: int = Field(ge=1, le=10000)
+
+
+class Review(RequestBody):
+    held: bool
+    reason: str = Field(min_length=1, max_length=500, pattern=r"\S")
+
+
 class SolutionCreate(BaseModel):
     """Keep action objects uncoerced for the shared verifier."""
 
@@ -35,7 +45,7 @@ class SolutionCreate(BaseModel):
     m: int = Field(ge=1, le=100)
     n: int = Field(ge=1, le=100)
     achieved_rank: int = Field(ge=1, le=10_000)
-    solver_name: str
+    fork: Fork | None = None
     cut_sequence: list = Field(max_length=10_000)
 
 
@@ -48,9 +58,16 @@ class SolutionResponse(BaseModel):
     rank: int
     solver_name: str
     cut_sequence: Any
+    source: str = "legacy"
+    assisted: bool | None = None
+    parent_id: int | None = None
+    parent_alias: str | None = None
+    prefix_steps: int = 0
+    submitted_as: str | None = None
 
 
 class SubmitResponse(BaseModel):
+    run_id: int
     updated: bool
     solution: SolutionResponse
 

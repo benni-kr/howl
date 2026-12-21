@@ -11,7 +11,6 @@ def test_submit_solution_success(player):
             "m": 2,
             "n": 2,
             "achieved_rank": 3,
-            "solver_name": "HumanHero",
             "cut_sequence": [{"t": "c", "v": [[0, 0], [1, 1]]}],
         },
     )
@@ -36,7 +35,6 @@ def test_submit_solution_mismatch(player):
             "m": 2,
             "n": 2,
             "achieved_rank": 1,
-            "solver_name": "Cheater",
             "cut_sequence": [{"t": "c", "v": [[0, 0], [1, 1]]}],
         },
     )
@@ -52,7 +50,6 @@ def test_submit_solution_incomplete(player):
             "m": 2,
             "n": 2,
             "achieved_rank": 4,
-            "solver_name": "IncompleteUser",
             "cut_sequence": [],
         },
     )
@@ -68,7 +65,6 @@ def test_matrix_leaderboard_solver_type_filtering(player):
             "m": 2,
             "n": 2,
             "achieved_rank": 3,
-            "solver_name": "HumanHero",
             "cut_sequence": [{"t": "c", "v": [[0, 0], [1, 1]]}],
         },
     )

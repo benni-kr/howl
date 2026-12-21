@@ -115,7 +115,6 @@ def run(work: Path):
         payload = {
             "m": 2,
             "n": 2,
-            "solver_name": "fixture",
             "cut_sequence": example["moves"],
             "achieved_rank": example["score"],
         }
