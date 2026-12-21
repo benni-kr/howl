@@ -23,7 +23,7 @@ import {
 } from "../state/gameSlice";
 import { useStageSize } from "../hooks/useStageSize";
 
-import type { Vertex, Graph } from "../state/gameSlice";
+import type { Vertex, Graph, ShapeHint } from "../state/gameSlice";
 import { selectActivePalette } from "../state/settingsSlice";
 import NewGameModal from "../components/game-page/NewGameModal";
 import { useAlias } from "../hooks/useAlias";
@@ -63,12 +63,7 @@ const GamePage: React.FC = () => {
     setResetTokenRaw(value);
   }, []);
 
-  const [optimalRanks, setOptimalRanks] = useState<
-    Map<
-      string,
-      { best_rank: number; is_optimal: boolean; discovered_by?: string | null; hash: string }
-    >
-  >(new Map());
+  const [optimalRanks, setOptimalRanks] = useState<Map<string, ShapeHint>>(new Map());
 
   const { checkShapesCached, clearCache } = useShapeCache();
 
@@ -84,14 +79,12 @@ const GamePage: React.FC = () => {
     if (graphsToCheck.length > 0) {
       checkShapesCached(graphsToCheck).then((results) => {
         if (!isMounted) return;
-        const newRanks = new Map<
-          string,
-          { best_rank: number; is_optimal: boolean; discovered_by?: string | null; hash: string }
-        >();
+        const newRanks = new Map<string, ShapeHint>();
         results.forEach((res, index) => {
           if (res.hash) {
             newRanks.set(getLocalGraphFingerprint(graphsToCheck[index]), {
-              best_rank: res.best_rank ?? 999999,
+              best_rank: res.proof ? (res.best_rank ?? 999999) : 999999,
+              proof: res.proof ?? undefined,
               is_optimal: !!res.is_optimal,
               discovered_by: res.discovered_by ?? null,
               hash: res.hash,
@@ -119,8 +112,7 @@ const GamePage: React.FC = () => {
   const [topScore, setTopScore] = useState<{ rank: number; solver_name: string } | null>(null);
 
   const hasWand =
-    cutsApplied.length > 0 &&
-    Array.from(optimalRanks.values()).some((opt) => opt.best_rank !== null);
+    cutsApplied.length > 0 && Array.from(optimalRanks.values()).some((opt) => !!opt.proof);
   const hasAbacus =
     cutsApplied.length > 0 && Array.from(optimalRanks.values()).some((opt) => opt.is_optimal);
 
@@ -278,7 +270,7 @@ const GamePage: React.FC = () => {
               const graph = graphIndex === 0 ? activeGraph : recentCutGraphs[graphIndex - 1];
               if (!graph) return;
               const opt = optimalRanks.get(getLocalGraphFingerprint(graph));
-              if (opt) {
+              if (opt?.proof) {
                 dispatch(
                   autoSolveMultipleGraphs({
                     targets: [
@@ -286,6 +278,7 @@ const GamePage: React.FC = () => {
                         location: graphIndex === 0 ? "active" : "recent",
                         index: graphIndex === 0 ? undefined : graphIndex - 1,
                         optimalRank: opt.best_rank,
+                        proof: opt.proof,
                       },
                     ],
                   }),

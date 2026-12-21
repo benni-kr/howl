@@ -78,6 +78,14 @@ export default function ReplayPage() {
       engine.boardState.recentCutGraphs[graphIndex - 1] || engine.boardState.activeGraph;
     if (!targetGraph) return;
 
+    if (pendingAction.proof) {
+      const { m, n } = engine.activeContext;
+      engine.diveIn("Saved cuts", m, n, decompactSequence(pendingAction.proof), {
+        ...targetGraph,
+        baseRank: 0,
+      });
+      return;
+    }
     setIsFetchingDive(true);
     try {
       const results = await checkShapes([targetGraph]);
@@ -115,7 +123,7 @@ export default function ReplayPage() {
           baseRank: 0,
         };
 
-        engine.diveIn(`Vaporized ${w}x${h}`, w, h, seq, initialGraph);
+        engine.diveIn(`Current dictionary ${w}x${h}`, w, h, seq, initialGraph);
       } else {
         setDiveError(
           "No recorded sequence found for this shape. The community has not saved a run for it yet.",

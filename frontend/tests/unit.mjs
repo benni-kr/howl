@@ -3,12 +3,14 @@ import test from "node:test";
 import catalog from "../src/utils/gridBounds.json";
 import { boundGap, getLowerBound, MAX_GRID_SIDE } from "../src/utils/gridBoundLookup";
 import examples from "../../fixtures/replays.json";
-import { decompactSequence } from "../src/api/api";
+import { compactSequence, decompactSequence } from "../src/api/api";
 import { sanitizeCutSequence } from "../src/hooks/useReplayEngine";
 import { executeCutLocal, buildGridGraph } from "../src/utils/graphUtils";
-import { isSubgraphOf } from "../src/utils/subgraphUtils";
+import { findImage, isSubgraphOf } from "../src/utils/subgraphUtils";
 import game, {
   initializeGame,
+  autoSolveMultipleGraphs,
+  ignoreMultipleGraphs,
   applyCutResult,
   confirmGraphSelection,
   switchActiveGraph,
@@ -130,4 +132,62 @@ test("bound gap distinguishes matching, larger and impossible ranks", () => {
   assert.equal(boundGap(6, 4, 8), 0);
   assert.equal(boundGap(4, 6, 9), 1);
   for (const rank of [7, 8.5, 25, NaN]) assert.equal(boundGap(4, 6, rank), null);
+});
+
+test("rotated and translated images preserve the original target order", () => {
+  const small = [
+    { x: 2, y: 4 },
+    { x: 2, y: 3 },
+    { x: 2, y: 5 },
+  ];
+  const large = [
+    { x: 7, y: 8 },
+    { x: 6, y: 8 },
+    { x: 8, y: 8 },
+    { x: 7, y: 9 },
+  ];
+  assert.deepEqual(findImage(small, large), [
+    [7, 8],
+    [8, 8],
+    [6, 8],
+  ]);
+  assert.equal(findImage(small, large.slice(1)), null);
+});
+
+test("saved proof and copy image survive Redux, undo and replay serialization", () => {
+  let state = game(undefined, initializeGame({ m: 7, n: 1 }));
+  const cutSet = [{ x: 3, y: 0 }];
+  const subgraphs = executeCutLocal(state.activeGraph, cutSet).sort(
+    (a, b) => a.vertices[0].x - b.vertices[0].x,
+  );
+  state = game(state, applyCutResult({ subgraphs, cutSet }));
+  const image = findImage(state.activeGraph.vertices, state.recentCutGraphs[0].vertices);
+  state = game(state, ignoreMultipleGraphs({ targets: [{ location: "active", image }] }));
+  const proof = [{ t: "c", v: [[5, 0]] }];
+  state = game(
+    state,
+    autoSolveMultipleGraphs({ targets: [{ location: "active", optimalRank: 2, proof }] }),
+  );
+  assert.equal(state.maxRank, 3);
+  assert(selectIsGameWon(state));
+  state = game(game(state, undoCut()), redoCut());
+  const compact = compactSequence(state.cutsApplied);
+  assert.deepEqual(compact[1].image, image);
+  assert.deepEqual(compact[2].proof, proof);
+  assert.deepEqual(compactSequence(decompactSequence(compact)), compact);
+  assert.throws(
+    () =>
+      compactSequence(
+        decompactSequence([
+          {
+            t: "i",
+            v: [
+              [1, 0],
+              [2, 0],
+            ],
+          },
+        ]),
+      ),
+    /evidence/,
+  );
 });

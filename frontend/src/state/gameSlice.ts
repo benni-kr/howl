@@ -37,11 +37,22 @@ export const getLocalGraphFingerprint = (graph: Graph) => {
   return fp;
 };
 
+export type ImageCells = [number, number][];
+export type SavedCuts = { t: "c"; v: ImageCells }[];
+export type ShapeHint = {
+  best_rank: number;
+  is_optimal: boolean;
+  discovered_by?: string | null;
+  hash: string;
+  proof?: SavedCuts;
+};
+
+// Historical replays may lack the evidence required for a new submission.
 export type CutHistoryAction =
   | { type: "cut"; vertices: Vertex[] }
-  | { type: "vaporize"; vertices: Vertex[]; optimal_rank: number }
-  | { type: "ignore"; vertices: Vertex[] }
-  | { type: "subgraph"; vertices: Vertex[] };
+  | { type: "vaporize"; vertices: Vertex[]; optimal_rank: number; proof?: SavedCuts }
+  | { type: "ignore"; vertices: Vertex[]; image?: ImageCells }
+  | { type: "subgraph"; vertices: Vertex[]; image?: ImageCells };
 
 export interface GameHistoryEntry {
   activeGraph: Graph | null;
@@ -361,6 +372,7 @@ const gameSlice = createSlice({
           location: "active" | "banked" | "recent";
           index?: number;
           optimalRank: number;
+          proof: SavedCuts;
         }[];
       }>,
     ) {
@@ -386,6 +398,7 @@ const gameSlice = createSlice({
             type: "vaporize",
             vertices: [...targetGraph.vertices],
             optimal_rank: target.optimalRank,
+            proof: target.proof,
           });
         }
       }
@@ -395,7 +408,7 @@ const gameSlice = createSlice({
     ignoreMultipleGraphs(
       state,
       action: PayloadAction<{
-        targets: { location: "active" | "banked" | "recent"; index?: number }[];
+        targets: { location: "active" | "banked" | "recent"; index?: number; image: ImageCells }[];
         actionType?: "ignore" | "subgraph";
       }>,
     ) {
@@ -410,16 +423,20 @@ const gameSlice = createSlice({
         return indexB - indexA;
       });
 
+      // Remove by index, then record subsets smallest first. Their larger
+      // representatives are still live when the verifier sees each step.
+      const copies: CutHistoryAction[] = [];
       for (const target of sortedTargets) {
         const targetGraph = removeGraphFromLocation(state, target.location, target.index);
-
         if (targetGraph) {
-          state.cutsApplied.push({
+          copies.push({
             type: actionType,
             vertices: [...targetGraph.vertices],
+            image: target.image,
           });
         }
       }
+      state.cutsApplied.push(...copies.sort((a, b) => a.vertices.length - b.vertices.length));
 
       pullNextGraph(state);
     },

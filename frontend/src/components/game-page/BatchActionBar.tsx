@@ -3,17 +3,17 @@ import { useDispatch } from "react-redux";
 import { store } from "../../state/store";
 import {
   type CutHistoryAction,
+  type SavedCuts,
+  type ImageCells,
+  type ShapeHint,
   Graph,
   getLocalGraphFingerprint,
   ignoreMultipleGraphs,
   autoSolveMultipleGraphs,
 } from "../../state/gameSlice";
-import { isSubgraphOf } from "../../utils/subgraphUtils";
+import { findImage } from "../../utils/subgraphUtils";
 
-type OptimalRankMap = Map<
-  string,
-  { best_rank: number; is_optimal: boolean; discovered_by?: string | null; hash: string }
->;
+type OptimalRankMap = Map<string, ShapeHint>;
 
 type BatchActionBarProps = {
   activeGraph: Graph | null;
@@ -49,8 +49,17 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({
     maxResultingRank,
     allStrictlyOptimal,
   } = useMemo(() => {
-    const solvable: { location: "active" | "recent"; index?: number; optimalRank: number }[] = [];
-    const duplicates: { location: "active" | "recent" | "banked"; index?: number }[] = [];
+    const solvable: {
+      location: "active" | "recent";
+      index?: number;
+      optimalRank: number;
+      proof: SavedCuts;
+    }[] = [];
+    const duplicates: {
+      location: "active" | "recent" | "banked";
+      index?: number;
+      image: ImageCells;
+    }[] = [];
     let currentMaxRank = maxRank;
     let strictlyOptimal = true;
 
@@ -82,7 +91,10 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({
         group.sort((a, b) => b.graph.baseRank - a.graph.baseRank);
         keptCandidates.push(group[0]);
         for (let i = 1; i < group.length; i++) {
-          duplicates.push({ location: group[i].location, index: group[i].index });
+          const image = findImage(group[i].graph.vertices, group[0].graph.vertices);
+          if (image && image.length === group[0].graph.vertices.length)
+            duplicates.push({ location: group[i].location, index: group[i].index, image });
+          else keptCandidates.push(group[i]);
         }
       } else {
         keptCandidates.push(group[0]);
@@ -95,8 +107,13 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({
         if (cand.location === "banked") return;
         const fp = getLocalGraphFingerprint(cand.graph);
         const opt = optimalRanks.get(fp);
-        if (opt && opt.best_rank !== 999999) {
-          solvable.push({ location: cand.location, index: cand.index, optimalRank: opt.best_rank });
+        if (opt?.proof && opt.best_rank !== 999999) {
+          solvable.push({
+            location: cand.location,
+            index: cand.index,
+            optimalRank: opt.best_rank,
+            proof: opt.proof,
+          });
           currentMaxRank = Math.max(currentMaxRank, cand.graph.baseRank + opt.best_rank);
           if (!opt.is_optimal) strictlyOptimal = false;
         }
@@ -104,9 +121,13 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({
     }
 
     // 4. Subgraph detection
-    const subgraphs: { location: "active" | "recent"; index?: number }[] = [];
+    const subgraphs: { location: "active" | "recent"; index?: number; image: ImageCells }[] = [];
     if (cutsApplied.length > 0) {
-      const candidates: { graph: Graph; location: "active" | "recent"; index?: number }[] = [];
+      const candidates: {
+        graph: Graph;
+        location: "active" | "recent";
+        index?: number;
+      }[] = [];
       if (activeGraph) candidates.push({ graph: activeGraph, location: "active" });
       recentCutGraphs.forEach((g, i) =>
         candidates.push({ graph: g, location: "recent", index: i }),
@@ -124,15 +145,14 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({
           if (duplicateKeys.has(largeKey)) continue;
 
           if (
-            small.graph.vertices.length < large.graph.vertices.length &&
-            isSubgraphOf(small.graph.vertices, large.graph.vertices)
-          ) {
-            // ONLY allow deletion if the subgraph (small) has a baseRank <= the supergraph (large)
-            // This prevents hiding a worse score by deleting a subgraph that was cut more times.
-            if (small.graph.baseRank <= large.graph.baseRank) {
-              subgraphs.push({ location: small.location, index: small.index });
-              break;
-            }
+            small.graph.vertices.length >= large.graph.vertices.length ||
+            small.graph.baseRank > large.graph.baseRank
+          )
+            continue;
+          const image = findImage(small.graph.vertices, large.graph.vertices);
+          if (image) {
+            subgraphs.push({ location: small.location, index: small.index, image });
+            break;
           }
         }
       }

@@ -1,4 +1,4 @@
-import type { Graph, CutHistoryAction } from "../state/gameSlice";
+import type { Graph, CutHistoryAction, SavedCuts } from "../state/gameSlice";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
 
@@ -36,6 +36,7 @@ export type ShapeResult = {
   is_optimal: boolean | null;
   discovered_by?: string | null;
   best_cut_sequence?: unknown[];
+  proof?: SavedCuts | null;
   shape_str?: string;
 };
 
@@ -78,6 +79,19 @@ type SubmitResponse = {
   };
 };
 
+export const compactSequence = (actions: CutHistoryAction[]) =>
+  actions.map((action) => {
+    const v = action.vertices.map(({ x, y }) => [x, y]);
+    if (action.type === "cut") return { t: "c", v };
+    if (action.type === "vaporize" && action.proof)
+      return { t: "v", v, r: action.optimal_rank, proof: action.proof };
+    if ((action.type === "subgraph" || action.type === "ignore") && action.image)
+      return { t: action.type === "subgraph" ? "s" : "i", v, image: action.image };
+    throw new Error(
+      "This replay lacks shortcut evidence. Fork before the first unsupported shortcut to submit a new score.",
+    );
+  });
+
 export const submitScore = async (
   m: number,
   n: number,
@@ -85,16 +99,6 @@ export const submitScore = async (
   solverName: string,
   cutSequence: CutHistoryAction[],
 ): Promise<SubmitResponse> => {
-  // Network/DB Optimization: Compact the sequence before sending to save ~70% payload size
-  // "c" = cut, "v" = vaporize, "i" = ignore, "s" = subgraph. Vertices become flat [x, y] tuples.
-  const compactSequence = cutSequence.map((action) => {
-    const v = action.vertices.map((vtx) => [vtx.x, vtx.y]);
-    if (action.type === "cut") return { t: "c", v };
-    if (action.type === "vaporize") return { t: "v", v, r: action.optimal_rank };
-    if (action.type === "subgraph") return { t: "s", v };
-    return { t: "i", v };
-  });
-
   const response = await apiFetch(`${API_BASE_URL}/submit_solution`, {
     method: "POST",
     headers: {
@@ -105,7 +109,7 @@ export const submitScore = async (
       n,
       achieved_rank: rank,
       solver_name: solverName,
-      cut_sequence: compactSequence,
+      cut_sequence: compactSequence(cutSequence),
     }),
   });
 
@@ -157,6 +161,7 @@ export const decompactSequence = (sequence: unknown): CutHistoryAction[] => {
         type: "vaporize",
         vertices,
         optimal_rank: action.r !== undefined ? action.r : 0,
+        proof: action.proof,
       } as CutHistoryAction;
     } else if (action.t === "c") {
       return {
@@ -167,11 +172,13 @@ export const decompactSequence = (sequence: unknown): CutHistoryAction[] => {
       return {
         type: "subgraph",
         vertices,
+        image: action.image,
       } as CutHistoryAction;
     } else {
       return {
         type: "ignore",
         vertices,
+        image: action.image,
       } as CutHistoryAction;
     }
   });
