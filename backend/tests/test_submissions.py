@@ -100,3 +100,17 @@ def test_failure_after_dictionary_flush_rolls_everything_back(client, tmp_path):
 
 def test_singleton_requires_no_actions(client):
     assert submit(client, m=1, achieved_rank=1, cut_sequence=[]).status_code == 200
+
+
+def test_new_shape_survives_unchanged_personal_best(client, tmp_path):
+    assert submit(client).json()["updated"]
+    moves = [{"t": "c", "v": coords(0)}, {"t": "c", "v": coords(1)}]
+    response = submit(client, achieved_rank=3, cut_sequence=moves)
+    assert response.status_code == 200
+    assert response.json()["updated"] is False
+    assert response.json()["solution"]["rank"] == 2
+    with closing(sqlite3.connect(tmp_path / "api.db")) as db:
+        assert db.execute(
+            "SELECT best_rank FROM subgraph_dictionary WHERE shape_str='0,0|0,1'"
+        ).fetchone() == (2,)
+        assert db.execute("SELECT rank FROM grid_solutions").fetchall() == [(2,)]
