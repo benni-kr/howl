@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 
 from backend.models import Base
 from core_engine.hashing import generate_canonical_data
-from core_engine.replay_engine import replay_and_extract_subgraphs
+from core_engine.submission import saved_proof, verify_submission
 from tools.snapshot import backup, read_only, restore
 
 
@@ -23,7 +23,8 @@ def test_recover_run_and_dependency(tmp_path):
     coords = [[0, 0], [1, 0], [2, 0]]
     shape = generate_canonical_data([{"x": x, "y": y} for x, y in coords])
     stored = [{"t": "c", "v": [[0, 1]]}]
-    solution = [{"t": "c", "v": [[3, 0]]}, {"t": "v", "v": coords, "r": 2}]
+    proof = saved_proof(frozenset((x, 0) for x in range(3)), 2, stored)
+    solution = [{"t": "c", "v": [[3, 0]]}, {"t": "v", "v": coords, "r": 2, "proof": proof}]
     with closing(sqlite3.connect(source)) as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute(
@@ -53,11 +54,10 @@ def test_recover_run_and_dependency(tmp_path):
             (dep["hash"],),
         ).fetchone()
         assert (
-            replay_and_extract_subgraphs(1, 3, json.loads(saved_seq))[1]
-            == saved_rank
-            == moves[1]["r"]
+            saved_proof(frozenset((x, 0) for x in range(3)), saved_rank, json.loads(saved_seq))
+            == moves[1]["proof"]
         )
-        assert replay_and_extract_subgraphs(m, n, moves)[1] == rank == 3
+        assert verify_submission(m, n, moves, claimed_score=rank).score == 3
     manifest = folder / "manifest.json"
     manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "sha256": "wrong"}))
     with pytest.raises(ValueError, match="checksum"):

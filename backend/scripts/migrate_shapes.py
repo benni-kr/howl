@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.database import SessionLocal
 from backend.models import GridSolution
-from core_engine.replay_engine import replay_and_extract_subgraphs
+from core_engine.submission import verify_submission
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -43,7 +43,9 @@ def migrate_shapes():
 
         for sol in solutions:
             try:
-                ranks_dict, _ = replay_and_extract_subgraphs(sol.m, sol.n, sol.cut_sequence)
+                ranks_dict = verify_submission(
+                    sol.m, sol.n, sol.cut_sequence, claimed_score=sol.rank, legacy_singletons=True
+                ).discoveries
             except Exception as e:
                 logger.error(f"Error replaying GridSolution ID={sol.id}: {e}")
                 continue

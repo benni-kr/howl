@@ -100,32 +100,39 @@ def assess_stored(
 
     if not geometry or type(rank) is not int or not 1 <= rank <= 4:
         return Evidence.UNVERIFIED, None
-    if not isinstance(sequence, list) or not 1 <= len(sequence) <= 85:
+    canonical = reframe_history(key, geometry, sequence, 85)
+    if canonical is None:
         return Evidence.UNVERIFIED, None
+    evidence = assess_subgraph(key, geometry, rank, canonical)
+    if evidence.proves_optimum:
+        return Evidence.RECONSTRUCTED, canonical
+    return Evidence.UNVERIFIED, None
+
+
+def reframe_history(key: str, geometry: str, sequence: object, limit: int) -> list | None:
+    """Recover one rigid frame only from exact, non-overlapping historical coverage."""
+    if not isinstance(sequence, list) or not 1 <= len(sequence) <= limit:
+        return None
 
     support: set[tuple[int, int]] = set()
     for action in sequence:
         if not isinstance(action, dict) or not isinstance(action.get("v"), list):
-            return Evidence.UNVERIFIED, None
-        if not 1 <= len(action["v"]) <= 85 - len(support):
-            return Evidence.UNVERIFIED, None
+            return None
+        if not 1 <= len(action["v"]) <= limit - len(support):
+            return None
         for pair in action["v"]:
             if (
                 not isinstance(pair, list)
                 or len(pair) != 2
                 or any(type(i) is not int or not 0 <= i < 100 for i in pair)
             ):
-                return Evidence.UNVERIFIED, None
+                return None
             cell = (pair[0], pair[1])
             if cell in support:
-                return Evidence.UNVERIFIED, None
+                return None
             support.add(cell)
 
     data = generate_canonical_data([{"x": x, "y": y} for x, y in support])
     if (data["hash"], data["shape_str"]) != (key, geometry):
-        return Evidence.UNVERIFIED, None
-    canonical = transform_sequence(sequence, data)
-    evidence = assess_subgraph(key, geometry, rank, canonical)
-    if evidence.proves_optimum:
-        return Evidence.RECONSTRUCTED, canonical
-    return Evidence.UNVERIFIED, None
+        return None
+    return transform_sequence(sequence, data)

@@ -17,7 +17,7 @@ for p in [_BACKEND_DIR, _ROOT_DIR, _CORE_DIR]:
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from core_engine.replay_engine import canonicalize_grid_solution  # noqa: E402
+from core_engine.submission import verify_submission  # noqa: E402
 
 
 def migrate_database(db_path: str | None = None):
@@ -43,9 +43,12 @@ def migrate_database(db_path: str | None = None):
     consolidated_count = 0
 
     for row_id, m, n, rank, solver, seq_json, created_at in non_canonical_rows:
-        seq = json.loads(seq_json) if seq_json else []
-        canon_m, canon_n, canon_seq = canonicalize_grid_solution(m, n, seq)
-        canon_seq_json = json.dumps(canon_seq)
+        try:
+            checked = verify_submission(m, n, json.loads(seq_json), claimed_score=rank)
+        except (ValueError, TypeError):
+            continue
+        canon_m, canon_n = checked.m, checked.n
+        canon_seq_json = json.dumps(checked.actions)
 
         # Check if a canonical entry (canon_m, canon_n, solver) already exists
         cursor.execute(
@@ -63,6 +66,10 @@ def migrate_database(db_path: str | None = None):
             migrated_count += 1
         else:
             exist_id, exist_rank, exist_seq, exist_created_at = existing
+            try:
+                verify_submission(canon_m, canon_n, json.loads(exist_seq), claimed_score=exist_rank)
+            except (ValueError, TypeError):
+                continue
             # If the non-canonical row had a better rank, update the canonical row with its sequence
             if rank < exist_rank:
                 cursor.execute(
@@ -85,7 +92,7 @@ def migrate_database(db_path: str | None = None):
     print(f"  • Updated in-place: {migrated_count}")
     print(f"  • Consolidated/Deleted redundant: {consolidated_count}")
     print(f"  • Remaining m < n rows: {remaining_non_canonical}")
-    print(f"  • Total valid canonical grid solutions: {total_remaining}")
+    print(f"  • Total remaining grid solutions: {total_remaining}")
 
     conn.close()
 

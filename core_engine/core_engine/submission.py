@@ -188,19 +188,27 @@ def verify_submission(
 
 
 def derive_submission(
-    m: int, n: int, actions: object, *, claimed_score: int | None, legacy_singletons: bool = False
+    m: int,
+    n: int,
+    actions: object,
+    *,
+    claimed_score: int | None,
+    legacy_singletons: bool = False,
+    historical: bool = False,
 ) -> VerifiedSubmission:
     """Check original coordinates before transposition. Only internal extraction may omit the score."""
     if any(type(side) is not int or not 1 <= side <= 100 for side in (m, n)):
         raise InvalidReplay("Expected integer dimensions from 1 through 100")
     trace = SubmissionTrace()
+    if historical:
+        trace.remaining_cells = 0
     cells = frozenset((x, y) for x in range(m) for y in range(n))
     proof = _verify(
         GridGraph(m, n),
         cells,
         actions,
         claimed_score,
-        False,
+        historical,
         allow_legacy_singletons=legacy_singletons,
         trace=trace,
     )
