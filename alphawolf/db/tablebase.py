@@ -234,7 +234,7 @@ def upsert_grid_solution(
 def _persist(solution: VerifiedSubmission, solver_name: str):
     with closing(get_db_connection(write=True)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
-        solver_name=record_evaluation(conn,solution,solver_name)
+        actor_id = record_evaluation(conn, solution, solver_name)
         for key, data in solution.discoveries.items():
             _write_shape(conn, key, data["shape_str"], data["rank"], data["sequence"], solver_name)
         conn.execute(
@@ -243,7 +243,7 @@ def _persist(solution: VerifiedSubmission, solver_name: str):
                ON CONFLICT(m,n,solver_name) DO UPDATE SET
                  rank=excluded.rank, cut_sequence=excluded.cut_sequence, created_at=CURRENT_TIMESTAMP
                WHERE excluded.rank < grid_solutions.rank""",
-            (solution.m, solution.n, solution.score, solver_name, json.dumps(solution.actions)),
+            (solution.m, solution.n, solution.score, actor_id, json.dumps(solution.actions)),
         )
     for key in solution.discoveries:
         _invalidate_cache(key)
