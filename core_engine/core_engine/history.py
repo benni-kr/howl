@@ -10,7 +10,7 @@ from core_engine.cut_verifier import (
     verify_shape_cuts,
 )
 from core_engine.hashing import generate_canonical_data
-from core_engine.optimality import reframe_history
+from core_engine.replay_engine import transform_sequence
 from core_engine.submission import derive_submission
 
 
@@ -85,3 +85,32 @@ def classify(check, *args) -> Outcome:
     except ValueError:
         return Outcome.INVALID
     return Outcome.VERIFIED
+
+
+def reframe_history(key: str, geometry: str, sequence: object, limit: int) -> list | None:
+    """Recover one rigid frame only from exact, non-overlapping historical coverage."""
+    if not isinstance(sequence, list) or not 1 <= len(sequence) <= limit:
+        return None
+
+    support: set[tuple[int, int]] = set()
+    for action in sequence:
+        if not isinstance(action, dict) or not isinstance(action.get("v"), list):
+            return None
+        if not 1 <= len(action["v"]) <= limit - len(support):
+            return None
+        for pair in action["v"]:
+            if (
+                not isinstance(pair, list)
+                or len(pair) != 2
+                or any(type(i) is not int or not 0 <= i < 100 for i in pair)
+            ):
+                return None
+            cell = (pair[0], pair[1])
+            if cell in support:
+                return None
+            support.add(cell)
+
+    data = generate_canonical_data([{"x": x, "y": y} for x, y in support])
+    if (data["hash"], data["shape_str"]) != (key, geometry):
+        return None
+    return transform_sequence(sequence, data)

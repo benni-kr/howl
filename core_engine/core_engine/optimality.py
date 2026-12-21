@@ -11,7 +11,7 @@ from core_engine.cut_verifier import (
     verify_shape_cuts,
 )
 from core_engine.hashing import generate_canonical_data
-from core_engine.replay_engine import transform_sequence
+from core_engine.history import historical_shape, reframe_history
 from core_engine.small_rank import connected_rank_floor
 
 
@@ -20,7 +20,7 @@ class Evidence(Enum):
     RECONSTRUCTED = auto()
     UPPER_BOUND = auto()
     UNVERIFIED = auto()
-    # Existing larger records still follow the historical replay policy.
+    # The small-rank classifier alone cannot establish larger constructions.
     PROVISIONAL = auto()
 
     @property
@@ -95,6 +95,12 @@ def assess_stored(
     One transform must explain the whole log, including all saved children.
     """
     evidence = assess_subgraph(key, geometry, rank, sequence)
+    if evidence is Evidence.PROVISIONAL:
+        try:
+            proof = historical_shape(key, geometry, rank, sequence)
+        except ValueError:
+            return Evidence.UNVERIFIED, None
+        return Evidence.UPPER_BOUND, proof.plain_actions()
     if evidence is not Evidence.UNVERIFIED:
         return evidence, sequence if isinstance(sequence, list) else None
 
@@ -107,32 +113,3 @@ def assess_stored(
     if evidence.proves_optimum:
         return Evidence.RECONSTRUCTED, canonical
     return Evidence.UNVERIFIED, None
-
-
-def reframe_history(key: str, geometry: str, sequence: object, limit: int) -> list | None:
-    """Recover one rigid frame only from exact, non-overlapping historical coverage."""
-    if not isinstance(sequence, list) or not 1 <= len(sequence) <= limit:
-        return None
-
-    support: set[tuple[int, int]] = set()
-    for action in sequence:
-        if not isinstance(action, dict) or not isinstance(action.get("v"), list):
-            return None
-        if not 1 <= len(action["v"]) <= limit - len(support):
-            return None
-        for pair in action["v"]:
-            if (
-                not isinstance(pair, list)
-                or len(pair) != 2
-                or any(type(i) is not int or not 0 <= i < 100 for i in pair)
-            ):
-                return None
-            cell = (pair[0], pair[1])
-            if cell in support:
-                return None
-            support.add(cell)
-
-    data = generate_canonical_data([{"x": x, "y": y} for x, y in support])
-    if (data["hash"], data["shape_str"]) != (key, geometry):
-        return None
-    return transform_sequence(sequence, data)

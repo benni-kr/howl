@@ -123,8 +123,7 @@ def _lookup(requested: dict) -> dict:
         placeholders = ",".join("?" for _ in missing)
         try:
             rows = connection.execute(
-                f"""SELECT hash, shape_str, best_rank,
-                           CASE WHEN best_rank <= 4 THEN best_cut_sequence END
+                f"""SELECT hash, shape_str, best_rank, best_cut_sequence
                     FROM subgraph_dictionary WHERE hash IN ({placeholders})""",
                 missing,
             )
@@ -139,7 +138,12 @@ def _lookup(requested: dict) -> dict:
         for key, geometry, rank, raw in rows:
             evidence, sequence = assess_stored(key, geometry, rank, decode_sequence(raw))
             if evidence is not Evidence.UNVERIFIED:
-                _hit_cache[key] = (geometry, rank, evidence.proves_optimum, sequence)
+                _hit_cache[key] = (
+                    geometry,
+                    rank,
+                    evidence.proves_optimum,
+                    sequence if evidence.proves_optimum else None,
+                )
         if len(_miss_cache) + len(missing) > _MISS_CACHE_LIMIT:
             _miss_cache.clear()
         _miss_cache.update(key for key in missing if key not in _hit_cache)
