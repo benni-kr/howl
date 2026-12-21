@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.models import GridSolution, SubgraphDictionary
-from backend.routes.auth import verify_token
 from backend.schemas import (
     CheckShapesRequest,
     CheckShapesResponse,
@@ -17,6 +16,7 @@ from backend.schemas import (
     SolutionResponse,
     SubmitResponse,
 )
+from backend.services.identity import Actor, verify_token
 from backend.services.subgraph_service import store_discoveries
 from core_engine.cut_verifier import IncompleteReplay, MissingEvidence
 from core_engine.hashing import generate_canonical_data
@@ -29,7 +29,7 @@ router = APIRouter()
 @router.post("/submit_solution", response_model=SubmitResponse)
 def submit_solution(
     payload: SolutionCreate,
-    token: str = Depends(verify_token),
+    actor: Actor = Depends(verify_token),
     db: Session = Depends(get_db),
 ) -> SubmitResponse:
     name_clean = payload.solver_name.strip().lower()
@@ -98,7 +98,7 @@ def get_solution(
     m: int,
     n: int,
     solver_name: str | None = None,
-    token: str = Depends(verify_token),
+    actor: Actor = Depends(verify_token),
     db: Session = Depends(get_db),
 ):
     query = db.query(GridSolution).filter(
@@ -115,7 +115,7 @@ def get_solution(
 @router.post("/check_shapes", response_model=CheckShapesResponse)
 def check_shapes(
     payload: CheckShapesRequest,
-    token: str = Depends(verify_token),
+    actor: Actor = Depends(verify_token),
     db: Session = Depends(get_db),
 ) -> CheckShapesResponse:
     """

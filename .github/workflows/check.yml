@@ -23,8 +23,6 @@ jobs:
       HOWL_LOAD_DOTENV: "0"
       DATABASE_URL: "sqlite:///:memory:"
       DISCORD_WEBHOOK_URL: ""
-      AUTH_SECRET: test-admin
-      GUEST_SECRET: test-guest
     steps:
       - uses: actions/checkout@v4
         with:

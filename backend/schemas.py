@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -11,9 +11,21 @@ Coordinate = Tuple[int, int]
 Edge = Tuple[Coordinate, Coordinate]
 
 
-class LoginRequest(BaseModel):
-    username: str
-    password: str
+class RequestBody(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class LoginRequest(RequestBody):
+    username: str = Field(pattern=r"^[a-zA-Z0-9_-]{2,20}$")
+    password: str = Field(min_length=1, max_length=128)
+
+
+class Registration(LoginRequest):
+    password: str = Field(min_length=15, max_length=128)
+
+
+class AliasRequest(RequestBody):
+    alias: str = Field(pattern=r"^[a-zA-Z0-9_-]{2,20}$")
 
 
 class SolutionCreate(BaseModel):
@@ -99,19 +111,20 @@ class CheckShapesResponse(BaseModel):
     results: List[ShapeResult]
 
 
-class IssueCreate(BaseModel):
-    type: str
-    description: str
-    influenced_runs: Optional[str] = None
-    created_by: str
+IssueType = Literal["Bug", "Feature Request", "UI/UX Issue", "Math Logic Error", "Other"]
 
 
-class IssueUpdate(BaseModel):
-    type: Optional[str] = None
-    description: Optional[str] = None
-    influenced_runs: Optional[str] = None
-    status: Optional[str] = None
-    last_changed_by: str
+class IssueCreate(RequestBody):
+    type: IssueType
+    description: str = Field(min_length=1, max_length=4000, pattern=r"\S")
+    influenced_runs: str | None = Field(default=None, max_length=1000)
+
+
+class IssueUpdate(RequestBody):
+    type: IssueType | None = None
+    description: str | None = Field(default=None, min_length=1, max_length=4000, pattern=r"\S")
+    influenced_runs: str | None = Field(default=None, max_length=1000)
+    status: Literal["open", "in_progress", "closed"] | None = None
 
 
 class IssueResponse(BaseModel):

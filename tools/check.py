@@ -43,8 +43,6 @@ def main():
         DATABASE_URL="sqlite:///:memory:",
         HOWL_TABLEBASE=":memory:",
         VITE_API_URL="/api",
-        GUEST_SECRET="test-guest",
-        AUTH_SECRET="test-admin",
         OMP_NUM_THREADS="1",
     )
     command(PYTHON, "-m", "ruff", "check", ".")

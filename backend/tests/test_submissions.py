@@ -1,7 +1,6 @@
 """New runs are checked before either table changes."""
 
 import json
-import os
 import sqlite3
 from contextlib import closing
 
@@ -11,10 +10,11 @@ from core_engine.submission import verify_submission
 
 
 def post(client, route, payload):
+    if "Authorization" not in client.headers:
+        client.headers["Authorization"] = "Bearer " + client.post("/api/auth/guest").json()["token"]
     return client.post(
         f"/api/{route}",
         json=payload,
-        headers={"Authorization": f"Bearer {os.environ['GUEST_SECRET']}"},
     )
 
 

@@ -5,13 +5,16 @@ from sqlalchemy.orm import Session
 from backend.database import get_db
 from backend.models import Issue
 from backend.schemas import IssueCreate, IssueResponse, IssueUpdate
+from backend.services.identity import Actor, require
 from backend.services.notification_service import send_discord_notification
 
+reporter = require("player", "guest", "admin")
+moderator = require("admin")
 router = APIRouter()
 
 
 @router.get("/", response_model=list[IssueResponse])
-def get_issues(db: Session = Depends(get_db)):
+def get_issues(actor: Actor = Depends(reporter), db: Session = Depends(get_db)):
     status_order = case(
         (Issue.status == "open", 1),
         (Issue.status == "in_progress", 2),
@@ -25,13 +28,14 @@ def get_issues(db: Session = Depends(get_db)):
 def create_issue(
     issue_in: IssueCreate,
     background_tasks: BackgroundTasks,
+    actor: Actor = Depends(reporter),
     db: Session = Depends(get_db),
 ):
     new_issue = Issue(
         type=issue_in.type,
         description=issue_in.description,
         influenced_runs=issue_in.influenced_runs,
-        created_by=issue_in.created_by,
+        created_by=actor.alias,
     )
     db.add(new_issue)
     db.commit()
@@ -47,6 +51,7 @@ def update_issue(
     issue_id: int,
     issue_in: IssueUpdate,
     background_tasks: BackgroundTasks,
+    actor: Actor = Depends(moderator),
     db: Session = Depends(get_db),
 ):
     issue = db.query(Issue).filter(Issue.id == issue_id).first()
@@ -66,7 +71,7 @@ def update_issue(
             is_reopened = True
         issue.status = issue_in.status
 
-    issue.last_changed_by = issue_in.last_changed_by
+    issue.last_changed_by = actor.alias
 
     db.commit()
     db.refresh(issue)
@@ -78,7 +83,7 @@ def update_issue(
 
 
 @router.delete("/{issue_id}", response_model=dict)
-def delete_issue(issue_id: int, db: Session = Depends(get_db)):
+def delete_issue(issue_id: int, actor: Actor = Depends(moderator), db: Session = Depends(get_db)):
     issue = db.query(Issue).filter(Issue.id == issue_id).first()
     if not issue:
         raise HTTPException(status_code=404, detail="Issue not found")

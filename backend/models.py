@@ -56,3 +56,28 @@ class Issue(Base):
     created_at = mapped_column(DateTime, server_default=func.now(), nullable=True)
     last_changed_by: Mapped[str] = mapped_column(String, nullable=True)
     updated_at = mapped_column(DateTime, onupdate=func.now(), nullable=True)
+
+
+class Player(Base):
+    __tablename__ = "players"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    login: Mapped[str] = mapped_column(unique=True)
+    alias: Mapped[str]
+    salt: Mapped[bytes]
+    password_hash: Mapped[bytes]
+
+
+class ReservedAlias(Base):
+    """Previous names stay with their owner, even after a rename."""
+
+    __tablename__ = "reserved_aliases"
+    name: Mapped[str] = mapped_column(primary_key=True)
+    player_id: Mapped[str]
+
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+    digest: Mapped[str] = mapped_column(primary_key=True)
+    actor_id: Mapped[str]
+    role: Mapped[str]
+    expires_at: Mapped[int] = mapped_column(index=True)

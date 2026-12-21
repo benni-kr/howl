@@ -4,15 +4,15 @@ from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.models import GridSolution
-from backend.routes.auth import verify_token
 from backend.schemas import SolutionResponse
+from backend.services.identity import Actor, verify_token
 
 router = APIRouter()
 
 
 @router.get("", response_model=list[SolutionResponse])
 def get_leaderboard(
-    token: str = Depends(verify_token), db: Session = Depends(get_db)
+    actor: Actor = Depends(verify_token), db: Session = Depends(get_db)
 ) -> list[GridSolution]:
     return db.query(GridSolution).order_by(GridSolution.m.asc(), GridSolution.n.asc()).all()
 
@@ -33,7 +33,7 @@ AI_FILTER = or_(
 @router.get("/matrix")
 def get_matrix_leaderboard(
     solver_type: str = "all",
-    token: str = Depends(verify_token),
+    actor: Actor = Depends(verify_token),
     db: Session = Depends(get_db),
 ):
     """
@@ -117,7 +117,7 @@ def get_matrix_leaderboard(
 def get_top_solvers(
     solver_type: str = "all",
     square_only: bool = False,
-    token: str = Depends(verify_token),
+    actor: Actor = Depends(verify_token),
     db: Session = Depends(get_db),
 ):
     """
@@ -219,7 +219,7 @@ def get_top_solvers(
 
 @router.get("/grid/{m}/{n}")
 def get_grid_leaderboard(
-    m: int, n: int, token: str = Depends(verify_token), db: Session = Depends(get_db)
+    m: int, n: int, actor: Actor = Depends(verify_token), db: Session = Depends(get_db)
 ):
     """
     Drill-down view: returns all solutions for a specific canonical grid.

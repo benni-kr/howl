@@ -60,8 +60,6 @@ def run(work: Path):
         HOWL_TABLEBASE_READONLY="1",
         HOWL_RUN_DIR=str(work),
         DISCORD_WEBHOOK_URL="",
-        AUTH_SECRET="benchmark-admin",
-        GUEST_SECRET="benchmark-guest",
         OMP_NUM_THREADS="1",
         CUDA_VISIBLE_DEVICES="",
     )
@@ -102,7 +100,7 @@ def run(work: Path):
             assert conn.driver_connection is not None
             conn.driver_connection.executescript(SEED.read_text().replace("::json", ""))
         inputs["seed_rows"] = backup(db, snapshot)["rows"]
-        headers = {"Authorization": "Bearer benchmark-guest"}
+        headers = {"Authorization": "Bearer " + client.post("/api/auth/guest").json()["token"]}
         for size in (5, 20, 50, 100):
             vertices = [{"x": x, "y": y} for x in range(size) for y in range(size)]
             payload = {"subgraphs": [{"index": 0, "vertices": vertices}]}
