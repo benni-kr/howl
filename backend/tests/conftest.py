@@ -21,6 +21,8 @@ def client(tmp_path, monkeypatch):
             yield session
 
     monkeypatch.setattr(main, "engine", engine)
+    monkeypatch.setattr(main.app, "middleware_stack", None)
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", "")
     monkeypatch.setitem(main.app.dependency_overrides, get_db, test_db)
     try:
         with TestClient(main.app) as test_client:
