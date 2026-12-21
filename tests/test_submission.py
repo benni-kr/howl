@@ -45,8 +45,8 @@ SUBSET = {"t": "s", "v": coords(0, 1), "image": coords(4, 5)}
             ],
             4,
         ),
-        # The copy has already spent two levels. Its contribution is 2+2, not 1+2.
-        (6, [cut(3), cut(2), {**MIRROR, "v": coords(0, 1), "image": coords(4, 5)}, cut(4)], 4),
+        # Keep the costlier representative, as the client does.
+        (6, [cut(3), cut(2), {**MIRROR, "v": coords(4, 5), "image": coords(0, 1)}, cut(0)], 4),
     ],
 )
 def test_expansions_are_standalone(width, moves, score):
@@ -58,7 +58,9 @@ def test_expansions_are_standalone(width, moves, score):
         == score
     )
     for hit in result.discoveries.values():
-        cells = frozenset(tuple(map(int, pair.split(","))) for pair in hit["shape_str"].split("|"))
+        cells = frozenset(
+            (int(x), int(y)) for x, y in (pair.split(",") for pair in hit["shape_str"].split("|"))
+        )
         assert all(action["t"] == "c" for action in hit["sequence"])
         verify_shape_cuts(cells, hit["sequence"], claimed_score=hit["rank"])
 
@@ -109,7 +111,7 @@ def test_naked_shortcut_never_suffices(kind):
 def test_incomplete_representative_and_undercharged_branch():
     with pytest.raises(IncompleteReplay):
         verify_submission(7, 1, [cut(3), MIRROR], claimed_score=3)
-    with pytest.raises(InvalidReplay, match="Rank mismatch"):
+    with pytest.raises(InvalidReplay, match="inherited cost"):
         verify_submission(
             6,
             1,

@@ -209,7 +209,7 @@ def _verify(
 
         budget.charge(len(piece.vertices))
         if trace is not None:
-            trace.record(piece, min(cut), action)
+            trace.record(piece, cut, parent, action)
         plain.append(tuple(sorted(cut)))
         # A simultaneous cut contributes one level per distinct cell. Attach
         # every remaining component below the same deterministic chain.

@@ -51,12 +51,16 @@ class SubmissionTrace:
 
     def __init__(self):
         self.actions: list[dict] = []
+        self.base: dict[Cell | None, int] = {None: 0}
         self.pending: list[tuple[GridGraph, Cell, dict[Cell, Cell]]] = []
         self.candidates: list[tuple[frozenset[Cell], Cell]] = []
         # Discovery is optional. Limit retained geometry on long, thin replays.
         self.remaining_cells = 50_000
 
-    def record(self, piece: GridGraph, root: Cell, action: dict):
+    def record(self, piece: GridGraph, cut: set[Cell], parent: Cell | None, action: dict):
+        # The last vertex in the deterministic chain is the common parent.
+        self.base[max(cut)] = self.base[parent] + len(cut)
+        root = min(cut)
         self.actions.append(action)
         if len(piece.vertices) <= self.remaining_cells:
             self.candidates.append((frozenset(piece.vertices), root))
@@ -73,9 +77,11 @@ class SubmissionTrace:
     ):
         target = _parse_cut({"t": "c", "v": action.get("v")}, step, len(live))
         entry = live.get(next(iter(target)))
-        if entry is None or entry[1] is None or entry[0].vertices != target:
+        if entry is None or entry[0].vertices != target:
             raise InvalidReplay(f"Step {step}: expected one complete live child")
         piece, parent = entry
+        if parent is None:
+            raise InvalidReplay(f"Step {step}: shortcuts require a prior cut")
         kind = action["t"]
         if kind == "v":
             if "proof" not in action:
@@ -106,8 +112,10 @@ class SubmissionTrace:
                 or (kind == "i") != (image == source[0].vertices)
             ):
                 raise InvalidReplay(f"Step {step}: invalid representative")
+            if self.base[parent] > self.base[source[1]]:
+                raise InvalidReplay(f"Step {step}: copied piece has a higher inherited cost")
             mapping = {
-                tuple(a): tuple(b) for a, b in zip(action["v"], action["image"], strict=True)
+                (x, y): (u, v) for (x, y), (u, v) in zip(action["v"], action["image"], strict=True)
             }
             if not _rigid(mapping):
                 raise InvalidReplay(f"Step {step}: expected a rigid grid embedding")
@@ -169,6 +177,17 @@ class SubmissionTrace:
 
 
 def verify_submission(
+    m: int, n: int, actions: object, *, claimed_score: int, legacy_singletons: bool = False
+) -> VerifiedSubmission:
+    """Public writers always need a concrete, independently checked score."""
+    if type(claimed_score) is not int:
+        raise InvalidReplay("Expected an integer score")
+    return derive_submission(
+        m, n, actions, claimed_score=claimed_score, legacy_singletons=legacy_singletons
+    )
+
+
+def derive_submission(
     m: int, n: int, actions: object, *, claimed_score: int | None, legacy_singletons: bool = False
 ) -> VerifiedSubmission:
     """Check original coordinates before transposition. Only internal extraction may omit the score."""

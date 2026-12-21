@@ -6,14 +6,14 @@ from sqlalchemy.orm import Session
 
 from backend.models import SubgraphDictionary
 from core_engine.optimality import Evidence, assess_stored, assess_subgraph
-from core_engine.submission import VerifiedSubmission, verify_submission
+from core_engine.submission import VerifiedSubmission, derive_submission
 
 
 def update_subgraph_dictionary(
     db: Session, m: int, n: int, cut_sequence: list, solver_name: str
 ) -> int:
     """Standalone extraction for callers without a claimed root score."""
-    result = verify_submission(m, n, cut_sequence, claimed_score=None)
+    result = derive_submission(m, n, cut_sequence, claimed_score=None)
     store_discoveries(db, result, solver_name)
     return result.score
 
