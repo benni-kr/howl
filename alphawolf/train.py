@@ -17,12 +17,13 @@ if not __package__:
 
 from alphawolf.db.tablebase import (
     lookup_shape,
-    validate_and_upsert_solution,
+    verify_training_result,
 )
 from alphawolf.envs.howl_env import HowlEnv
 from alphawolf.logger import TrainingLogger
 from alphawolf.models.net import AlphaWolfNet, batch_graphs
 from core_engine.small_rank import connected_rank_floor
+from core_engine.submission import canonical_frame
 
 C_PUCT = 1.0
 
@@ -404,11 +405,25 @@ def play_episode(
 
         obs, reward, terminated, _, info = env.step(action)
 
-        if "duplicates" in info and info["duplicates"]:
-            for dup_frag in info["duplicates"]:
-                if len(dup_frag.vertices) > 1:
-                    dup_vertices = [[int(x), int(y)] for x, y in dup_frag.vertices]
-                    local_sequence.append({"t": "i", "v": dup_vertices})
+        if info.get("duplicates"):
+            # Only retained fragments can represent a removed duplicate.
+            kept = info.get("fragments", [env.graph])
+            frames = {}
+            for fragment in kept:
+                frame = canonical_frame(fragment.vertices)
+                frames[frozenset(frame)] = frame
+            for duplicate in info["duplicates"]:
+                if len(duplicate.vertices) <= 1:
+                    continue
+                target = canonical_frame(duplicate.vertices)
+                source = frames[frozenset(target)]
+                local_sequence.append(
+                    {
+                        "t": "i",
+                        "v": [list(target[cell]) for cell in target],
+                        "image": [list(source[cell]) for cell in target],
+                    }
+                )
 
         if terminated:
             frag_ranks = []
@@ -427,12 +442,13 @@ def play_episode(
                         frag_ranks.append(len(frag.vertices))
                         continue
 
-                    db_res = lookup_shape(frag.vertices)
+                    db_res = lookup_shape(frag.vertices, with_proof=True)
 
                     if db_res and db_res["is_optimal"]:
                         frag_plans.append(
                             {
                                 "type": "tablebase",
+                                "proof": db_res["proof"],
                                 "rank": int(db_res["best_rank"]),
                                 "vertices": [[int(x), int(y)] for x, y in frag.vertices],
                             }
@@ -482,7 +498,14 @@ def play_episode(
                 for plan in frag_plans:
                     if plan["type"] == "tablebase":
                         frag_ranks.append(plan["rank"])
-                        recursive_cuts.append({"t": "v", "v": plan["vertices"], "r": plan["rank"]})
+                        recursive_cuts.append(
+                            {
+                                "t": "v",
+                                "v": plan["vertices"],
+                                "r": plan["rank"],
+                                "proof": plan["proof"],
+                            }
+                        )
                     else:
                         frag_traj, frag_rank, frag_discoveries = play_episode(
                             net,
@@ -639,6 +662,8 @@ def self_play(
 
         for future in concurrent.futures.as_completed(futures):
             game_id, m, n, traj_bytes, final_rank, discoveries = future.result()
+            if not verify_training_result(m, n, final_rank, discoveries, solver_name):
+                raise ValueError(f"Unverified self-play result for {m}x{n}, game {game_id}")
             traj = torch.load(io.BytesIO(traj_bytes), map_location="cpu", weights_only=False)
             replay_buffer.extend(traj)
 
@@ -646,13 +671,6 @@ def self_play(
             lengths.append(len(traj))
             completed += 1
             game_results.append((m, n, final_rank))
-
-            # Main Thread Gatekeeping: Replay Engine Validation & Sequential SQLite Writes
-            if discoveries:
-                final_sequence = discoveries[0][2]
-                validate_and_upsert_solution(
-                    m, n, final_rank, final_sequence, solver_name=solver_name
-                )
 
             if logger:
                 logger.log_game_completed(

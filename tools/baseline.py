@@ -76,6 +76,7 @@ def run(work: Path):
     from alphawolf.train import play_episode
     from backend.main import app, engine
     from core_engine.replay_engine import replay_and_extract_subgraphs
+    from core_engine.submission import verify_submission
 
     random.seed(SEED_NUMBER)
     np.random.seed(SEED_NUMBER)
@@ -152,7 +153,8 @@ def run(work: Path):
             add_exploration_noise=False,
         )
         timings[f"alphawolf_{m}x{n}"] = round(1000 * (time.perf_counter() - start), 2)
-        assert records and replay_and_extract_subgraphs(m, n, records[0][2])[1] == rank < 999999
+        assert records
+        verify_submission(m, n, records[0][2], claimed_score=rank, legacy_singletons=True)
         scores[f"alphawolf_{m}x{n}"] = {"rank": rank, "moves": len(trajectory)}
     tablebase.reset_cache()
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)

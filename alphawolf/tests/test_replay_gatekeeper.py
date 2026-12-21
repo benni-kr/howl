@@ -97,3 +97,49 @@ def test_gatekeeper_end_to_end_selfplay_integration(isolated_db):
     cursor.execute("SELECT COUNT(*) FROM grid_solutions")
     assert cursor.fetchone()[0] == 3
     conn.close()
+
+
+def test_alpha_rejects_unsupported_shortcuts_and_partial_writes(isolated_db):
+    from contextlib import closing
+
+    import pytest
+
+    for kind in ("i", "s", "v"):
+        moves = [{"t": "c", "v": [[0, 0]]}, {"t": kind, "v": [[1, 0], [2, 0]]}]
+        if kind == "v":
+            moves[-1]["r"] = 1
+        assert not tb.validate_and_upsert_solution(3, 1, 2, moves)
+        assert not tb.verify_training_result(3, 1, 2, [(None, 2, moves)], "alpha")
+        with pytest.raises(ValueError):
+            tb.upsert_grid_solution(3, 1, 2, moves)
+
+    with closing(sqlite3.connect(isolated_db)) as db:
+        db.execute(
+            "CREATE TRIGGER reject_grid BEFORE INSERT ON grid_solutions BEGIN SELECT RAISE(ABORT, 'no'); END"
+        )
+        assert not tb.validate_and_upsert_solution(3, 1, 2, [{"t": "c", "v": [[1, 0]]}])
+        for table in ["grid_solutions", "subgraph_dictionary"]:
+            assert db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+
+
+def test_pinned_shape_survives_tablebase_change(isolated_db, monkeypatch):
+    from contextlib import closing
+
+    assert tb.validate_and_upsert_solution(3, 1, 2, [{"t": "c", "v": [[1, 0]]}])
+    cells = [(4, 0), (5, 0), (6, 0)]
+    hit = tb.lookup_shape(cells, with_proof=True)
+    assert hit and hit["proof"] == [{"t": "c", "v": [[5, 0]]}]
+    with closing(sqlite3.connect(isolated_db)) as db, db:
+        db.execute("DELETE FROM subgraph_dictionary")
+    moves = [
+        {"t": "c", "v": [[3, 0]]},
+        {"t": "i", "v": [[0, 0], [1, 0], [2, 0]], "image": [[4, 0], [5, 0], [6, 0]]},
+        {"t": "v", "v": [list(c) for c in cells], "r": 2, "proof": hit["proof"]},
+    ]
+    assert tb.validate_and_upsert_solution(7, 1, 3, moves)
+    monkeypatch.setenv("HOWL_TABLEBASE_READONLY", "1")
+    assert tb.verify_training_result(7, 1, 3, [(None, 3, moves)], "other")
+    with closing(sqlite3.connect(isolated_db)) as db:
+        assert db.execute(
+            "SELECT COUNT(*) FROM grid_solutions WHERE solver_name='other'"
+        ).fetchone() == (0,)
