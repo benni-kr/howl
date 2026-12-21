@@ -59,11 +59,11 @@ Local checks and the SQLite restore drill passed on 18 December 2026. Browser au
 
 Start with [the problem description](Problem_Description.md), [the replay engine](../core_engine/core_engine/replay_engine.py), [the submission route](../backend/routes/game.py) and [AlphaWolf's tablebase](../alphawolf/db/tablebase.py). Keep the core pure Python. The API and AI can supply evidence and persist results through adapters. Neither needs its own definition of validity.
 
-Review the [proposed scoring rules](SCORING_RULES.md) and [concrete constructions](../tests/test_scoring_rules.py) before changing any write path. The historical replay tests document behavior separately from the proposed acceptance policy.
+Review the [scoring rules](SCORING_RULES.md) and [concrete constructions](../tests/test_scoring_rules.py) before changing a write path. Historical playback tests cover the older policy separately.
 
 #### 1.1 · Write the rules before changing the implementation
 
-- [ ] **One owner for scoring.** Keep replay semantics and evidence validation in the pure Python core. Retire duplicated scoring in `backend/scripts/sanitize_db.py` once the shared verifier supports standalone shapes. API submissions, imports and AlphaWolf writes must agree on valid, incomplete and unsupported histories. Preserve an independent oracle for testing.
+- [x] **One owner for scoring.** The API, AlphaWolf and [history audit](SCORING_RULES.md#whole-snapshot-rehearsal) share the core verifier. The previous duplicate scorer in `sanitize_db.py` has been retired. Keep independent test oracles.
 
 - [ ] Define grid orientation, orthogonal adjacency, connected components, inherited cost, legal cut sets, terminal cases, simultaneous actions and completion. Resolve contradictions in code, documentation and project guidance. For example, cutting every remaining vertex yields a valid but potentially poor ranking if each gets a distinct label. Separately decide whether the game permits that move and how old replays behave.
 - [x] Distinguish an **achieved score** (constructive upper bound), a **best verified score** (lowest accepted so far), a **proven lower bound**, an **exact rank** and an **AI estimate**. Require a traceable justification for each exact claim. A training target, missing lookup or small numeric value alone cannot prove optimality.
@@ -86,7 +86,7 @@ Review the [proposed scoring rules](SCORING_RULES.md) and [concrete construction
 
 #### 1.3 · Enforce the rules on every write path
 
-The current replay code uses the supplied rank for a vaporized component and scores ignored components as zero. The UI makes some eligibility checks. Move the necessary evidence into the shared verifier. Treat the action history as a proposed solution until replay and independent checks succeed.
+The [live action protocol](SCORING_RULES.md#live-action-protocol-v2) requires pinned cuts or a rigid image. Legacy playback alone is insufficient. Every new submission is a proposed construction until the shared verifier checks all cells and edges.
 
 | Operation              | Evidence required before accepting a new result                                                                                                                                                                 |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -96,8 +96,8 @@ The current replay code uses the supplied rank for a vaporized component and sco
 | Subset                 | Check an explicit embedding, restrict the representative's ranking to the target, and account for inherited costs.                                                                                              |
 | Finish, fork or import | Resolve all references, reject circular or missing dependencies, cover every original vertex and reconstruct the final score. Recheck a fork from its original grid.                                            |
 
-- [ ] For the existing ignore shortcut, require the ignored piece's inherited cost to be no higher than its representative's, or compute and charge the actual expanded contribution. Verify the whole dependency chain. A shortcut across banked branches can preserve a root maximum while leaving a local subtree unjustified. Save an intermediate shape only when its own proof stands alone.
-- [ ] Keep local fingerprints for transient client state. For persistence, check canonical geometry as well as the hash. Test all eight symmetries, translations, coordinate ordering, rectangular transposition and inverse replay transforms. Preserve canonical byte compatibility or ship a tested migration.
+- [x] For the existing ignore shortcut, require the ignored piece's inherited cost to be no higher than its representative's, or compute and charge the actual expanded contribution. Verify the whole dependency chain. A shortcut across banked branches can preserve a root maximum while leaving a local subtree unjustified. Save an intermediate shape only when its own proof stands alone.
+- [x] Keep local fingerprints for transient client state. For persistence, check canonical geometry as well as the hash. Test all eight symmetries, translations, coordinate ordering, rectangular transposition and inverse replay transforms. Preserve canonical byte compatibility or ship a tested migration.
 - [ ] Expose a single typed verification result to API submissions, AI evaluations, self-play, seed imports and migrations. Validate input structure and resource limits before expensive work. Reject extra, ambiguous, stale and incomplete actions with a step number and useful reason. Keep unverified attempts out of record tables and training targets.
 
 #### 1.4 · Separate mathematical validity from fair attribution
@@ -110,7 +110,7 @@ The current replay code uses the supplied rank for a vaporized component and sco
 #### 1.5 · Preserve discoveries, then recheck history
 
 1. **Make writes reliable.** Store immutable evidence with source, rule version, shape, score, certificate or pinned dependencies, and verification status. Keep a separate view of current bests. Commit a verified run and its eligible derived records atomically. Use conditional updates so concurrent writes cannot worsen a best. Test that a new subgraph discovery survives even when the full-grid personal best stays unchanged.
-2. **Reconcile the two writers.** The API and AlphaWolf now share small-shape evidence checks. Follow through on larger records, immutable shortcut evidence and transaction boundaries. The [read-only inventory](SCORING_RULES.md#historical-inventory) leaves unresolved history intact.
+2. **Reconcile the two writers.** Both writers now verify complete games, embed shortcut evidence and commit each game with its derived shapes. The [snapshot rehearsal](SCORING_RULES.md#whole-snapshot-rehearsal) leaves unresolved history intact. Follow through on versioned storage, trusted reads, concurrency and PostgreSQL parity.
 3. **Run an offline audit on a snapshot.** Begin with seed shapes and shared dependencies, then intermediate shapes, record-holding grids and remaining submissions. Classify each as verified, recoverable, unresolved or invalid. Record source and dependent records for every discrepancy. An older valid replay must stay reproducible after a better shortcut is discovered. Preserve the original and any reconstructed version separately.
 4. **Rehearse the transition.** Run the new verifier in parallel on a copy, compare old and new results per record, review changed standings, and test restore and rollback. Rebuild derived views and invalidate affected caches. Preserve unresolved history outside trusted rankings and training. Never silently rewrite or purge historical results. Require explicit review before modifying live data.
 

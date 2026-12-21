@@ -16,42 +16,9 @@ The FastAPI server receives game histories, uses the pure Python core for replay
 ## Data flow
 
 1. The frontend keeps the player's action history in Redux. It requests uncached shapes from `POST /api/check_shapes`.
-2. On completion, `POST /api/submit_solution` receives the action history and claimed rank. The [game route](routes/game.py) canonicalizes the grid orientation and checks for a previous record for that solver.
-3. [The subgraph service](services/subgraph_service.py) replays the run, rejects incomplete results, stages shape updates and flushes the session. A flush alone does not commit the transaction.
-4. The route checks rank equality and commits a first or improved personal record. With an unchanged personal best the route returns the old record without committing pending shape updates. The database enforces one entry per grid and solver. No proof of global optimality is required.
-
-## The [replay engine](../core_engine/core_engine/replay_engine.py)
-
-### Purpose
-
-When a player wins, the frontend sends a flat log of actions (`cutsApplied`). The backend replays this log on a fresh $m \times n$ grid to reconstruct the exact tree of intermediate subgraphs. This tree is then scored bottom-up.
-
-### Input and scoring
-
-The compact format stores `t` for the action type and `v` for coordinates. For example, the following 2×2 diagonal cut scores 3.
-
-```json
-[
-  {
-    "t": "c",
-    "v": [
-      [0, 0],
-      [1, 1]
-    ]
-  }
-]
-```
-
-The core also accepts verbose historical actions. See the [shared examples](../docs/PHASE_0.md#shared-examples) for expected components and inherited costs. Each step operates on the list of active tree nodes.
-
-| Action              | Current matching and scoring                                                                                                                                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cut (`c`)           | Select the component containing the cut set. Remove those vertices, split by four-way adjacency and attach the connected components as children. The node costs the number cut plus the largest child rank, or just the cut size when no child remains. |
-| Vaporize (`v`)      | Try the exact set of coordinates, then a component containing the first target vertex. Use the submitted `r` value.                                                                                                                                     |
-| Ignore (`i` or `s`) | Use the same target matching as vaporize. Score the ignored node as zero.                                                                                                                                                                               |
-| Remaining leaf      | A singleton costs one. An unfinished larger leaf returns the sentinel `999999`.                                                                                                                                                                         |
-
-**Validation limits.** A missing target can raise `ValueError`. The current shortcuts still depend on caller-provided information and skip proof of the referenced ranking or embedding. A replay match alone cannot certify the run. The frontend filters redundant historical singleton actions. Keep original data when testing compatibility with old recordings.
+2. [The game route](routes/game.py) checks the original log and claimed rank with [the core submission verifier](../core_engine/core_engine/submission.py) before touching either table. See [live action protocol v2](../docs/SCORING_RULES.md#live-action-protocol-v2).
+3. [The subgraph service](services/subgraph_service.py) stages independently replayable discoveries. The route commits these and any improved personal score together. SQLite serializes the comparison with `BEGIN IMMEDIATE`. PostgreSQL uses row locks and one retry on an insert conflict. Hosted PostgreSQL behavior still needs a staging rehearsal.
+4. Playback retains the assisted log. Reusable dictionary entries contain plain cuts, so a saved solution remains reproducible when its dependencies change. The historical [replay engine](../core_engine/core_engine/replay_engine.py) remains available for comparison with legacy behavior.
 
 ## Canonical Hash Algorithm
 
@@ -65,7 +32,7 @@ The UI uses `getLocalGraphFingerprint` as a position-dependent key for its local
 
 ## The subgraph dictionary and mathematical bounds
 
-A dictionary entry stores the best reported rank for a shape and may include a supporting replay. The API matches the requested geometry and [rechecks small-shape evidence](../docs/SCORING_RULES.md#small-shape-optimality) before returning a hit. Unverified small records are withheld. Larger records are provisional and cannot trigger the Abacus. The stored flag alone never proves exactness.
+A dictionary entry stores the best reported rank for a shape and may include a supporting replay. The API matches the requested geometry and [rechecks small-shape evidence](../docs/SCORING_RULES.md#small-shape-optimality) before returning a hit. Unverified small records are withheld. Larger records need a checked construction for reuse and cannot trigger the Abacus. The stored flag alone never proves exactness.
 
 The [leaderboard matrix](../frontend/src/components/leaderboard-page/MatrixView.tsx) and [AlphaWolf](../alphawolf/bounds.py) calculate reference bounds separately. A gap to a lower bound can remain positive even for an optimal score. The gap indicates uncertainty about possible improvement.
 
@@ -101,7 +68,7 @@ The [leaderboard matrix](../frontend/src/components/leaderboard-page/MatrixView.
 
 ## Database Sanitization (`scripts/sanitize_db.py`, `scripts/sanitize_ghost_ops.py`)
 
-Follow the [snapshot and restore procedure](../docs/PHASE_0.md#take-and-restore-a-sqlite-snapshot) before running maintenance on a disposable copy. The `sanitize_db.py` script compares stored runs with replay results. Its `--destructive` option can delete rows. The `sanitize_ghost_ops.py` script identifies redundant singleton actions. Use `--dry-run` for inspection. Its file copy during execution does not replace a tested SQLite backup.
+Follow the [snapshot and restore procedure](../docs/PHASE_0.md#take-and-restore-a-sqlite-snapshot) before running maintenance on a disposable copy. Run `python -m backend.scripts.sanitize_db PATH` on a SQLite snapshot for a read-only [history audit](../docs/SCORING_RULES.md#whole-snapshot-rehearsal). The former destructive mode has been retired. For singleton cleanup, `sanitize_ghost_ops.py` defaults to inspection. Execution creates an exclusive SQLite backup and changes only rows whose original and revised histories verify to the same parent map.
 
 ## Authentication and permissions
 

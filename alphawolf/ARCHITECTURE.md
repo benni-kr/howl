@@ -159,10 +159,10 @@ Where $R_{\text{bisect}}(m, n) = \min(m, n) + R_{\text{target}}(\lfloor \max(m, 
 
 ### 7. Tablebase Integration & Replay Gatekeeper (`db/tablebase.py`, `train.py`)
 
-- **Replay consistency check**: Every game completed in self-play is re-simulated through `core_engine.replay_engine.replay_and_extract_subgraphs`. If the calculated bottom-up rank does not match the claimed rank, the discovery is rejected with zero database writes.
-- **Base Case & Ghost Operation Prevention**: Single isolated vertices ($1 \times 1$) have an intrinsic rank of 1 and require 0 cuts. In `train.py`, remaining fragments with $\le 1$ vertex are assigned rank 1 directly without issuing redundant tablebase queries or generating explicit vaporize plans (`{"t": "v", "r": 1}`). Duplicate fragments are only emitted as ignore actions (`{"t": "i"}`) if they contain $>1$ vertices. This prevents "ghost operations" in the community replay UI.
-- **Non-Degradation Invariant**: Database entries are updated strictly if $\text{rank}_{\text{new}} < \text{rank}_{\text{db}}$.
-- **Community UI Synchronization**: Both writers assess small subgraph evidence before insertion. Positive and negative SQLite caches refresh after commits from other connections. Each AlphaWolf upsert can still commit separately. Root scores and larger records still follow [historical replay semantics](../docs/BACKLOG.md#math-02).
+- [The submission verifier](../core_engine/core_engine/submission.py) checks each evaluation and each self-play result before training. Invalid games cannot enter the replay buffer or curriculum. A failed database write is reported separately from a mathematical rejection.
+- Retained fragments use exact canonical geometry. Duplicate actions include an explicit coordinate image, and saved shapes include checked plain cuts. Auto-completed singleton markers from previous workers are checked and omitted from storage.
+- [The tablebase](db/tablebase.py) verifies larger hints as constructions. Exact pruning additionally needs a direct small-rank proof. Both lookup caches refresh after commits on other connections.
+- Each verified game and its reusable shapes share one SQLite transaction. Improvements update the score and solver. Ties may restore evidence while preserving credit. Read-only self-play checks the result without writing.
 
 ---
 

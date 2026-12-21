@@ -25,7 +25,7 @@ A highly responsive, web-based crowdsourcing game designed to solve the vertex $
 
 ## Working on HOWL
 
-Start with the [contribution and branch guide](CONTRIBUTING.md), [roadmap](docs/ROADMAP.md), [Phase 0 runbook and measurements](docs/PHASE_0.md) and [prioritized backlog](docs/BACKLOG.md). Scores are provisional until the independent verification work in Phase 1.
+Start with the [contribution and branch guide](CONTRIBUTING.md), [roadmap](docs/ROADMAP.md), [Phase 0 runbook and measurements](docs/PHASE_0.md) and [prioritized backlog](docs/BACKLOG.md). New games use [verified shortcut evidence](docs/SCORING_RULES.md#live-action-protocol-v2). Existing standings remain provisional until historical reconciliation in Phase 1.
 
 | Area                                               | Responsibility                                                              |
 | -------------------------------------------------- | --------------------------------------------------------------------------- |

@@ -131,17 +131,13 @@ When the graph state changes in Redux (e.g., after a cut or an undo), a `useEffe
 
 1. It extracts the raw coordinates of every disconnected subgraph currently on the board.
 2. It sends these coordinates to `POST /api/check_shapes`.
-3. The backend calculates canonical hashes and responds with any known optimal bounds and an `is_optimal` boolean.
-4. The frontend stores these optimal ranks in a local React state (`optimalRanks` Map) mapped by a local, non-canonical fingerprint.
+3. The backend matches canonical geometry and supplies a replayable score, board-coordinate proof and an `is_optimal` indication when supported.
+4. The frontend stores these shape hints in a local React state (`optimalRanks` Map) mapped by a local, non-canonical fingerprint.
 5. `PixiVisualizer` reads this map to overlay the Magic Wand / Abacus icons.
 
-### Payload Compaction (DTO Pattern)
+### Replay evidence
 
-To handle large grids (e.g., $100 \times 100$) efficiently over the network, the application employs a Data Transfer Object (DTO) pattern:
-
-1. **In-Memory (Verbose)**: The frontend stores cut history in Redux using a verbose, human-readable format (`{ type: "cut", vertices: [{x: 0, y: 0}] }`). This ensures React components and Redux logic remain clean.
-2. **Network/Storage (Compact)**: When submitting a score via `submitScore`, `api.ts` compacts the payload into a highly minimal format (`{ t: "c", v: [[0, 0]] }`). This reduces network payload size significantly.
-3. **Rehydration**: When fetching replays via `fetchSolution`, `api.ts` automatically decompacts the payload back into the verbose format, keeping the Replay engine UI completely decoupled from the transport schema.
+The [live action format](../docs/SCORING_RULES.md#live-action-protocol-v2) stores saved plain cuts alongside a vaporized shape. Mirror and Subset keep a positional map into another live piece. `findImage` returns the transformed coordinates in target order. Redux retains them across undo and redo. Compact serialization preserves the evidence on a fork. Old replay actions can still be displayed, but a new submission requires the evidence for every shortcut it uses.
 
 ### Preventing Double-Submission (React Strict Mode)
 

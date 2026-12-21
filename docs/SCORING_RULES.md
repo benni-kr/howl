@@ -1,8 +1,8 @@
 # How HOWL verifies a score
 
-Phase 1.1 · Proposed rules v1 · [Roadmap](ROADMAP.md#phase-1) · [Examples](../fixtures/replays.json)
+Phase 1.3 · Scoring rules v1 · Live actions v2 · [Roadmap](ROADMAP.md#phase-1) · [Examples](../fixtures/replays.json)
 
-This is the proposed contract for new verification work. The current [replay engine](../core_engine/core_engine/replay_engine.py) reproduces historical scores and does not yet enforce this contract. No records change when adopting this document.
+The [submission verifier](../core_engine/core_engine/submission.py) checks new runs from the API and AlphaWolf. The [legacy replay engine](../core_engine/core_engine/replay_engine.py) remains available for playback comparisons. Never use a matching legacy replay score as a write check. Existing records stay in place pending the historical transition.
 
 ## What a score proves
 
@@ -26,7 +26,7 @@ A table lookup can locate evidence. A small score, an optimality flag, a matchin
 - Two occupied cells share an edge exactly when their Manhattan distance is one. Diagonal contact never creates an edge. A piece is a maximal connected component. Each live cell belongs to exactly one piece.
 - Begin with inherited cost zero. A singleton finishes immediately, including a 1×1 start with no moves. Selecting, banking, reordering or displaying a piece changes no cost. Undo and redo select a history prefix. A fork needs the complete prefix or an immutable reference that expands to it.
 - A cut removes a nonempty set of distinct cells from one live piece simultaneously. Validate all coordinates against that piece before removing anything. Duplicate, stale or mixed-piece coordinates invalidate the entire move. Recompute the resulting components from the remaining cells. Cutting a piece need not disconnect it.
-- **Proposed game policy.** Keep the [Cut button](../frontend/src/pages/GamePage.tsx) rule that a new player cut must leave at least one cell. Removing every cell is mathematically valid with one distinct label per cell. Accept it in a historical construction if all other evidence checks out. Record that distinction explicitly. The [state reducer](../frontend/src/state/gameSlice.ts) and historical replay already handle an empty remainder.
+- **Live game policy.** Keep the [Cut button](../frontend/src/pages/GamePage.tsx) rule that a new player cut must leave at least one cell. Removing every cell is mathematically valid with one distinct label per cell. Accept it in a historical construction if all other evidence checks out. Record that distinction explicitly. The [state reducer](../frontend/src/state/gameSlice.ts) and historical replay already handle an empty remainder.
 - Independent pieces may be worked in any order. A batch of simultaneous actions must target disjoint live pieces in the same pre-action state. Reject conflicting actions atomically. Actions on children of a cut belong to a later step.
 - A successful finish accounts for every original cell exactly once. Ending with even one unresolved live piece is incomplete, including when another piece already determines a high score.
 
@@ -59,6 +59,58 @@ Restricting a ranking works because every target path maps to a path in the repr
 
 Every piece keeps its own inherited cost. Two identical pieces with local cost 2 and inherited costs 1 and 4 contribute 3 and 6. Hiding the second because the first is visible would undercount the result. A shortcut can refer to a piece solved later in the same run if the dependency is explicit, acyclic and fully resolved before acceptance. A cycle cannot justify either piece. Do not publish a child independently until its evidence is reproducible outside the parent.
 
+## Live action protocol v2
+
+The payload contains `m`, `n`, `solver_name`, `achieved_rank` and `cut_sequence`. The dimensions are strict integer side lengths from 1 through 100. Coordinates are zero-based integer pairs. A complete 1×1 game has no actions and scores 1. The top-level list is chronological. All keys in each action below are required, with no extras.
+
+| Action            | Required fields        | Interpretation                                                                                                      |
+| ----------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Cut (`c`)         | `t`, `v`               | Simultaneously cut these distinct live cells from one piece. Leave at least one cell.                               |
+| Saved shape (`v`) | `t`, `v`, `r`, `proof` | The whole child, local score and an inline list of plain cuts in board coordinates. Nested shortcuts are forbidden. |
+| Mirror (`i`)      | `t`, `v`, `image`      | Each discarded cell maps by position to a distinct cell of one other live piece. The image covers that piece.       |
+| Subset (`s`)      | `t`, `v`, `image`      | Same correspondence, with a proper subset of the retained piece as the image.                                       |
+
+The following 7×1 game scores 3. The cut creates two three-cell paths. The left path mirrors the right, and the saved middle cut finishes the right path. No later dictionary lookup is needed to verify this log.
+
+```json
+[
+  { "t": "c", "v": [[3, 0]] },
+  {
+    "t": "i",
+    "v": [
+      [0, 0],
+      [1, 0],
+      [2, 0]
+    ],
+    "image": [
+      [6, 0],
+      [5, 0],
+      [4, 0]
+    ]
+  },
+  {
+    "t": "v",
+    "v": [
+      [4, 0],
+      [5, 0],
+      [6, 0]
+    ],
+    "r": 2,
+    "proof": [{ "t": "c", "v": [[5, 0]] }]
+  }
+]
+```
+
+**Saved cuts.** The shape endpoint checks the stored construction and projects it back onto the requested coordinates. The client includes that snapshot in its history. The server independently checks it again and attaches the child forest under the actual parent. A player can supply a mathematically correct construction directly. Identifying its original author or an assistance source requires separate provenance. The Abacus is an interface indication for proven exactness. It does not introduce a trusted flag into the wire format.
+
+**Copies.** Check one translation and a grid rotation or reflection for the entire correspondence. Reject self-reference and a higher inherited cost on the discarded piece. A removed target cannot later serve as a representative. Resolve the dependency list in reverse so chains always end in checked cuts. The shallowest source cell in a connected image is unique because original edges join comparable vertices in the source forest. Remove that cell and repeat on each remaining component. This implements the restricted ranking as plain cuts, dropping unused levels independently per branch. No source path gets longer. Reattach under the target's own parent, then check every original edge and the total height independently. Batch Subset removals are recorded smallest first.
+
+**Storage.** Validate before transposing. For `m < n` transpose targets, images and embedded cuts together. Preserve the assisted actions for playback. Derive standalone dictionary entries from plain cuts and local subtree heights. The grid and its discoveries commit together. The API also commits useful discoveries when the personal record stays unchanged. A tie can restore missing evidence without changing credit. Both writers still maintain mutable best rows. An append-only record of decisions, original frames and contributor identities remains part of Phase 1.5.
+
+**Resource limits.** At most one outer action per cell. A shared budget permits 2,000,000 component-cell visits across cuts, embedded proofs and projected pieces. Exceeding it rejects the run before publication. This can reject an unusually long valid game. The optional discovery pass retains at most 50,000 cells of intermediate geometry in chronological order, including the root of any nonsingleton board. Shapes that do not fit are skipped without changing the root proof. Revisit these limits using measured large-board workloads in Phase 4.
+
+**Deployment.** Update the web client, API and AlphaWolf together. Earlier clients can submit plain cuts. A shortcut without evidence cannot enter a new result. Old recordings remain playable. To submit a fork of one with unsupported evidence, fork before the unsupported step and play onward. A deep dive on a new recording uses its embedded proof. A historical lookup is explicitly labeled as the current dictionary.
+
 ## Verification and compatibility
 
 The pure Python core owns the decision. The API, imports, maintenance jobs and AlphaWolf supply evidence and persist the result. Keep an independent checker outside the production scoring path. A valid construction can be checked without knowing the optimum.
@@ -83,7 +135,7 @@ A verifier must be able to reproduce the original decision even after a dictiona
 
 ## Running the independent checks
 
-The [cut verifier](../core_engine/core_engine/cut_verifier.py) checks compact `c` actions on a rectangle or a supplied set of occupied cells. The caller supplies the original geometry from a trusted source. Use it before any permissive normalization, which could discard invalid actions. Small dictionary decisions now use this checker. The full-grid submission path still uses historical replay semantics.
+The [cut verifier](../core_engine/core_engine/cut_verifier.py) checks compact `c` actions on a rectangle or a supplied set of occupied cells. The caller supplies the original geometry from a trusted source. Use it before any permissive normalization, which could discard invalid actions. Small dictionary decisions now use this checker. The submission verifier uses the same component walker and adds the evidence checks above.
 
 From the repository root with the development environment active, run the focused suite.
 
@@ -131,9 +183,9 @@ The [evidence policy](../core_engine/core_engine/optimality.py) requires a canon
 | --------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | `EXACT`         | The checked construction meets the lower bound.                                | Eligible for the Abacus and exact search pruning.                               |
 | `RECONSTRUCTED` | Independent recovery supplies a checked construction matching the lower bound. | Same mathematical guarantee. Keep the original history separate.                |
-| `UPPER_BOUND`   | A valid construction uses more levels than necessary.                          | Retain the achieved score without an optimality claim.                          |
+| `UPPER_BOUND`   | A checked construction supplies an upper bound. Optimality is unproven.        | Retain the achieved score without an optimality claim.                          |
 | `UNVERIFIED`    | Missing geometry, missing evidence, unsupported moves or inconsistent claims.  | Withhold from small-shape reuse and pruning. Preserve existing rows for review. |
-| `PROVISIONAL`   | Larger records remain outside this proof.                                      | Legacy hints only. No optimality claim.                                         |
+| `PROVISIONAL`   | The small classifier cannot verify a larger score.                             | Require a separate construction check before lookup or reuse.                   |
 
 The default cut verifier still rejects shortcuts. The small dictionary adapter can consume one historical terminal marker per completed singleton. For a saved **proper child** of a height-four construction, at most three levels remain. Require the exact live child and construct its ranking directly from its cells. Check the submitted rank, verify those new plain cuts, attach the resulting tree under its real ancestors, then check the whole forest. This proves a score without asserting which original dictionary revision was used. Missing mirror or subset dependencies on live pieces remain unresolved.
 
@@ -155,3 +207,21 @@ The Phase 0 snapshot matched its original checksum before and after the rehearsa
 | Clear       |     4 |             6 |          3 |    13 |
 
 Of the 830 reconstructed flagged records, 194 worked in the stored frame and 636 required a single coordinate transformation. Five of the 39 unresolved flagged records lacked geometry. A missing proof is not evidence that the score is wrong. The inventory changes no records or credit. Preserve the remaining histories until their dependencies and coordinate frames can be established. Larger unflagged records are outside the inventory.
+
+## Whole-snapshot rehearsal
+
+On 21 December 2026 the read-only [history audit](../backend/scripts/sanitize_db.py) reported the following outcomes on the Phase 0 SQLite snapshot. A separate restore produced identical counts. The snapshot still matched its manifest and the restored database checksum stayed unchanged during verification.
+
+| Scope             | Verified constructions | Unverifiable | Incomplete | Invalid |  Total |
+| ----------------- | ---------------------: | -----------: | ---------: | ------: | -----: |
+| Full grids        |                     23 |          545 |          0 |       0 |    568 |
+| Standalone shapes |                  6,534 |        6,557 |          0 |       0 | 13,091 |
+
+For grids, 355 stopped at a missing saved construction and 190 at a missing representative image. These are first blocking reasons. Additional problems may exist beyond those points. An unresolved history says nothing about whether the original score was achievable. Shape recovery accepts one rigid change of frame only if the historical action cells cover the exact canonical geometry without overlaps. Missing or ambiguous frames stay unresolved. The separate small-rank inventory above asks whether optimality is provable, a stricter question than whether a score is achievable.
+
+```bash
+python -m backend.scripts.sanitize_db .howl/example-snapshot/howl.db
+python -m pytest -q tests/test_submission.py tests/test_history.py tests/test_snapshot.py
+```
+
+The audit requires an explicit SQLite file. It reports aggregate results and has no deletion mode. A production transition still needs review of unresolved dependencies, comparisons of standings and tested rollback. No data migration accompanies this protocol change.

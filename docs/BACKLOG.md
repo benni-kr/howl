@@ -16,9 +16,9 @@ The [API](../backend/services/subgraph_service.py) and [AlphaWolf](../alphawolf/
 
 ### MATH-02
 
-**P0 · Replay evidence gap · Phase 1.** Run the `saved-path`, `mirror` and `subset` cases from [the shared examples](../fixtures/replays.json) without any database. They each return 3. [The replay engine](../core_engine/core_engine/replay_engine.py) uses a supplied rank for a saved shape and assigns zero to an ignored branch. It can select a branch from one vertex when the whole shape differs. This behavior applies whenever those paths are taken. A matching final number alone cannot justify the dependencies or an extracted subtree.
+**New submissions covered · historical transition pending.** Legacy playback treats saved scores as given and can ignore unsolved branches. The API and AlphaWolf now require [inline cuts and verified mappings](SCORING_RULES.md#live-action-protocol-v2). Tests cover transposition, unsupported, partial and circular evidence, inherited costs, recovery and rollback of both tables.
 
-**Acceptance.** Keep historical playback available. Require a verified revision and exact geometry for saved shapes, a valid mapping and inherited cost for ignored ones. Test missing, partial and circular evidence and a banked representative with different inherited cost. Unresolved results stay out of trusted records and training. Re-run the recovery drill with the same evidence resolver.
+**P0 · Phase 1.5.** The [read-only audit](SCORING_RULES.md#whole-snapshot-rehearsal) could not independently verify 545 historical grids and 6,557 standalone shapes. Investigate dependencies without changing original records. Existing leaderboard queries can still return old provisional results, and a lower historical score can prevent a new verified score from replacing it. Separate historical and verified bests before release. Rehearse on SQLite and PostgreSQL.
 
 ### MATH-03
 
