@@ -124,3 +124,38 @@ def test_reusable_dictionary_proof_uses_original_coordinates_and_drops_terminal_
     cells = frozenset({(4, 0), (5, 0), (6, 0)})
     assert saved_proof(cells, 2, [{"t": "c", "v": [[0, 1]]}, {"t": "i", "v": [[0, 0]]}]) == [cut(5)]
     assert saved_proof(cells, 1, []) is None
+
+
+def test_saved_cut_round_trip_under_all_symmetries_and_translation():
+    from core_engine.hashing import generate_canonical_data, get_transformations
+    from core_engine.replay_engine import transform_sequence
+
+    original = [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (3, 2)]
+    data = generate_canonical_data([{"x": x, "y": y} for x, y in original])
+    plain = [{"t": "c", "v": [list(original[i])]} for i in [2, 0, 4]]
+    canonical = transform_sequence(plain, data)
+    for transform in get_transformations():
+        cells = frozenset((u + 10, v + 20) for u, v in (transform(*c) for c in reversed(original)))
+        projected = saved_proof(cells, 3, canonical)
+        assert projected
+        assert verify_shape_cuts(cells, projected, claimed_score=3).score == 3
+        assert canonical == transform_sequence(
+            projected, generate_canonical_data([{"x": x, "y": y} for x, y in cells])
+        )
+
+
+def test_largest_grid_with_one_simultaneous_checkerboard_cut():
+    cut_set = [[x, y] for x in range(100) for y in range(100) if (x + y) % 2 == 0]
+    result = verify_submission(100, 100, [{"t": "c", "v": cut_set}], claimed_score=5001)
+    assert len(result.certificate.parents) == 10_000
+    assert len(result.discoveries) == 1
+
+
+def test_work_budget_can_be_shared_across_verified_pieces():
+    from core_engine.cut_verifier import WorkBudget
+
+    cells = frozenset({(0, 0), (1, 0), (2, 0)})
+    budget = WorkBudget(4)
+    verify_shape_cuts(cells, [cut(1)], claimed_score=2, budget=budget)
+    with pytest.raises(InvalidReplay, match="budget"):
+        verify_shape_cuts(cells, [cut(1)], claimed_score=2, budget=budget)
