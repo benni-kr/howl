@@ -127,6 +127,16 @@ See the [integrity report](INTEGRITY.md) for reproduction commands, results and 
 - [x] Check benchmark outcomes before model promotion and require verified run IDs for playback.
 - [ ] Confirm hosted jobs and perform the remaining staging and manual checks together before rollout.
 
+#### 1.7 · Consolidate verified history
+
+- [x] Recheck the [local candidate](CONSOLIDATION.md). Support all 568 current grid scores, 25 additional older attempts and all but one standalone shape in each local source.
+- [ ] Capture the deployed Supabase scores, compare source records and discoveries, resolve remaining differences and rehearse a clean restore on staging.
+
+#### 1.8 · Simplify after migration
+
+- [ ] Review attribution, reconcile late submissions and approve the verified-only cutover. Retain every verified attempt and independently supported discovery.
+- [ ] Remove historical compatibility paths, archive-only records and obsolete benchmark caches after confirming the transition. Verify that indexed run queries can replace the grid cache before dropping it.
+
 **Exit check.** Every trusted grid and reusable subgraph can be rechecked from its own evidence. All writes use the same rules. Generated invalid cases leave no trusted writes. Every exact claim has a reviewed basis. Replayed examples agree across Python, TypeScript and AlphaWolf. Nightly tests exercise generated cuts, permutations, shortcut expansion, symmetries, transpositions and concurrency. Periodically introduce deliberate scoring mistakes in a disposable test run and confirm the suite catches them.
 
 ## Phase 2
