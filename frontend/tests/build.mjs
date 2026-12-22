@@ -3,10 +3,12 @@ import { build } from "esbuild";
 import { mkdir, writeFile } from "node:fs/promises";
 
 const outdir = "../.howl/frontend";
-const browser = process.argv[2] === "browser";
+const target = process.argv[2];
+const browser = target === "browser";
+if (!["browser", "unit", "parity"].includes(target)) throw new Error("Unknown test target");
 await mkdir(outdir, { recursive: true });
 const result = await build({
-  entryPoints: [browser ? "tests/browser.tsx" : "tests/unit.mjs"],
+  entryPoints: [browser ? "tests/browser.tsx" : "tests/" + target + ".mjs"],
   bundle: true,
   platform: browser ? "browser" : "node",
   target: browser ? "es2022" : "node22",
