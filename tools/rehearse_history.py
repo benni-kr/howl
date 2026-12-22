@@ -8,11 +8,11 @@ from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session
 
-from backend.models import Base, ShapeRevision, SubgraphDictionary, VerifiedRun
+from backend.models import Base
 from backend.run_record import publish_run, record_fields
 from backend.services.standings import best_runs
 from backend.services.subgraph_service import RULES, checked_shape, store_shapes
@@ -22,6 +22,7 @@ from core_engine.optimality import decode_sequence
 from core_engine.recovery import Library, Witness, recover_grid, recover_shape
 from core_engine.submission import verify_submission
 from tools.snapshot import digest, inventory, read_only, restore
+from tools.verify_evidence import verify_evidence
 
 SEED = Path(__file__).resolve().parents[1] / "backend/scripts/seed.sql"
 SHAPES = """SELECT hash,shape_str,best_rank,best_cut_sequence FROM subgraph_dictionary
@@ -146,22 +147,7 @@ def stage(db: Session, original: sqlite3.Connection, library: Library, source: s
 
 def recheck(db: Session) -> dict:
     """Reopen persisted evidence without the historical dictionary or recovery search."""
-    counts = Counter()
-    for row in db.scalars(select(ShapeRevision).filter_by(status="verified")).yield_per(100):
-        if row.rules != RULES or row.geometry is None:
-            raise ValueError("Unknown evidence profile")
-        checked_shape(row.shape_hash, row.geometry, row.rank, row.cuts)
-        counts["shape_revisions"] += 1
-    for entry in db.scalars(select(SubgraphDictionary)).yield_per(100):
-        exact = checked_shape(entry.hash, entry.shape_str, entry.best_rank, entry.best_cut_sequence)
-        if entry.is_optimal != exact:
-            raise ValueError("Inconsistent exactness flag")
-        counts["shape_bests"] += 1
-    for run in db.scalars(select(VerifiedRun)).yield_per(25):
-        if run.rules != RULES:
-            raise ValueError("Unknown replay profile")
-        verify_submission(run.m, run.n, run.cut_sequence, claimed_score=run.rank)
-        counts["runs"] += 1
+    counts = verify_evidence(db)
     if best_runs(db, competition=True).first():
         raise ValueError("Historical credit entered competition")
     return dict(counts)

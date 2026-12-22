@@ -101,18 +101,31 @@ def store_shapes(db: Session, discoveries: dict[str, dict], name: str, source: s
                 row.is_optimal = stored.proves_optimum
                 continue
         # A lower number with no reproducible witness must not block a verified best.
-        # Preserve the old row before replacing it, including missing geometry or cuts.
-        revisions.append(
-            revision(
-                key,
-                row.shape_str,
-                row.best_rank,
-                row.best_cut_sequence,
-                "cache:" + str(row.last_updated) + ":" + str(row.discovered_by),
-                row.discovered_by,
-                archived=True,
-            )
+        # Existing verified revisions already preserve displaced bests. Only a
+        # previously untracked legacy value needs a separate archive record.
+        prior = select(ShapeRevision.cuts).filter_by(
+            shape_hash=key,
+            geometry=row.shape_str,
+            rank=row.best_rank,
+            status="verified",
+            rules=RULES,
+            contributor=row.discovered_by,
         )
+        if not any(
+            json.dumps(c, sort_keys=True) == json.dumps(row.best_cut_sequence, sort_keys=True)
+            for c in db.scalars(prior)
+        ):
+            revisions.append(
+                revision(
+                    key,
+                    row.shape_str,
+                    row.best_rank,
+                    row.best_cut_sequence,
+                    "cache:" + str(row.last_updated) + ":" + str(row.discovered_by),
+                    row.discovered_by,
+                    archived=True,
+                )
+            )
         if rank != row.best_rank:
             row.discovered_by = name
         row.shape_str = geometry
