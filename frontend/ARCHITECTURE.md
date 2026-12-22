@@ -117,10 +117,10 @@ HOWL features a dedicated Replay system to view community solutions.
 
 - **`ReplayPage.tsx`**: Uses a custom `useReplayEngine` hook to step through the decompressed action history block by block.
 - **VCR Controls**: Allows users to step forward, backward, play/pause, or skip to the end of a replay.
-- **Cache Snapshots**: To support $O(1)$ fast-forwarding and jumping through deep replays, `useReplayEngine` periodically snapshots the board state (every 10 steps), avoiding costly $O(N)$ recompilations from step 0.
+- **Seeking** uses the [compiled replay](src/utils/replay.ts). Each piece records its consumption step and children once. Seeking visits visible nodes and shares immutable geometry. [Generated games](../docs/INTEGRITY.md) compare every frame with an independent component calculation.
 - **Ghost Operation Sanitization (`sanitizeCutSequence`)**: Automatically filters loaded sequences (root and dive-in sub-sequences) to strip redundant $1 \times 1$ actions (`type in ("vaporize", "ignore")` where `vertices.length <= 1`). Because single vertices have intrinsic rank 1 and are visually pruned upon creation, this ensures that scrubbing and action logs only display meaningful operations on the canvas.
-- **Elimination Tree (`TreeModal.tsx`)**: A visual diagram that dynamically draws the mathematical Treedepth Decomposition as the replay progresses, illustrating exactly how the score is derived.
-- **Forking**: Players can click "Fork Replay" at any point to clone the current replay board state into their own active Game session.
+- **Elimination tree** shows the actions visible at this step. The [tree component](src/components/replay-page/DynamicEliminationTree.tsx) groups terminal leaves.
+- **Forking** starts at an intermediate step of a verified main run. Embedded proofs open in a separate context where forking is disabled.
 
 ---
 
@@ -140,7 +140,7 @@ When the graph state changes in Redux (e.g., after a cut or an undo), a `useEffe
 
 ### Replay evidence
 
-The [live action format](../docs/SCORING_RULES.md#live-action-protocol-v2) stores saved plain cuts alongside a vaporized shape. Mirror and Subset keep a positional map into another live piece. `findImage` returns the transformed coordinates in target order. Redux retains them across undo and redo. Compact serialization preserves the evidence on a fork. Old replay actions can still be displayed, but a new submission requires the evidence for every shortcut it uses.
+The [live action format](../docs/SCORING_RULES.md#live-action-protocol-v2) stores saved plain cuts alongside a vaporized shape. Mirror and Subset keep a positional map into another live piece. `findImage` returns the transformed coordinates in target order. Redux retains them across undo and redo. Compact serialization preserves the evidence on a fork. Public replays require a verified run ID and each shortcut carries its evidence.
 
 ### Preventing Double-Submission (React Strict Mode)
 

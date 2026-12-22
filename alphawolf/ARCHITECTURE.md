@@ -1,6 +1,6 @@
 # AlphaWolf RL Architecture (v2.2)
 
-> For the AlphaWolf 2.3 baseline use the [reproduction instructions](../docs/PHASE_0.md#alphawolf-23-reference). This document describes the earlier 2.2 design. Its historical ranks, flags and timing claims remain provisional. The benchmark currently labels played moves as node expansions. See [the backlog](../docs/BACKLOG.md).
+> For the AlphaWolf 2.3 baseline use the [reproduction instructions](../docs/PHASE_0.md#alphawolf-23-reference). This document describes the earlier 2.2 design. Its historical ranks, flags and timing claims remain provisional. See the [current benchmark verification rules](../docs/INTEGRITY.md#alphawolf-benchmark) for fractured grids, cache checks and promotion. See [the backlog](../docs/BACKLOG.md).
 >
 > **Audience:** Future contributors, researchers, and AI agents working on the HOWL reinforcement learning engine.
 

@@ -1,6 +1,6 @@
 # How HOWL verifies a score
 
-Phase 1.5 · Scoring rules v1 · Live actions v2 · Canonical coordinates v1 · [Roadmap](ROADMAP.md#phase-1) · [Examples](../fixtures/replays.json)
+Phase 1.6 · Scoring rules v1 · Live actions v2 · Canonical coordinates v1 · [Roadmap](ROADMAP.md#phase-1) · [Examples](../fixtures/replays.json)
 
 The [submission verifier](../core_engine/core_engine/submission.py) checks new runs from the API and AlphaWolf. The [legacy replay engine](../core_engine/core_engine/replay_engine.py) remains available for playback comparisons. Never use a matching legacy replay score as a write check. Existing records stay in place pending the historical transition.
 
@@ -22,11 +22,11 @@ A table lookup can locate evidence. A small score, an optimality flag, a matchin
 
 ## Board and moves
 
-- A rectangle has integer width `m` and height `n`. A position `[x,y]` uses zero-based integer coordinates with `0 ≤ x < m` and `0 ≤ y < n`. The proposed public game profile supports each dimension from 1 through 100. Reject booleans, fractional values, strings and implicit rounding. A standalone shape specifies its exact occupied cells.
+- A rectangle has integer width `m` and height `n`. A position `[x,y]` uses zero-based integer coordinates with `0 ≤ x < m` and `0 ≤ y < n`. The public game profile supports each dimension from 1 through 100. Reject booleans, fractional values, strings and implicit rounding. A standalone shape specifies its exact occupied cells.
 - Two occupied cells share an edge exactly when their Manhattan distance is one. Diagonal contact never creates an edge. A piece is a maximal connected component. Each live cell belongs to exactly one piece.
 - Begin with inherited cost zero. A singleton finishes immediately, including a 1×1 start with no moves. Selecting, banking, reordering or displaying a piece changes no cost. Undo and redo select a history prefix. A fork needs the complete prefix or an immutable reference that expands to it.
 - A cut removes a nonempty set of distinct cells from one live piece simultaneously. Validate all coordinates against that piece before removing anything. Duplicate, stale or mixed-piece coordinates invalidate the entire move. Recompute the resulting components from the remaining cells. Cutting a piece need not disconnect it.
-- **Live game policy.** Keep the [Cut button](../frontend/src/pages/GamePage.tsx) rule that a new player cut must leave at least one cell. Removing every cell is mathematically valid with one distinct label per cell. Accept it in a historical construction if all other evidence checks out. Record that distinction explicitly. The [state reducer](../frontend/src/state/gameSlice.ts) and historical replay already handle an empty remainder.
+- **Live game policy.** Keep the [Cut button](../frontend/src/pages/GamePage.tsx) rule that a new player cut must leave at least one cell. Removing every cell is mathematically valid with one distinct label per cell. Accept it in a historical construction if all other evidence checks out. Record that distinction explicitly. The [state reducer](../frontend/src/state/gameSlice.ts) rejects a whole-piece cut. Offline recovery can preserve its final cell as a leaf.
 - Independent pieces may be worked in any order. A batch of simultaneous actions must target disjoint live pieces in the same pre-action state. Reject conflicting actions atomically. Actions on children of a cut belong to a later step.
 - A successful finish accounts for every original cell exactly once. Ending with even one unresolved live piece is incomplete, including when another piece already determines a high score.
 
@@ -61,7 +61,7 @@ Every piece keeps its own inherited cost. Two identical pieces with local cost 2
 
 ## Live action protocol v2
 
-The payload contains `m`, `n`, `solver_name`, `achieved_rank` and `cut_sequence`. The dimensions are strict integer side lengths from 1 through 100. Coordinates are zero-based integer pairs. A complete 1×1 game has no actions and scores 1. The top-level list is chronological. All keys in each action below are required, with no extras.
+The payload contains `m`, `n`, `achieved_rank` and `cut_sequence` with optional [fork metadata](ATTRIBUTION.md#which-results-count). The session supplies the actor. A submitted `solver_name` is invalid. The dimensions are strict integer side lengths from 1 through 100. Coordinates are zero-based integer pairs. A complete 1×1 game has no actions and scores 1. The top-level list is chronological. All keys in each action below are required, with no extras.
 
 | Action            | Required fields        | Interpretation                                                                                                      |
 | ----------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -109,7 +109,7 @@ The following 7×1 game scores 3. The cut creates two three-cell paths. The left
 
 **Resource limits.** At most one outer action per cell. A shared budget permits 2,000,000 component-cell visits across cuts, embedded proofs and projected pieces. Exceeding it rejects the run before publication. This can reject an unusually long valid game. The optional discovery pass retains at most 50,000 cells of intermediate geometry in chronological order, including the root of any nonsingleton board. Shapes that do not fit are skipped without changing the root proof. Revisit these limits using measured large-board workloads in Phase 4.
 
-**Deployment.** Update the web client, API and AlphaWolf together. Earlier clients can submit plain cuts. A shortcut without evidence cannot enter a new result. Old recordings remain playable. Only verified replays support forks. A deep dive on a new recording uses its embedded proof. A historical lookup is explicitly labeled as the current dictionary.
+**Deployment.** Update the web client, API and AlphaWolf together. Replay links require a current-rule run ID. Name-only links cannot load archive data. Only the main replay supports forks. A deep dive always uses its embedded proof.
 
 ## Verification and compatibility
 
@@ -124,11 +124,11 @@ The pure Python core owns the decision. The API, imports, maintenance jobs and A
 
 Only a valid result can enter verified records. Return the failing step and reason where applicable. Persist neither a placeholder score nor partial discoveries on failure. Distinguish a temporarily unavailable evidence store from a missing revision so the caller can retry. Preserve original history and keep any repaired version separately.
 
-Record four independent identifiers with each decision.
+The [stored profile](../core_engine/core_engine/profile.py) `howl-1` identifies scoring v1, live actions v2, coordinates v1 and bound catalog v1. Allocate a new identifier whenever one of those versions changes. Keep previous mappings immutable.
 
 1. **Scoring rules** specify component transitions, terminal costs and the applicable game or historical profile.
 2. **Action protocol** specifies exact fields and types. New submissions must reject unknown, ambiguous and malformed actions. Legacy conversion is separate and must retain the original input. For example, `legacy-singletons` contains redundant final actions. Verify the targets really were completed singletons before omitting those actions. Recompute the construction from the middle cut alone.
-3. **Coordinate convention** defines board orientation, shape normalization and inverse transforms. Under the existing storage convention, transpose `m < n` boards and every coordinate together. Keep the original frame for playback.
+3. **Coordinate convention** defines board orientation, shape normalization and inverse transforms. Under the existing storage convention, transpose `m < n` boards and every coordinate together. Replay the canonical board and its transformed actions together.
 4. **Bound catalog** identifies the reviewed theorem or exact computation and applicable graph family. Changing a bound can change an optimality claim without changing the historical achieved score.
 
 A verifier must be able to reproduce the original decision even after a dictionary improvement. A recheck under newer rules creates a new decision. The compact legacy actions `v`, `i` and `s` alone do not identify their evidence. Never silently substitute the latest best row.

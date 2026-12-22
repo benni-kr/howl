@@ -54,7 +54,7 @@ python -m tools.check
 
 On Windows use `py -3.14 -m venv .venv` and `.\.venv\Scripts\Activate.ps1` in PowerShell, then the same installation and check commands. If you already use `backend/venv` on macOS or Linux, an optional `ln -s backend/venv .venv` at the root reuses it when `.venv` is absent. Skip the creation step in that case.
 
-The local command runs Ruff, Python suites, Pyright, TypeScript, ESLint, Prettier, Markdown linting, frontend tests, the browser fixture build, the production build and two isolated benchmark runs. For Chromium screenshots and visual assertions, install the [Chromium binary](docs/PHASE_0.md#browser-and-device-checks) and use `python -m tools.check --browser`.
+The local command runs Ruff, Python suites, [generated replay and mutation checks](docs/INTEGRITY.md), Pyright, TypeScript, ESLint, Prettier, Markdown linting, frontend tests, the browser fixture build, the production build and two isolated benchmark runs. For Chromium screenshots and visual assertions, install the [Chromium binary](docs/PHASE_0.md#browser-and-device-checks) and use `python -m tools.check --browser`.
 
 ### Run locally
 

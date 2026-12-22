@@ -65,10 +65,10 @@ Review the [scoring rules](SCORING_RULES.md) and [concrete constructions](../tes
 
 - [x] **One owner for scoring.** The API, AlphaWolf and [history audit](SCORING_RULES.md#whole-snapshot-rehearsal) share the core verifier. The previous duplicate scorer in `sanitize_db.py` has been retired. Keep independent test oracles.
 
-- [ ] Define grid orientation, orthogonal adjacency, connected components, inherited cost, legal cut sets, terminal cases, simultaneous actions and completion. Resolve contradictions in code, documentation and project guidance. For example, cutting every remaining vertex yields a valid but potentially poor ranking if each gets a distinct label. Separately decide whether the game permits that move and how old replays behave.
+- [x] Define grid orientation, orthogonal adjacency, connected components, inherited cost, legal cut sets, terminal cases, simultaneous actions and completion. Resolve contradictions in code, documentation and project guidance. For example, cutting every remaining vertex yields a valid but potentially poor ranking if each gets a distinct label. Separately decide whether the game permits that move and how old replays behave.
 - [x] Distinguish an **achieved score** (constructive upper bound), a **best verified score** (lowest accepted so far), a **proven lower bound**, an **exact rank** and an **AI estimate**. Require a traceable justification for each exact claim. A training target, missing lookup or small numeric value alone cannot prove optimality.
-- [ ] Specify the recurrence for a particular cut tree. An empty remainder contributes 0, a singleton contributes 1, disconnected components combine by maximum, and a cut costs its number of distinct vertices plus the largest child score. For example, a cut of 3 leaving scores 4 and 6 costs 9. Improving 4 to 3 leaves the score at 9. Improving 6 to 5 reduces it to 8. This same example should appear in tests, onboarding and the AlphaWolf benchmark.
-- [ ] Version the rules, action protocol, canonical coordinates and bound sources separately. Define explicit outcomes for incomplete, invalid, valid and unverifiable historical records. Keep compatibility conversion separate from strict validation of new submissions. Replace numeric sentinels such as `999999` at domain boundaries with named results.
+- [x] Specify the recurrence for a particular cut tree. An empty remainder contributes 0, a singleton contributes 1, disconnected components combine by maximum, and a cut costs its number of distinct vertices plus the largest child score. For example, a cut of 3 leaving scores 4 and 6 costs 9. Improving 4 to 3 leaves the score at 9. Improving 6 to 5 reduces it to 8. See the [learner guide](../frontend/src/pages/DocsPage.tsx), [core tests](../tests/test_scoring_rules.py) and [benchmark regression](../alphawolf/tests/test_benchmark_evidence.py).
+- [x] Version the rules, action protocol, canonical coordinates and bound sources separately. Define explicit outcomes for incomplete, invalid, valid and unverifiable historical records. Keep compatibility conversion separate from strict validation of new submissions. Only the offline compatibility scorer retains its historical incomplete sentinel.
 
 #### 1.2 · Build two independent ways to catch mistakes
 
@@ -98,7 +98,7 @@ The [live action protocol](SCORING_RULES.md#live-action-protocol-v2) requires pi
 
 - [x] For the existing ignore shortcut, require the ignored piece's inherited cost to be no higher than its representative's, or compute and charge the actual expanded contribution. Verify the whole dependency chain. A shortcut across banked branches can preserve a root maximum while leaving a local subtree unjustified. Save an intermediate shape only when its own proof stands alone.
 - [x] Keep local fingerprints for transient client state. For persistence, check canonical geometry as well as the hash. Test all eight symmetries, translations, coordinate ordering, rectangular transposition and inverse replay transforms. Preserve canonical byte compatibility or ship a tested migration.
-- [ ] Expose a single typed verification result to API submissions, AI evaluations, self-play, seed imports and migrations. Validate input structure and resource limits before expensive work. Reject extra, ambiguous, stale and incomplete actions with a step number and useful reason. Keep unverified attempts out of record tables and training targets.
+- [x] Share typed verification results across API submissions, AI evaluations, self-play, seed imports and offline recovery. Full submissions carry a `VerifiedCuts` certificate and standalone checks return one directly. Validate input structure and resource limits before expensive work. Reject extra, ambiguous, stale and incomplete actions with a step number and useful reason. Keep unverified attempts out of record tables and training targets.
 
 #### 1.4 · Separate mathematical validity from fair attribution
 
@@ -117,6 +117,15 @@ See [evidence storage and historical recovery](HISTORY_RECOVERY.md) for reproduc
 - [x] **Test SQLite concurrency and rollback.** Race competing submissions and both writers. Verify atomic rollback, retries and useful discoveries from weaker runs.
 - [x] **Audit and rehearse on copies.** Recheck seed proofs, standalone shapes and historical grids. Rebuild a research preview, compare every board and verify restoration. Preserve all originals. Of 568 grid records, 23 verify directly, 488 have checked reconstructions and 57 remain unresolved.
 - [ ] **Confirm PostgreSQL parity.** Run the isolated PostgreSQL 17 CI job and rehearse against the staging schema. Review the 17 changed and 11 withheld board bests before any live transition. A production import requires separate approval.
+
+#### 1.6 · Automated integrity audit
+
+See the [integrity report](INTEGRITY.md) for reproduction commands, results and deferred checks.
+
+- [x] Compare generated cuts, permutations, saved and copied pieces in both orientations. Check every frame, score, canonical replay and training decision.
+- [x] Reject corrupted candidates and exercise deliberate rule errors on disposable source copies. Schedule larger generated runs alongside concurrency checks.
+- [x] Check benchmark outcomes before model promotion and require verified run IDs for playback.
+- [ ] Confirm hosted jobs and perform the remaining staging and manual checks together before rollout.
 
 **Exit check.** Every trusted grid and reusable subgraph can be rechecked from its own evidence. All writes use the same rules. Generated invalid cases leave no trusted writes. Every exact claim has a reviewed basis. Replayed examples agree across Python, TypeScript and AlphaWolf. Nightly tests exercise generated cuts, permutations, shortcut expansion, symmetries, transpositions and concurrency. Periodically introduce deliberate scoring mistakes in a disposable test run and confirm the suite catches them.
 
