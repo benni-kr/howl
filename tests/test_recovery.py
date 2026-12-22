@@ -15,7 +15,7 @@ from core_engine.hashing import generate_canonical_data
 from core_engine.recovery import Witness, recover_grid, recover_shape
 from core_engine.submission import verify_submission
 from tools.rehearse_history import recheck, rehearse
-from tools.snapshot import backup, digest, read_only
+from tools.snapshot import backup, digest, read_only, restore
 
 
 def coords(*xs):
@@ -140,13 +140,23 @@ def test_rehearsal_preserves_sources_and_rechecks_independent_preview(tmp_path):
     engine.dispose()
 
 
-def test_later_grid_unlocks_earlier_replay_without_self_reference(tmp_path):
+def test_later_grid_unlocks_earlier_replay_without_self_reference(tmp_path, monkeypatch):
     source = tmp_path / "fixture.db"
     engine = create_engine(f"sqlite:///{source}")
     Base.metadata.create_all(engine)
     engine.dispose()
+
     # The earlier replay needs a rank-3 path, even though a rank-2 witness
     # already exists. The later grid constructs exactly that rank-3 path.
+    # Simulate another SQLite build writing its version in the backup header.
+    def restore_with_version(folder, destination):
+        result = restore(folder, destination)
+        with destination.open("r+b") as output:
+            output.seek(96)
+            output.write((3030000).to_bytes(4, "big"))
+        return result
+
+    monkeypatch.setattr("tools.rehearse_history.restore", restore_with_version)
     earlier = [cut(3), {"t": "v", "v": coords(0, 1, 2), "r": 3}]
     later = [cut(3), cut(0), cut(1), cut(4)]
     with closing(sqlite3.connect(source)) as db, db:
@@ -159,6 +169,12 @@ def test_later_grid_unlocks_earlier_replay_without_self_reference(tmp_path):
     backup(source, snapshot)
     out = tmp_path / "review"
     result = rehearse(snapshot, out)
+    assert result["snapshot_sha256"] != result["restored_sha256"]
+    with closing(read_only(out / "preview.db")) as db:
+        source_id = db.execute("SELECT actor_id FROM verified_runs ORDER BY id LIMIT 1").fetchone()[
+            0
+        ]
+        assert source_id == f"snapshot:{digest(snapshot / 'howl.db')}:grid:2"
     assert result["grids"] == dict(verified=1, recovered=1)
     rows = {
         r["source"]: r for r in map(json.loads, (out / "records.jsonl").read_text().splitlines())

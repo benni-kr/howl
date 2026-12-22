@@ -170,6 +170,9 @@ def recheck(db: Session) -> dict:
 def rehearse(folder: Path, output: Path) -> dict:
     """Require a manifest and an unused directory. Write completion metadata last."""
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
+    # SQLite backup may update its version bytes. Source identities belong
+    # to the manifest-verified snapshot, not the local SQLite implementation.
+    snapshot_checksum = digest(folder / "howl.db")
     before = output / "original.db"
     meta = restore(folder, before)
     before.chmod(0o400)
@@ -198,7 +201,7 @@ def rehearse(folder: Path, output: Path) -> dict:
             db.begin(),
             (output / "records.jsonl").open("x") as report,
         ):
-            stats, old = stage(db, original, library, "snapshot:" + checksum + ":", report)
+            stats, old = stage(db, original, library, "snapshot:" + snapshot_checksum + ":", report)
         with Session(engine) as db:
             checks = recheck(db)
             new = {}
@@ -220,7 +223,11 @@ def rehearse(folder: Path, output: Path) -> dict:
     rollback = output / "rollback.db"
     restore(folder, rollback)
     rollback.chmod(0o400)
-    if digest(before) != checksum or digest(rollback) != checksum:
+    if (
+        digest(folder / "howl.db") != snapshot_checksum
+        or digest(before) != checksum
+        or digest(rollback) != checksum
+    ):
         raise ValueError("Restore or original changed during rehearsal")
     summary = dict(
         rules=RULES,
@@ -229,7 +236,7 @@ def rehearse(folder: Path, output: Path) -> dict:
         boards_sha256=digest(output / "boards.jsonl"),
         restored_sha256=checksum,
         preview_sha256=digest(preview),
-        snapshot_sha256=digest(folder / "howl.db"),
+        snapshot_sha256=snapshot_checksum,
         seed_proofs=seeds,
         **stats,
         boards=changes,
