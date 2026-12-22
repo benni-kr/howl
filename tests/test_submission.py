@@ -111,13 +111,16 @@ def test_naked_shortcut_never_suffices(kind):
 def test_incomplete_representative_and_undercharged_branch():
     with pytest.raises(IncompleteReplay):
         verify_submission(7, 1, [cut(3), MIRROR], claimed_score=3)
-    with pytest.raises(InvalidReplay, match="inherited cost"):
-        verify_submission(
-            6,
-            1,
-            [cut(3), cut(2), {**MIRROR, "v": coords(0, 1), "image": coords(4, 5)}, cut(4)],
-            claimed_score=3,
-        )
+    # At rank four the expansion is numerically correct but the shortcut is
+    # still illegal. A score mismatch alone cannot enforce the cost rule.
+    for score in (4, 3):
+        with pytest.raises(InvalidReplay, match="inherited cost"):
+            verify_submission(
+                6,
+                1,
+                [cut(3), cut(2), {**MIRROR, "v": coords(0, 1), "image": coords(4, 5)}, cut(4)],
+                claimed_score=score,
+            )
 
 
 def test_reusable_dictionary_proof_uses_original_coordinates_and_drops_terminal_markers():
@@ -159,3 +162,11 @@ def test_work_budget_can_be_shared_across_verified_pieces():
     verify_shape_cuts(cells, [cut(1)], claimed_score=2, budget=budget)
     with pytest.raises(InvalidReplay, match="budget"):
         verify_shape_cuts(cells, [cut(1)], claimed_score=2, budget=budget)
+
+
+def test_nonrigid_image_is_illegal_even_when_expansion_matches_the_claim():
+    # The representative costs three. Any ordering on three cells costs at
+    # most three, so the final score alone cannot detect this permutation.
+    twisted = {**MIRROR, "image": coords(5, 6, 4)}
+    with pytest.raises(InvalidReplay, match="rigid"):
+        verify_submission(7, 1, [cut(3), twisted, cut(4), cut(5)], claimed_score=4)

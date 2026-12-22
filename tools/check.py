@@ -54,6 +54,8 @@ def main():
     for suite in ("backend/tests", "alphawolf/tests", "tests"):
         command(PYTHON, "-m", "pytest", "-q", suite)
 
+    command(PYTHON, "-m", "tools.integrity")
+    command(PYTHON, "-m", "tools.mutation_check")
     frontend = ROOT / "frontend"
     command(npm, "run", "pyright", "--", "--pythonpath", PYTHON, cwd=frontend)
     for script in ("typecheck", "lint", "format:check", "docs:lint", "test", "build:smoke"):
