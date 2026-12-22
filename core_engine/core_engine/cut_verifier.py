@@ -93,6 +93,18 @@ def verify_grid_cuts(
     return _verify(GridGraph(width, height), cells, actions, claimed_score, allow_full_cut)
 
 
+def validate_shape_cells(cells: frozenset[Cell]) -> None:
+    if not cells or len(cells) > 10_000:
+        raise InvalidReplay("Invalid shape size")
+    for cell in cells:
+        if (
+            not isinstance(cell, tuple)
+            or len(cell) != 2
+            or any(type(i) is not int or not 0 <= i < 100 for i in cell)
+        ):
+            raise InvalidReplay("Invalid shape coordinates")
+
+
 def verify_shape_cuts(
     cells: frozenset[Cell],
     actions: object,
@@ -104,15 +116,7 @@ def verify_shape_cuts(
     budget: WorkBudget | None = None,
 ) -> VerifiedCuts:
     """Check a standalone occupied shape, without inherited cost or translation."""
-    if not cells or len(cells) > 10_000:
-        raise InvalidReplay("Invalid shape size")
-    for cell in cells:
-        if (
-            not isinstance(cell, tuple)
-            or len(cell) != 2
-            or any(type(i) is not int or not 0 <= i < 100 for i in cell)
-        ):
-            raise InvalidReplay("Invalid shape coordinates")
+    validate_shape_cells(cells)
     board = GridGraph.from_cells(cells)
     return _verify(
         board,

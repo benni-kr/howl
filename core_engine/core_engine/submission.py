@@ -14,6 +14,7 @@ from core_engine.cut_verifier import (
     WorkBudget,
     _parse_cut,
     _verify,
+    validate_shape_cells,
     verify_shape_cuts,
 )
 from core_engine.graph_logic import GridGraph
@@ -215,6 +216,24 @@ def derive_submission(
     width, height, canonical = canonicalize_grid_solution(m, n, trace.actions)
     return VerifiedSubmission(
         width, height, canonical, proof.score, trace.discoveries(proof), proof
+    )
+
+
+def verify_episode(cells: frozenset[Cell], actions: object, *, claimed_score: int) -> VerifiedCuts:
+    """Check AlphaWolf on the exact occupied cells of a possibly fractured board."""
+    validate_shape_cells(cells)
+    if type(claimed_score) is not int:
+        raise InvalidReplay("Expected an integer score")
+    trace = SubmissionTrace()
+    trace.remaining_cells = 0
+    return _verify(
+        GridGraph.from_cells(cells),
+        cells,
+        actions,
+        claimed_score,
+        False,
+        allow_legacy_singletons=True,
+        trace=trace,
     )
 
 
