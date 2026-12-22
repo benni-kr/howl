@@ -102,7 +102,7 @@ The [live action protocol](SCORING_RULES.md#live-action-protocol-v2) requires pi
 
 #### 1.4 · Separate mathematical validity from fair attribution
 
-See [identity, credit and historical records](ATTRIBUTION.md) for decisions and rollout checks. Historical imports remain outside verified standings pending Phase 1.5.
+See [identity, credit and historical records](ATTRIBUTION.md) for decisions and rollout checks. The Phase 1.5 rehearsal keeps imported and reconstructed results out of competition.
 
 - [x] Keep guest play easy. Give persistent competitive identities a server-owned ID. Treat aliases as display names. Define permissions for guest, player, evaluator and administrator across submissions, replays, issues, imports, moderation and deletion. Check permissions on the server for each operation. Follow the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
 - [x] Record provenance independently of display names. Distinguish original runs, assisted runs, forks, AI runs and imported records. Preserve parent and contributor credit. Decide which appear together in research results and competitive standings. A verified decomposition proves score validity. A replay alone cannot establish that a human received no outside assistance.
@@ -111,10 +111,12 @@ See [identity, credit and historical records](ATTRIBUTION.md) for decisions and 
 
 #### 1.5 · Preserve discoveries, then recheck history
 
-1. **Make writes reliable.** Store immutable evidence with source, rule version, shape, score, certificate or pinned dependencies, and verification status. Keep a separate view of current bests. Commit a verified run and its eligible derived records atomically. Use conditional updates so concurrent writes cannot worsen a best. Test that a new subgraph discovery survives even when the full-grid personal best stays unchanged.
-2. **Reconcile the two writers.** Both writers now verify complete games, embed shortcut evidence and commit each game with its derived shapes. The [snapshot rehearsal](SCORING_RULES.md#whole-snapshot-rehearsal) leaves unresolved history intact. Follow through on versioned storage, trusted reads, concurrency and PostgreSQL parity.
-3. **Run an offline audit on a snapshot.** Begin with seed shapes and shared dependencies, then intermediate shapes, record-holding grids and remaining submissions. Classify each as verified, recoverable, unresolved or invalid. Record source and dependent records for every discrepancy. An older valid replay must stay reproducible after a better shortcut is discovered. Preserve the original and any reconstructed version separately.
-4. **Rehearse the transition.** Run the new verifier in parallel on a copy, compare old and new results per record, review changed standings, and test restore and rollback. Rebuild derived views and invalidate affected caches. Preserve unresolved history outside trusted rankings and training. Never silently rewrite or purge historical results. Require explicit review before modifying live data.
+See [evidence storage and historical recovery](HISTORY_RECOVERY.md) for reproduction commands, proof requirements and the review queue.
+
+- [x] **Keep versioned evidence.** The API and AlphaWolf share one transactional publication path. The current best can change while earlier verified proofs remain replayable.
+- [x] **Test SQLite concurrency and rollback.** Race competing submissions and both writers. Verify atomic rollback, retries and useful discoveries from weaker runs.
+- [x] **Audit and rehearse on copies.** Recheck seed proofs, standalone shapes and historical grids. Rebuild a research preview, compare every board and verify restoration. Preserve all originals. Of 568 grid records, 23 verify directly, 488 have checked reconstructions and 57 remain unresolved.
+- [ ] **Confirm PostgreSQL parity.** Run the isolated PostgreSQL 17 CI job and rehearse against the staging schema. Review the 17 changed and 11 withheld board bests before any live transition. A production import requires separate approval.
 
 **Exit check.** Every trusted grid and reusable subgraph can be rechecked from its own evidence. All writes use the same rules. Generated invalid cases leave no trusted writes. Every exact claim has a reviewed basis. Replayed examples agree across Python, TypeScript and AlphaWolf. Nightly tests exercise generated cuts, permutations, shortcut expansion, symmetries, transpositions and concurrency. Periodically introduce deliberate scoring mistakes in a disposable test run and confirm the suite catches them.
 

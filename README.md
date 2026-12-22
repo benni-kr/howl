@@ -70,6 +70,10 @@ In a second terminal at the root, run `VITE_API_URL=/api npm run dev --prefix fr
 
 The existing `cd backend` followed by `python -m uvicorn main:app --reload` still works. That command loads the configured database and webhook. Check the [database map](docs/PHASE_0.md#data-and-output-locations) before using it.
 
+### Historical recovery
+
+The [Phase 1.5 rehearsal](docs/HISTORY_RECOVERY.md) checks an explicit pre-account snapshot, creates a separate research preview and verifies rollback. Keep its reports and databases private.
+
 ### Focused checks and AlphaWolf
 
 ```bash

@@ -1,6 +1,6 @@
 # How HOWL verifies a score
 
-Phase 1.3 · Scoring rules v1 · Live actions v2 · [Roadmap](ROADMAP.md#phase-1) · [Examples](../fixtures/replays.json)
+Phase 1.5 · Scoring rules v1 · Live actions v2 · Canonical coordinates v1 · [Roadmap](ROADMAP.md#phase-1) · [Examples](../fixtures/replays.json)
 
 The [submission verifier](../core_engine/core_engine/submission.py) checks new runs from the API and AlphaWolf. The [legacy replay engine](../core_engine/core_engine/replay_engine.py) remains available for playback comparisons. Never use a matching legacy replay score as a write check. Existing records stay in place pending the historical transition.
 
@@ -105,11 +105,11 @@ The following 7×1 game scores 3. The cut creates two three-cell paths. The left
 
 **Copies.** Check one translation and a grid rotation or reflection for the entire correspondence. Reject self-reference and a higher inherited cost on the discarded piece. A removed target cannot later serve as a representative. Resolve the dependency list in reverse so chains always end in checked cuts. The shallowest source cell in a connected image is unique because original edges join comparable vertices in the source forest. Remove that cell and repeat on each remaining component. This implements the restricted ranking as plain cuts, dropping unused levels independently per branch. No source path gets longer. Reattach under the target's own parent, then check every original edge and the total height independently. Batch Subset removals are recorded smallest first.
 
-**Storage.** Validate before transposing. For `m < n` transpose targets, images and embedded cuts together. Preserve the assisted actions for playback. Derive standalone dictionary entries from plain cuts and local subtree heights. The grid and its discoveries commit together. The API also commits useful discoveries when the personal record stays unchanged. A tie can restore missing evidence without changing credit. Both writers still maintain mutable best rows. An append-only record of decisions, original frames and contributor identities remains part of Phase 1.5.
+**Storage.** Validate before transposing. For `m < n` transpose targets, images and embedded cuts together. Preserve the assisted actions for playback. Derive standalone dictionary entries from plain cuts and local subtree heights. The grid and its discoveries commit together. The API also commits useful discoveries when the personal record stays unchanged. A tie can restore missing evidence without changing credit. Both writers retain [append-only proof revisions](HISTORY_RECOVERY.md#rules-for-ongoing-writes) separately from mutable best rows.
 
 **Resource limits.** At most one outer action per cell. A shared budget permits 2,000,000 component-cell visits across cuts, embedded proofs and projected pieces. Exceeding it rejects the run before publication. This can reject an unusually long valid game. The optional discovery pass retains at most 50,000 cells of intermediate geometry in chronological order, including the root of any nonsingleton board. Shapes that do not fit are skipped without changing the root proof. Revisit these limits using measured large-board workloads in Phase 4.
 
-**Deployment.** Update the web client, API and AlphaWolf together. Earlier clients can submit plain cuts. A shortcut without evidence cannot enter a new result. Old recordings remain playable. To submit a fork of one with unsupported evidence, fork before the unsupported step and play onward. A deep dive on a new recording uses its embedded proof. A historical lookup is explicitly labeled as the current dictionary.
+**Deployment.** Update the web client, API and AlphaWolf together. Earlier clients can submit plain cuts. A shortcut without evidence cannot enter a new result. Old recordings remain playable. Only verified replays support forks. A deep dive on a new recording uses its embedded proof. A historical lookup is explicitly labeled as the current dictionary.
 
 ## Verification and compatibility
 
@@ -209,6 +209,8 @@ The Phase 0 snapshot matched its original checksum before and after the rehearsa
 Of the 830 reconstructed flagged records, 194 worked in the stored frame and 636 required a single coordinate transformation. Five of the 39 unresolved flagged records lacked geometry. A missing proof is not evidence that the score is wrong. The inventory changes no records or credit. Preserve the remaining histories until their dependencies and coordinate frames can be established. Larger unflagged records are outside the inventory.
 
 ## Whole-snapshot rehearsal
+
+For the follow-up reconstruction and board comparisons, see [Phase 1.5](HISTORY_RECOVERY.md). The earlier counts below describe the initial verification pass.
 
 On 21 December 2026 the read-only [history audit](../backend/scripts/sanitize_db.py) reported the following outcomes on the Phase 0 SQLite snapshot. A separate restore produced identical counts. The snapshot still matched its manifest and the restored database checksum stayed unchanged during verification.
 

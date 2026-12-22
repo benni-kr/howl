@@ -162,7 +162,7 @@ Where $R_{\text{bisect}}(m, n) = \min(m, n) + R_{\text{target}}(\lfloor \max(m, 
 - [The submission verifier](../core_engine/core_engine/submission.py) checks each evaluation and each self-play result before training. Invalid games cannot enter the replay buffer or curriculum. A failed database write is reported separately from a mathematical rejection.
 - Retained fragments use exact canonical geometry. Duplicate actions include an explicit coordinate image, and saved shapes include checked plain cuts. Auto-completed singleton markers from previous workers are checked and omitted from storage.
 - [The tablebase](db/tablebase.py) verifies larger hints as constructions. Exact pruning additionally needs a direct small-rank proof. Both lookup caches refresh after commits on other connections.
-- Each verified game and its reusable shapes share one SQLite transaction. Improvements update the score and solver. Ties may restore evidence while preserving credit. Read-only self-play checks the result without writing.
+- Each verified game and its reusable shapes share one SQLite transaction through the [same writer as the API](../backend/run_record.py). [Shape revisions](../docs/HISTORY_RECOVERY.md#rules-for-ongoing-writes) preserve earlier proofs. Improvements update the score and solver. Ties may restore evidence while preserving credit. Read-only self-play checks the result without writing.
 
 ---
 
