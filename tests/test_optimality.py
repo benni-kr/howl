@@ -137,3 +137,29 @@ def test_tied_witness_keeps_recoverable_original_history(database, writer):
         row = db.get(SubgraphDictionary, PATH_KEY)
         assert row and row.is_optimal
         assert row.discovered_by == "original" and row.best_cut_sequence == original
+
+
+def test_api_and_offline_writer_contend_for_the_same_discoveries(database):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from backend.models import ShapeRevision
+    from backend.tests.test_publication import publish
+
+    start = Barrier(4)
+
+    def race(i):
+        start.wait(timeout=10)
+        rank = 2 + i // 2
+        if i % 2:
+            tablebase.upsert_grid_solution(3, 1, rank, MOVES[rank])
+        else:
+            publish(database, rank)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(race, range(4)))
+    with Session(database) as db:
+        assert db.get_one(SubgraphDictionary, PATH_KEY).best_rank == 2
+        revisions = db.query(ShapeRevision).filter_by(shape_hash=PATH_KEY, status="verified").all()
+        assert sorted(r.rank for r in revisions) == [2, 2, 3, 3]
+    assert tablebase.query_tablebase([PATH_KEY])[PATH_KEY]["best_rank"] == 2
