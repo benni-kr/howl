@@ -6,7 +6,7 @@ import { store } from "../state/store";
 
 import PixiVisualizer, { PixiVisualizerHandle } from "../components/game-page/PixiVisualizer";
 import VictoryModal from "../components/game-page/VictoryModal";
-import { fetchTopScore } from "../api/api";
+import { shapeHint, fetchTopScore } from "../api/api";
 
 import { isSubgraphOf } from "../utils/subgraphUtils";
 import { useShapeCache } from "../hooks/useShapeCache";
@@ -83,13 +83,7 @@ const GamePage: React.FC = () => {
         const newRanks = new Map<string, ShapeHint>();
         results.forEach((res, index) => {
           if (res.hash) {
-            newRanks.set(getLocalGraphFingerprint(graphsToCheck[index]), {
-              best_rank: res.proof ? (res.best_rank ?? 999999) : 999999,
-              proof: res.proof ?? undefined,
-              is_optimal: !!res.is_optimal,
-              discovered_by: res.discovered_by ?? null,
-              hash: res.hash,
-            });
+            newRanks.set(getLocalGraphFingerprint(graphsToCheck[index]), shapeHint(res));
           }
         });
         setOptimalRanks(newRanks);

@@ -92,18 +92,18 @@ const DocsPage: React.FC = () => {
 
         <h3 style={{ marginTop: "32px" }}>The Top-Down Approach (Graph Separators)</h3>
         <p>
-          Instead of guessing numbers from the bottom up, HOWL attacks the problem top-down. By
-          selecting a "Cut Set", you are creating <em>minimal graph separators</em>. Because the
-          resulting subgraphs are physically disconnected, they can share labels without breaking
-          the path rule.
+          Every cell you cut costs one level. Leave at least one cell in the piece. When the cut
+          splits it, the resulting pieces can reuse the same levels. A single cell finishes
+          automatically and costs one level.
         </p>
 
         <StepVisualizer />
 
         <p>
-          Mathematically, the rank of the original grid is bounded by the size of your cut plus the
-          worst-case rank of the remaining pieces. By finding clever, efficient cuts, you are
-          discovering new, scientifically valuable upper bounds for these grids!
+          Cut three cells and finish the two pieces with scores of 4 and 6. Your score is{" "}
+          <strong>3 + max(4, 6) = 9</strong>. Improving the 4 to a 3 leaves the total at 9.
+          Improving the 6 to a 5 brings it down to 8. A verified score gives an upper bound on the
+          lowest possible rank.
         </p>
       </div>
 

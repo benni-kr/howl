@@ -39,13 +39,16 @@ export const getLocalGraphFingerprint = (graph: Graph) => {
 
 export type ImageCells = [number, number][];
 export type SavedCuts = { t: "c"; v: ImageCells }[];
-export type ShapeHint = {
-  best_rank: number;
-  is_optimal: boolean;
-  discovered_by?: string | null;
-  hash: string;
-  proof?: SavedCuts;
-};
+// A hash can identify a duplicate without offering a reusable score.
+export type ShapeHint =
+  | { hash: string; proof?: never; is_optimal: false }
+  | {
+      hash: string;
+      proof: SavedCuts;
+      best_rank: number;
+      is_optimal: boolean;
+      discovered_by?: string | null;
+    };
 
 // Historical replays may lack the evidence required for a new submission.
 export type CutHistoryAction =

@@ -1,4 +1,4 @@
-import type { Graph, CutHistoryAction, SavedCuts, Fork } from "../state/gameSlice";
+import type { Graph, CutHistoryAction, SavedCuts, Fork, ShapeHint } from "../state/gameSlice";
 
 import { API_BASE_URL, apiFetch } from "./session";
 
@@ -12,6 +12,21 @@ export type ShapeResult = {
   proof?: SavedCuts | null;
   shape_str?: string;
 };
+
+export function shapeHint(result: ShapeResult): ShapeHint {
+  const { hash, proof, best_rank, is_optimal, discovered_by } = result;
+  if (
+    !result.found ||
+    !Array.isArray(proof) ||
+    best_rank == null ||
+    !Number.isInteger(best_rank) ||
+    best_rank < 1 ||
+    best_rank > 10000
+  ) {
+    return { hash, is_optimal: false };
+  }
+  return { hash, proof, best_rank, is_optimal: is_optimal === true, discovered_by };
+}
 
 export const checkShapes = async (graphs: Graph[]): Promise<ShapeResult[]> => {
   try {

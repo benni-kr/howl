@@ -1,6 +1,6 @@
 import * as PIXI from "pixi.js";
 import gsap from "gsap";
-import { Graph, Vertex } from "../../state/gameSlice";
+import type { Graph, Vertex, ShapeHint } from "../../state/gameSlice";
 import { getLocalGraphFingerprint } from "../../state/gameSlice";
 import { Palette } from "../../state/settingsSlice";
 import { calculateBinPackLayout } from "../../utils/layoutUtils";
@@ -314,10 +314,7 @@ export class PixiEngine {
     height: number,
     bankedGraphs: Graph[],
     palette: Palette,
-    optimalRanks: Map<
-      string,
-      { best_rank: number; is_optimal: boolean; discovered_by?: string | null; hash: string }
-    >,
+    optimalRanks: Map<string, ShapeHint>,
     onNodePointerDown?: (vertex: Vertex, graphIndex: number, shiftKey: boolean) => void,
     onNodePointerEnter?: (vertex: Vertex, graphIndex: number) => void,
     onPointerUp?: () => void,
@@ -795,13 +792,7 @@ export class PixiEngine {
         });
       }
 
-      if (
-        optRank &&
-        optRank.best_rank !== 999999 &&
-        !isExecuting &&
-        pendingCutSet.length === 0 &&
-        !isUntouchedFirstGraph
-      ) {
+      if (optRank?.proof && !isExecuting && pendingCutSet.length === 0 && !isUntouchedFirstGraph) {
         const wandScale = 1 / targetScale;
 
         const wandBg = new PIXI.Graphics();

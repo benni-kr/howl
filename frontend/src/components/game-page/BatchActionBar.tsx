@@ -107,7 +107,7 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({
         if (cand.location === "banked") return;
         const fp = getLocalGraphFingerprint(cand.graph);
         const opt = optimalRanks.get(fp);
-        if (opt?.proof && opt.best_rank !== 999999) {
+        if (opt?.proof) {
           solvable.push({
             location: cand.location,
             index: cand.index,

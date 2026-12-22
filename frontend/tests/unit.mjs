@@ -4,7 +4,13 @@ import catalog from "../src/utils/gridBounds.json";
 import { boundGap, getLowerBound, MAX_GRID_SIDE } from "../src/utils/gridBoundLookup";
 import examples from "../../fixtures/replays.json";
 import { signIn, signOut, cleanLink } from "../src/api/session";
-import { compactSequence, decompactSequence, submitScore, submitIssue } from "../src/api/api";
+import {
+  shapeHint,
+  compactSequence,
+  decompactSequence,
+  submitScore,
+  submitIssue,
+} from "../src/api/api";
 import { sanitizeCutSequence } from "../src/hooks/useReplayEngine";
 import { executeCutLocal, buildGridGraph } from "../src/utils/graphUtils";
 import { compileReplay } from "../src/utils/replay";
@@ -272,4 +278,24 @@ test("seeking across a long replay retains earlier tree and fork state", () => {
   assert.equal(middle.cutsApplied.length, 11);
   assert.equal(JSON.stringify(middle), original);
   assert.deepEqual(frame(11), middle);
+});
+
+test("a missing shape proof keeps the duplicate key without offering a score", () => {
+  const hit = {
+    hash: "path",
+    found: true,
+    is_optimal: true,
+    best_rank: 2,
+    proof: [{ t: "c", v: [[1, 0]] }],
+  };
+  assert.equal(shapeHint(hit).best_rank, 2);
+  for (const change of [
+    { found: false },
+    { proof: null },
+    { best_rank: null },
+    { best_rank: 999999 },
+    { best_rank: 1.2 },
+  ]) {
+    assert.deepEqual(shapeHint({ ...hit, ...change }), { hash: "path", is_optimal: false });
+  }
 });
