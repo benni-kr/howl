@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
@@ -129,3 +129,12 @@ class ShapeRevision(Base):
     rules: Mapped[str]
     status: Mapped[str]
     created_at = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+
+@event.listens_for(VerifiedRun, "before_update")
+@event.listens_for(VerifiedRun, "before_delete")
+@event.listens_for(ShapeRevision, "before_update")
+@event.listens_for(ShapeRevision, "before_delete")
+def _protect_evidence(mapper, connection, target):
+    """Catch accidental ORM edits. Direct SQL still needs restricted database privileges."""
+    raise ValueError("Evidence is append-only. Save a new revision instead.")

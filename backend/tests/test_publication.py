@@ -120,3 +120,18 @@ def test_larger_discoveries_need_replayable_evidence(database):
     with Session(database) as db:
         assert db.scalar(select(ShapeRevision)) is None
         assert db.scalar(select(SubgraphDictionary)) is None
+
+
+@pytest.mark.parametrize("model", [VerifiedRun, ShapeRevision])
+@pytest.mark.parametrize("operation", ["edit", "delete"])
+def test_cannot_rewrite_evidence_through_orm(database, model, operation):
+    publish(database, 2)
+    with Session(database) as db, pytest.raises(ValueError, match="append-only"):
+        evidence = db.scalars(select(model)).one()
+        if operation == "delete":
+            db.delete(evidence)
+        else:
+            evidence.rank = 1
+        db.commit()
+    with Session(database) as db:
+        assert db.scalars(select(model)).one().rank == 2
