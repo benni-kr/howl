@@ -121,7 +121,7 @@ def test_alpha_rejects_unsupported_shortcuts_and_partial_writes(isolated_db):
             "CREATE TRIGGER reject_grid BEFORE INSERT ON grid_solutions BEGIN SELECT RAISE(ABORT, 'no'); END"
         )
         assert not tb.validate_and_upsert_solution(3, 1, 2, [{"t": "c", "v": [[1, 0]]}])
-        for table in ["grid_solutions", "subgraph_dictionary", "verified_runs"]:
+        for table in ["grid_solutions", "subgraph_dictionary", "verified_runs", "shape_revisions"]:
             assert db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
 
 

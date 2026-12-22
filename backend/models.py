@@ -113,3 +113,19 @@ class CreditDecision(Base):
     reason: Mapped[str]
     reviewer: Mapped[str]
     created_at = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+
+class ShapeRevision(Base):
+    """Append-only proof or archived pre-upgrade value, independent of the best cache."""
+
+    __tablename__ = "shape_revisions"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    shape_hash: Mapped[str] = mapped_column(index=True)
+    geometry: Mapped[str | None]
+    rank: Mapped[int]
+    cuts: Mapped[list | None] = mapped_column(JSON)
+    source: Mapped[str]
+    contributor: Mapped[str | None]
+    rules: Mapped[str]
+    status: Mapped[str]
+    created_at = mapped_column(DateTime, server_default=func.now(), nullable=False)

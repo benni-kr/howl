@@ -2,12 +2,13 @@
 
 import hashlib
 import json
-import sqlite3
+from datetime import datetime, timezone
 
-from sqlalchemy.dialects import sqlite
-from sqlalchemy.schema import CreateIndex, CreateTable
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from backend.models import VerifiedRun
+from backend.models import GridSolution, VerifiedRun
+from backend.services.subgraph_service import RULES, store_shapes
 from core_engine.submission import VerifiedSubmission
 
 
@@ -31,7 +32,7 @@ def record_fields(
         n=result.n,
         rank=result.score,
         fingerprint=hashlib.sha256(key.encode()).hexdigest(),
-        rules="howl-1",
+        rules=RULES,
         cut_sequence=result.actions,
         assisted=any(action["t"] != "c" for action in result.actions),
         parent_id=parent_id,
@@ -39,22 +40,44 @@ def record_fields(
     )
 
 
-def record_evaluation(conn: sqlite3.Connection, result: VerifiedSubmission, model: str) -> str:
-    # A standalone tablebase may predate the API's additive schema upgrade.
-    if not conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='verified_runs'"
-    ).fetchone():
-        table = VerifiedRun.metadata.tables[VerifiedRun.__tablename__]
-        conn.execute(str(CreateTable(table).compile(dialect=sqlite.dialect())))
-        for index in table.indexes:
-            conn.execute(str(CreateIndex(index).compile(dialect=sqlite.dialect())))
-    actor_id = "ai:" + model
-    fields = record_fields(result, actor_id, "evaluator", "AI · " + model)
-    fields["cut_sequence"] = json.dumps(result.actions)
-    names = ", ".join(fields)
-    values = ", ".join(":" + name for name in fields)
-    conn.execute(
-        f"INSERT INTO verified_runs ({names}) VALUES ({values}) ON CONFLICT(fingerprint) DO NOTHING",
-        fields,
+def begin_write(db: Session) -> None:
+    if db.get_bind().dialect.name == "sqlite":
+        db.execute(text("BEGIN IMMEDIATE"))
+
+
+def publish_run(
+    db: Session, result: VerifiedSubmission, fields: dict, contributor: str
+) -> tuple[VerifiedRun, bool]:
+    """Stage a run, its independent discoveries and compatibility best in one transaction."""
+    actor_id = fields["actor_id"]
+    existing = (
+        db.query(GridSolution)
+        .filter_by(m=result.m, n=result.n, solver_name=actor_id)
+        .with_for_update()
+        .first()
     )
-    return actor_id
+    run = db.query(VerifiedRun).filter_by(fingerprint=fields["fingerprint"]).first()
+    if run is None:
+        run = VerifiedRun(**fields)
+        db.add(run)
+        db.flush()
+    elif (run.parent_id, run.prefix_steps) != (fields["parent_id"], fields["prefix_steps"]):
+        raise ValueError("Conflicting attribution")
+    store_shapes(db, result.discoveries, contributor, "run:" + run.fingerprint)
+    updated = existing is None or result.score < existing.rank
+    if existing is None:
+        db.add(
+            GridSolution(
+                m=result.m,
+                n=result.n,
+                rank=result.score,
+                solver_name=actor_id,
+                cut_sequence=result.actions,
+            )
+        )
+    elif updated:
+        existing.rank = result.score
+        existing.cut_sequence = result.actions
+        existing.created_at = datetime.now(timezone.utc)
+    db.flush()
+    return run, updated

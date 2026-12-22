@@ -1,12 +1,20 @@
-"""Persist independently checked shape discoveries in the caller's transaction."""
+"""One revision and best-score policy for both writers. The caller owns the transaction."""
 
+import hashlib
+import json
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.models import SubgraphDictionary
-from core_engine.optimality import Evidence, assess_stored, assess_subgraph
-from core_engine.submission import VerifiedSubmission, derive_submission
+from backend.models import ShapeRevision, SubgraphDictionary
+from core_engine.cut_verifier import verify_shape_cuts
+from core_engine.hashing import generate_canonical_data
+from core_engine.optimality import Evidence, assess_stored
+from core_engine.small_rank import connected_rank_floor
+from core_engine.submission import derive_submission
+
+RULES = "howl-1"
 
 
 def update_subgraph_dictionary(
@@ -14,65 +22,105 @@ def update_subgraph_dictionary(
 ) -> int:
     """Standalone extraction for callers without a claimed root score."""
     result = derive_submission(m, n, cut_sequence, claimed_score=None)
-    store_discoveries(db, result, solver_name)
+    store_shapes(db, result.discoveries, solver_name, "extraction:" + solver_name)
     return result.score
 
 
-def store_discoveries(db: Session, result: VerifiedSubmission, solver_name: str) -> None:
-    ranks_dict = result.discoveries
-    if not ranks_dict:
-        return
-    # Bulk query all existing hashes to avoid N+1 SELECT queries
-    hashes = list(ranks_dict.keys())
-    existing_entries = (
-        db.query(SubgraphDictionary)
-        .filter(SubgraphDictionary.hash.in_(hashes))
-        .order_by(SubgraphDictionary.hash)
-        .with_for_update()
-        .all()
+def checked_shape(key: str, geometry: str, rank: int, cuts: object) -> bool:
+    """Reject unsupported constructions at every rank. Return proven optimality only."""
+    if not isinstance(geometry, str) or len(geometry) > 60_000:
+        raise ValueError("Invalid shape geometry")
+    cells = frozenset(
+        (int(x), int(y)) for x, y in (pair.split(",") for pair in geometry.split("|"))
     )
-    existing_map = {e.hash: e for e in existing_entries}
+    proof = verify_shape_cuts(cells, cuts, claimed_score=rank)
+    data = generate_canonical_data([{"x": x, "y": y} for x, y in cells])
+    if (key, geometry) != (data["hash"], data["shape_str"]) or sum(
+        p is None for p in proof.parents.values()
+    ) != 1:
+        raise ValueError("Invalid standalone geometry")
+    return rank <= 4 and rank == connected_rank_floor(cells)
 
-    for canonical_hash, data in ranks_dict.items():
-        rank = data["rank"]
-        sequence = data["sequence"]
-        shape_str = data["shape_str"]
-        evidence = assess_subgraph(canonical_hash, shape_str, rank, sequence)
-        if evidence is Evidence.UNVERIFIED:
-            raise ValueError("Invalid derived discovery")
-        optimal = evidence.proves_optimum
-        sub_entry = existing_map.get(canonical_hash)
 
-        if sub_entry is None:
-            sub_entry = SubgraphDictionary(
-                hash=canonical_hash,
-                shape_str=shape_str,
-                best_rank=rank,
-                best_cut_sequence=sequence,
-                is_optimal=optimal,
-                discovered_by=solver_name,
-                last_updated=datetime.now(timezone.utc),
+def revision(key, geometry, rank, cuts, source, contributor, *, archived=False):
+    rules = "unknown" if archived else RULES
+    encoded = json.dumps(
+        [rules, key, geometry, rank, cuts, source], sort_keys=True, separators=(",", ":")
+    )
+    return ShapeRevision(
+        id=hashlib.sha256(encoded.encode()).hexdigest(),
+        shape_hash=key,
+        geometry=geometry,
+        rank=rank,
+        cuts=cuts,
+        source=source,
+        contributor=contributor,
+        rules=rules,
+        status="archived" if archived else "verified",
+    )
+
+
+def store_shapes(db: Session, discoveries: dict[str, dict], name: str, source: str) -> None:
+    """Keep every independently verified construction, even when it loses or ties."""
+    if not discoveries:
+        return
+    current = {
+        r.hash: r
+        for r in db.scalars(
+            select(SubgraphDictionary)
+            .where(SubgraphDictionary.hash.in_(discoveries.keys()))
+            .order_by(SubgraphDictionary.hash)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    }
+    revisions = []
+    for key in sorted(discoveries):
+        data = discoveries[key]
+        geometry, rank, cuts = data["shape_str"], data["rank"], data["sequence"]
+        optimal = checked_shape(key, geometry, rank, cuts)
+        revisions.append(revision(key, geometry, rank, cuts, source, name))
+        row = current.get(key)
+        if row is None:
+            db.add(
+                SubgraphDictionary(
+                    hash=key,
+                    shape_str=geometry,
+                    best_rank=rank,
+                    best_cut_sequence=cuts,
+                    is_optimal=optimal,
+                    discovered_by=name,
+                )
             )
-            db.add(sub_entry)
             continue
-
-        if sub_entry.shape_str not in (None, shape_str):
+        if row.shape_str not in (None, geometry):
             raise ValueError("Stored geometry does not match the requested shape")
-        if rank < sub_entry.best_rank:
-            sub_entry.shape_str = shape_str
-            sub_entry.best_rank = rank
-            sub_entry.is_optimal = optimal
-            sub_entry.best_cut_sequence = sequence
-            sub_entry.discovered_by = solver_name
-            sub_entry.last_updated = datetime.now(timezone.utc)
-        elif rank == sub_entry.best_rank:
-            stored, _ = assess_stored(
-                canonical_hash, sub_entry.shape_str, rank, sub_entry.best_cut_sequence
+        if row.best_rank <= rank:
+            stored, _ = assess_stored(key, row.shape_str, row.best_rank, row.best_cut_sequence)
+            if stored is not Evidence.UNVERIFIED:
+                row.is_optimal = stored.proves_optimum
+                continue
+        # A lower number with no reproducible witness must not block a verified best.
+        # Preserve the old row before replacing it, including missing geometry or cuts.
+        revisions.append(
+            revision(
+                key,
+                row.shape_str,
+                row.best_rank,
+                row.best_cut_sequence,
+                "cache:" + str(row.last_updated) + ":" + str(row.discovered_by),
+                row.discovered_by,
+                archived=True,
             )
-            if sub_entry.best_cut_sequence is None or stored is Evidence.UNVERIFIED:
-                sub_entry.shape_str = shape_str
-                sub_entry.best_cut_sequence = sequence
-            # A tied witness can restore evidence without changing credit.
-            sub_entry.is_optimal = optimal
-
+        )
+        if rank != row.best_rank:
+            row.discovered_by = name
+        row.shape_str = geometry
+        row.best_rank = rank
+        row.is_optimal = optimal
+        row.best_cut_sequence = cuts
+        row.last_updated = datetime.now(timezone.utc)
+    ids = [r.id for r in revisions]
+    existing = set(db.scalars(select(ShapeRevision.id).where(ShapeRevision.id.in_(ids))))
+    db.add_all(r for r in revisions if r.id not in existing)
     db.flush()

@@ -1,15 +1,14 @@
-from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_, text
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.models import GridSolution, SubgraphDictionary
 from backend.models import VerifiedRun as Run
-from backend.run_record import record_fields
+from backend.run_record import begin_write, publish_run, record_fields
 from backend.schemas import (
     CheckShapesRequest,
     CheckShapesResponse,
@@ -20,7 +19,6 @@ from backend.schemas import (
 )
 from backend.services.identity import Actor, verify_token
 from backend.services.standings import ORDER, present
-from backend.services.subgraph_service import store_discoveries
 from core_engine.cut_verifier import IncompleteReplay, MissingEvidence
 from core_engine.hashing import generate_canonical_data
 from core_engine.optimality import Evidence, assess_stored
@@ -73,36 +71,8 @@ def submit_solution(
     # still meet a unique constraint, so retry the entire transaction once.
     for attempt in range(2):
         try:
-            if db.get_bind().dialect.name == "sqlite":
-                db.execute(text("BEGIN IMMEDIATE"))
-            existing = (
-                db.query(GridSolution)
-                .filter_by(m=result.m, n=result.n, solver_name=actor.id)
-                .with_for_update()
-                .first()
-            )
-            store_discoveries(db, result, actor.alias)
-            run = db.query(Run).filter_by(fingerprint=fields["fingerprint"]).first()
-            if run is None:
-                run = Run(**fields)
-                db.add(run)
-            elif (run.parent_id, run.prefix_steps) != (fields["parent_id"], fields["prefix_steps"]):
-                raise HTTPException(409, "This replay already has a different attribution")
-            updated = existing is None or result.score < existing.rank
-            if existing is None:
-                existing = GridSolution(
-                    m=result.m,
-                    n=result.n,
-                    rank=result.score,
-                    solver_name=actor.id,
-                    cut_sequence=result.actions,
-                )
-                db.add(existing)
-            elif updated:
-                existing.rank = result.score
-                existing.cut_sequence = result.actions
-                existing.created_at = datetime.now(timezone.utc)
-            db.flush()
+            begin_write(db)
+            run, updated = publish_run(db, result, fields, actor.alias)
             best = (
                 db.query(Run)
                 .filter_by(actor_id=actor.id, m=result.m, n=result.n)

@@ -31,7 +31,12 @@ def inventory(tmp_path):
     with closing(sqlite3.connect(tmp_path / "api.db")) as db:
         return [
             db.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
-            for table in ("grid_solutions", "subgraph_dictionary", "verified_runs")
+            for table in (
+                "grid_solutions",
+                "subgraph_dictionary",
+                "verified_runs",
+                "shape_revisions",
+            )
         ]
 
 

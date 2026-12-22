@@ -1,14 +1,19 @@
-import json
 import logging
 import os
 import sqlite3
-from contextlib import closing
+from contextlib import contextmanager
 from pathlib import Path
 
-from backend.run_record import record_evaluation
-from core_engine.cut_verifier import verify_shape_cuts
+from sqlalchemy import create_engine
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
+
+from backend.models import ShapeRevision, VerifiedRun
+from backend.run_record import begin_write, publish_run, record_fields
+from backend.services.subgraph_service import store_shapes
 from core_engine.hashing import generate_canonical_data
-from core_engine.optimality import Evidence, assess_stored, assess_subgraph, decode_sequence
+from core_engine.optimality import Evidence, assess_stored, decode_sequence
 from core_engine.submission import VerifiedSubmission, saved_proof, verify_submission
 
 _DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "backend" / "howl.db"
@@ -159,6 +164,32 @@ def _lookup(requested: dict) -> dict:
     return results
 
 
+@contextmanager
+def _write_session():
+    """Open only the configured local tablebase. No web database or .env import."""
+    engine = create_engine(
+        "sqlite://", creator=lambda: get_db_connection(write=True), poolclass=NullPool
+    )
+    try:
+        with Session(engine) as db, db.begin():
+            begin_write(db)
+            # Old standalone tablebases may predate the API schema upgrade.
+            VerifiedRun.metadata.create_all(
+                db.connection(),
+                tables=[
+                    VerifiedRun.metadata.tables[name]
+                    for name in (VerifiedRun.__tablename__, ShapeRevision.__tablename__)
+                ],
+            )
+            yield db
+    except DBAPIError as exc:
+        if isinstance(exc.orig, sqlite3.Error):
+            raise exc.orig from exc
+        raise
+    finally:
+        engine.dispose()
+
+
 def upsert_subgraph(
     shape_hash: str,
     shape_str: str,
@@ -167,60 +198,10 @@ def upsert_subgraph(
     discovered_by="alphawolf",
 ):
     """Check a standalone import before it can enter the dictionary."""
-    cells = frozenset(
-        (int(x), int(y)) for x, y in (pair.split(",") for pair in shape_str.split("|"))
-    )
-    proof = verify_shape_cuts(cells, best_cut_sequence, claimed_score=best_rank)
-    canonical = generate_canonical_data([{"x": x, "y": y} for x, y in cells])
-    if sum(parent is None for parent in proof.parents.values()) != 1 or (
-        canonical["hash"],
-        canonical["shape_str"],
-    ) != (shape_hash, shape_str):
-        raise ValueError("Invalid standalone geometry")
-    with closing(get_db_connection(write=True)) as conn, conn:
-        conn.execute("BEGIN IMMEDIATE")
-        _write_shape(conn, shape_hash, shape_str, best_rank, best_cut_sequence, discovered_by)
+    data = {"shape_str": shape_str, "rank": best_rank, "sequence": best_cut_sequence}
+    with _write_session() as db:
+        store_shapes(db, {shape_hash: data}, discovered_by, "import:" + discovered_by)
     _invalidate_cache(shape_hash)
-
-
-def _write_shape(conn, shape_hash, shape_str, best_rank, best_cut_sequence, discovered_by):
-    evidence = assess_subgraph(shape_hash, shape_str, best_rank, best_cut_sequence)
-    if evidence is Evidence.UNVERIFIED:
-        raise ValueError("Invalid derived discovery")
-    optimal = evidence.proves_optimum
-    sequence_json = json.dumps(best_cut_sequence)
-    row = conn.execute(
-        "SELECT shape_str, best_rank, best_cut_sequence, is_optimal FROM subgraph_dictionary WHERE hash = ?",
-        (shape_hash,),
-    ).fetchone()
-    if row is not None and row[0] not in (None, shape_str):
-        raise ValueError("Stored geometry does not match the requested shape")
-    if row is None:
-        conn.execute(
-            """INSERT INTO subgraph_dictionary
-               (hash, shape_str, best_rank, is_optimal, best_cut_sequence, discovered_by, last_updated)
-               VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)""",
-            (shape_hash, shape_str, best_rank, optimal, sequence_json, discovered_by),
-        )
-    elif best_rank < row[1]:
-        conn.execute(
-            """UPDATE subgraph_dictionary SET shape_str = ?, best_rank = ?, is_optimal = ?,
-               best_cut_sequence = ?, discovered_by = ?, last_updated = CURRENT_TIMESTAMP
-               WHERE hash = ?""",
-            (shape_str, best_rank, optimal, sequence_json, discovered_by, shape_hash),
-        )
-    elif best_rank == row[1]:
-        old = decode_sequence(row[2])
-        stored, _ = assess_stored(shape_hash, row[0], best_rank, old)
-        if old is not None and stored is not Evidence.UNVERIFIED:
-            if row[3] == optimal:
-                return
-            sequence_json = row[2]
-        conn.execute(
-            """UPDATE subgraph_dictionary SET shape_str = ?, is_optimal = ?,
-               best_cut_sequence = ? WHERE hash = ?""",
-            (shape_str, optimal, sequence_json, shape_hash),
-        )
 
 
 def upsert_grid_solution(
@@ -232,19 +213,9 @@ def upsert_grid_solution(
 
 
 def _persist(solution: VerifiedSubmission, solver_name: str):
-    with closing(get_db_connection(write=True)) as conn, conn:
-        conn.execute("BEGIN IMMEDIATE")
-        actor_id = record_evaluation(conn, solution, solver_name)
-        for key, data in solution.discoveries.items():
-            _write_shape(conn, key, data["shape_str"], data["rank"], data["sequence"], solver_name)
-        conn.execute(
-            """INSERT INTO grid_solutions (m,n,rank,solver_name,cut_sequence,created_at)
-               VALUES (?,?,?,?,?,CURRENT_TIMESTAMP)
-               ON CONFLICT(m,n,solver_name) DO UPDATE SET
-                 rank=excluded.rank, cut_sequence=excluded.cut_sequence, created_at=CURRENT_TIMESTAMP
-               WHERE excluded.rank < grid_solutions.rank""",
-            (solution.m, solution.n, solution.score, actor_id, json.dumps(solution.actions)),
-        )
+    fields = record_fields(solution, "ai:" + solver_name, "evaluator", "AI · " + solver_name)
+    with _write_session() as db:
+        publish_run(db, solution, fields, solver_name)
     for key in solution.discoveries:
         _invalidate_cache(key)
 
