@@ -81,6 +81,7 @@ def test_simultaneous_first_writes_and_retries(database, separate):
         assert len(proofs) == len(runs)
         assert {p.source for p in proofs} == {"run:" + run.fingerprint for run in runs}
         for proof in proofs:
+            assert proof.geometry is not None
             assert checked_shape(KEY, proof.geometry, proof.rank, proof.cuts) == (proof.rank == 2)
         for run in runs:
             verify_submission(run.m, run.n, run.cut_sequence, claimed_score=run.rank)
