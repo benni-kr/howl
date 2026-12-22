@@ -63,3 +63,11 @@ def test_gate_rejects_mutated_copies(candidate, change):
     with pytest.raises(ValueError):
         verify_file(candidate)
     assert digest(candidate) == before
+
+
+def test_persisted_profile_is_stable_and_uses_the_reviewed_bound_catalog():
+    from core_engine.grid_bounds import BOUNDS_VERSION
+    from core_engine.profile import PROFILES, RULES
+
+    assert PROFILES["howl-1"] == (1, 2, 1, 1)
+    assert PROFILES[RULES].bounds == BOUNDS_VERSION

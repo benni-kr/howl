@@ -8,7 +8,8 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from backend.models import GridSolution, VerifiedRun
-from backend.services.subgraph_service import RULES, store_shapes
+from backend.services.subgraph_service import store_shapes
+from core_engine.profile import RULES
 from core_engine.submission import VerifiedSubmission
 
 

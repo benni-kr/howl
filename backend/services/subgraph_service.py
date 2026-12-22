@@ -11,10 +11,9 @@ from backend.models import ShapeRevision, SubgraphDictionary
 from core_engine.cut_verifier import verify_shape_cuts
 from core_engine.hashing import generate_canonical_data
 from core_engine.optimality import Evidence, assess_stored
+from core_engine.profile import RULES
 from core_engine.small_rank import connected_rank_floor
 from core_engine.submission import derive_submission
-
-RULES = "howl-1"
 
 
 def update_subgraph_dictionary(

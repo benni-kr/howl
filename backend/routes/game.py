@@ -18,10 +18,10 @@ from backend.schemas import (
 )
 from backend.services.identity import Actor, verify_token
 from backend.services.standings import ORDER, present
-from backend.services.subgraph_service import RULES
 from core_engine.cut_verifier import IncompleteReplay, MissingEvidence
 from core_engine.hashing import generate_canonical_data
 from core_engine.optimality import Evidence, assess_stored
+from core_engine.profile import RULES
 from core_engine.submission import saved_proof, verify_submission
 
 router = APIRouter()

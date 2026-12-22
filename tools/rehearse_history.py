@@ -15,10 +15,11 @@ from sqlalchemy.orm import Session
 from backend.models import Base
 from backend.run_record import publish_run, record_fields
 from backend.services.standings import best_runs
-from backend.services.subgraph_service import RULES, checked_shape, store_shapes
+from backend.services.subgraph_service import checked_shape, store_shapes
 from core_engine.cut_verifier import BudgetExceeded, IncompleteReplay, MissingEvidence
 from core_engine.history import classify, historical_grid, historical_shape
 from core_engine.optimality import decode_sequence
+from core_engine.profile import PROFILES, RULES
 from core_engine.recovery import Library, Witness, recover_grid, recover_shape
 from core_engine.submission import verify_submission
 from tools.snapshot import digest, inventory, read_only, restore
@@ -217,6 +218,7 @@ def rehearse(folder: Path, output: Path) -> dict:
         raise ValueError("Restore or original changed during rehearsal")
     summary = dict(
         rules=RULES,
+        profile=PROFILES[RULES]._asdict(),
         seed_sha256=digest(SEED),
         records_sha256=digest(output / "records.jsonl"),
         boards_sha256=digest(output / "boards.jsonl"),

@@ -22,6 +22,7 @@ from alphawolf.envs.howl_env import HowlEnv
 from alphawolf.models.net import AlphaWolfNet
 from alphawolf.train import play_episode
 from core_engine.graph_logic import GridGraph
+from core_engine.profile import RULES
 from core_engine.submission import verify_episode
 
 
@@ -98,6 +99,7 @@ def compute_file_sha256(file_path: str) -> str:
 def compute_gauntlet_hash(gauntlet_boards: list, num_simulations: int, mcts_batch_size: int) -> str:
     """Computes deterministic hash for a gauntlet configuration."""
     raw = {
+        "rules": RULES,
         "boards": gauntlet_boards,
         "num_simulations": num_simulations,
         "mcts_batch_size": mcts_batch_size,

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from backend.models import CreditDecision, LoginSession, Player
 from backend.models import VerifiedRun as Run
 from backend.schemas import SolutionResponse
-from backend.services.subgraph_service import RULES
+from core_engine.profile import RULES
 
 Filter = Literal["all", "humans", "ai"]
 ORDER = (Run.rank, Run.created_at, Run.id)
