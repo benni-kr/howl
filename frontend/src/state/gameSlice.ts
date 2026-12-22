@@ -174,7 +174,7 @@ const gameSlice = createSlice({
       state.recentCutGraphs = [];
       state.history = [];
       state.futureHistory = [];
-      state.maxRank = 0;
+      state.maxRank = m === 1 && n === 1 ? 1 : 0;
       state.gridSize = { m, n };
       state.cutsApplied = [];
       delete state.fork;
@@ -193,6 +193,7 @@ const gameSlice = createSlice({
      */
     applyCutResult(state, action: PayloadAction<{ subgraphs: Graph[]; cutSet: Vertex[] }>) {
       const { subgraphs, cutSet } = action.payload;
+      if (!subgraphs.length) return;
       if (!state.activeGraph) {
         return;
       }
@@ -204,15 +205,6 @@ const gameSlice = createSlice({
       pushHistory(state);
 
       state.cutsApplied.push({ type: "cut", vertices: cutSet });
-
-      if (subgraphs.length === 0) {
-        // The graph was completely eliminated.
-        const cutSize = state.activeGraph.vertices.length;
-        const finalRank = state.activeGraph.baseRank + cutSize;
-        state.maxRank = Math.max(state.maxRank, finalRank);
-        state.activeGraph = null;
-        return;
-      }
 
       const subgraphsVertexCount = subgraphs.reduce((sum, g) => sum + g.vertices.length, 0);
       const cutSize = state.activeGraph.vertices.length - subgraphsVertexCount;
@@ -475,7 +467,7 @@ const isSolvedGraph = (graph: Graph | null): boolean => {
 
 export const selectIsGameWon = (state: GameState): boolean => {
   if (state.history.length === 0) {
-    return false;
+    return state.gridSize?.m === 1 && state.gridSize.n === 1;
   }
 
   const allGraphs = [

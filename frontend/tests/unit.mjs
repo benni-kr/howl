@@ -7,6 +7,7 @@ import { signIn, signOut, cleanLink } from "../src/api/session";
 import { compactSequence, decompactSequence, submitScore, submitIssue } from "../src/api/api";
 import { sanitizeCutSequence } from "../src/hooks/useReplayEngine";
 import { executeCutLocal, buildGridGraph } from "../src/utils/graphUtils";
+import { compileReplay } from "../src/utils/replay";
 import { findImage, isSubgraphOf } from "../src/utils/subgraphUtils";
 import game, {
   initializeGame,
@@ -244,4 +245,31 @@ test("starting a fresh grid clears fork attribution", () => {
   const fork = { parent_id: 1, prefix_steps: 1 };
   const reset = game({ ...initial, fork }, initializeGame({ m: 4, n: 1 }));
   assert.equal(reset.fork, undefined);
+});
+
+test("one cell is already complete and has a rank of one", () => {
+  const state = game(undefined, initializeGame({ m: 1, n: 1 }));
+  assert(selectIsGameWon(state));
+  assert.equal(state.maxRank, 1);
+  assert.deepEqual(state.cutsApplied, []);
+});
+
+test("local cuts require a nonempty proper set of distinct cells", () => {
+  const board = buildGridGraph(2, 1);
+  const [v] = board.vertices;
+  for (const invalid of [[], [v, v], board.vertices])
+    assert.throws(() => executeCutLocal(board, invalid));
+});
+
+test("seeking across a long replay retains earlier tree and fork state", () => {
+  const sequence = Array.from({ length: 24 }, (_, x) => ({ type: "cut", vertices: [{ x, y: 0 }] }));
+  const frame = compileReplay({ m: 25, n: 1, sequence });
+  const middle = frame(11);
+  const original = JSON.stringify(middle);
+  assert.equal(frame(24).maxRank, 25);
+  assert.equal(frame(0).treeRoot.action, undefined);
+  assert.equal(middle.activeGraph.baseRank, 11);
+  assert.equal(middle.cutsApplied.length, 11);
+  assert.equal(JSON.stringify(middle), original);
+  assert.deepEqual(frame(11), middle);
 });
