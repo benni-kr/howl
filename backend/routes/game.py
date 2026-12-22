@@ -1,12 +1,11 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.models import GridSolution, SubgraphDictionary
+from backend.models import SubgraphDictionary
 from backend.models import VerifiedRun as Run
 from backend.run_record import begin_write, publish_run, record_fields
 from backend.schemas import (
@@ -19,6 +18,7 @@ from backend.schemas import (
 )
 from backend.services.identity import Actor, verify_token
 from backend.services.standings import ORDER, present
+from backend.services.subgraph_service import RULES
 from core_engine.cut_verifier import IncompleteReplay, MissingEvidence
 from core_engine.hashing import generate_canonical_data
 from core_engine.optimality import Evidence, assess_stored
@@ -50,6 +50,7 @@ def submit_solution(
         count = fork.prefix_steps
         if (
             parent is None
+            or parent.rules != RULES
             or (parent.m, parent.n) != (result.m, result.n)
             or count >= min(len(result.actions), len(parent.cut_sequence))
             or result.actions[:count] != parent.cut_sequence[:count]
@@ -75,7 +76,7 @@ def submit_solution(
             run, updated = publish_run(db, result, fields, actor.alias)
             best = (
                 db.query(Run)
-                .filter_by(actor_id=actor.id, m=result.m, n=result.n)
+                .filter_by(rules=RULES, actor_id=actor.id, m=result.m, n=result.n)
                 .order_by(*ORDER)
                 .first()
             )
@@ -107,26 +108,12 @@ def get_solution(
     actor: Actor = Depends(verify_token),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Run).filter_by(m=max(m, n), n=min(m, n))
+    query = db.query(Run).filter_by(rules=RULES, m=max(m, n), n=min(m, n))
     if run_id is not None:
         run = query.filter_by(id=run_id).first()
-    elif solver_name:
-        # Alias-only URLs predate stable IDs. Never attach those rows to new players.
-        legacy = (
-            db.query(GridSolution)
-            .filter(
-                or_(
-                    (GridSolution.m == m) & (GridSolution.n == n),
-                    (GridSolution.m == n) & (GridSolution.n == m),
-                ),
-                GridSolution.solver_name == solver_name,
-            )
-            .order_by(GridSolution.rank, GridSolution.id)
-            .first()
-        )
-        if legacy:
-            return legacy
-        run = query.filter_by(alias=solver_name).order_by(*ORDER).first()
+    elif solver_name is not None:
+        # Never resolve an archived name to another person's new account or replay.
+        return None
     else:
         run = query.order_by(*ORDER).first()
     return present(db, run) if run else None

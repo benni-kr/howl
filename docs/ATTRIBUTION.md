@@ -38,7 +38,7 @@ Both writers use [the same run fields](../backend/run_record.py). Each `verified
 
 ## Historical recovery
 
-Keep the original, including unverified and invalid records. Preserve a restricted snapshot, its manifest and the old names and timestamps. Maintain read-only alias links for playback. The client labels historical replays unverified and disables forks from them. Historical or imported rows cannot enter the new standings by registering the same alias. The initial matrix may be sparse until rechecking is complete.
+Keep the original, including unverified and invalid records. Preserve a restricted snapshot, its manifest and the old names and timestamps. Archive-only records stay offline. Replay links require a verified run ID. Name-only links return no result, even if a new account chooses that name. Historical or imported rows cannot enter the new standings by registering the same alias. The initial matrix may be sparse until rechecking is complete.
 
 The [snapshot audit](SCORING_RULES.md#whole-snapshot-rehearsal) found 545 unresolved grids out of 568. Of those, 355 first need a saved construction and 190 first need a representative image. The [Phase 1.5 rehearsal](HISTORY_RECOVERY.md) now supports 488 additional scores with independent constructions. The original 545 histories still lack their own complete evidence. Recheck each candidate against the original geometry, actions, dependencies and score. Record the source row, status, missing information and reason. Keep unresolved evidence out of trusted rankings, reusable proofs and training targets.
 

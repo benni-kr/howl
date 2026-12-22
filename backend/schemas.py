@@ -58,7 +58,7 @@ class SolutionResponse(BaseModel):
     rank: int
     solver_name: str
     cut_sequence: Any
-    source: str = "legacy"
+    source: str
     assisted: bool | None = None
     parent_id: int | None = None
     parent_alias: str | None = None

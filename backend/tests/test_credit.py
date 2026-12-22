@@ -101,18 +101,19 @@ def test_ties_transpose_and_review(client):
         assert len(client.get(GRID, headers=bob).json()) == 2
 
 
-def test_legacy_is_read_only_without_name_inheritance(player, tmp_path):
+def test_alias_links_never_serve_archives_or_inherit_a_new_account(player, tmp_path):
     with closing(sqlite3.connect(tmp_path / "api.db")) as db:
         db.execute(
             "INSERT INTO grid_solutions(m,n,rank,solver_name,cut_sequence) VALUES(3,1,1,'HumanHero','[]')"
         )
         db.commit()
     link = "/api/solution/3/1?solver_name=HumanHero"
-    assert player.get(link).json()["source"] == "legacy"
+    assert player.get(link).json() is None
     assert player.get("/api/solution/3/1").json() is None
     assert player.get(MATRIX).json() == player.get(TOP).json() == []
     assert player.post(SUBMIT, json=PATH).json()["updated"]
-    assert player.get(link).json()["rank"] == 1
+    assert player.get(link).json() is None
+    assert player.get("/api/solution/1/3?run_id=1").json()["rank"] == 2
     assert player.get(MATRIX).json()[0]["min_rank"] == 2
 
 
@@ -138,3 +139,14 @@ def test_fork_must_extend_a_real_prefix(client):
     assert client.post(SUBMIT, json=child, headers=bob).status_code == 409
     assert len(client.get(TOP, headers=bob).json()) == 1
     assert len(client.get(GRID, headers=bob).json()) == 2
+
+
+def test_unknown_rules_are_excluded_from_all_public_results(player, tmp_path):
+    run_id = player.post(SUBMIT, json=PATH).json()["run_id"]
+    with closing(sqlite3.connect(tmp_path / "api.db")) as db, db:
+        db.execute("UPDATE verified_runs SET rules='unknown'")
+    assert player.get(f"/api/solution/3/1?run_id={run_id}").json() is None
+    assert player.get("/api/solution/1/3").json() is None
+    for url in (TOP, MATRIX, GRID, "/api/leaderboard"):
+        assert player.get(url).json() == []
+    assert player.post(SUBMIT, json=PATH).status_code == 409

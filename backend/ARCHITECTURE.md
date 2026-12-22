@@ -40,7 +40,7 @@ The [leaderboard matrix](../frontend/src/components/leaderboard-page/MatrixView.
 
 ### Verified runs and identity
 
-[Verified runs](run_record.py) are append-only evidence for new submissions. [Standings](services/standings.py) derive personal bests using server-owned identities, current player names, active guest sessions and the latest credit decisions. The original grid table remains a compatibility cache and legacy replay source. The [shared writer](services/subgraph_service.py) stores independently replayable `shape_revisions` and archives displaced cache values. See [historical recovery](../docs/HISTORY_RECOVERY.md).
+[Verified runs](run_record.py) are append-only evidence for new submissions. [Standings](services/standings.py) derive personal bests using server-owned identities, current player names, active guest sessions and the latest credit decisions. The original grid table remains a compatibility cache. Public replays require a current-rule run. The [shared writer](services/subgraph_service.py) stores independently replayable `shape_revisions` and archives displaced cache values. See [historical recovery](../docs/HISTORY_RECOVERY.md).
 
 ### `grid_solutions`
 

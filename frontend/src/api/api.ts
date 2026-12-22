@@ -168,15 +168,12 @@ export const decompactSequence = (sequence: unknown): CutHistoryAction[] => {
 export const fetchTopScore = async (
   m: number,
   n: number,
-  solverName?: string,
-  runId?: string | null,
+  runId?: string,
 ): Promise<TopScoreResponse | null> => {
   try {
     const url = runId
       ? `${API_BASE_URL}/solution/${m}/${n}?run_id=${encodeURIComponent(runId)}`
-      : solverName
-        ? `${API_BASE_URL}/solution/${m}/${n}?solver_name=${encodeURIComponent(solverName)}`
-        : `${API_BASE_URL}/solution/${m}/${n}`;
+      : `${API_BASE_URL}/solution/${m}/${n}`;
     const response = await apiFetch(url);
     if (response.status === 404) {
       return null; // no solution exists

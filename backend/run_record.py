@@ -61,6 +61,8 @@ def publish_run(
         run = VerifiedRun(**fields)
         db.add(run)
         db.flush()
+    elif run.rules != RULES or run.rank != result.score:
+        raise ValueError("Conflicting verification profile or rank")
     elif (run.parent_id, run.prefix_steps) != (fields["parent_id"], fields["prefix_steps"]):
         raise ValueError("Conflicting attribution")
     store_shapes(db, result.discoveries, contributor, "run:" + run.fingerprint)

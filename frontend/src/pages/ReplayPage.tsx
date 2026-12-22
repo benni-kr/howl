@@ -7,7 +7,7 @@ import { forkGame, GameState } from "../state/gameSlice";
 import PixiVisualizer from "../components/game-page/PixiVisualizer";
 import { RootState } from "../state/store";
 import { useReplayEngine } from "../hooks/useReplayEngine";
-import { checkShapes, decompactSequence } from "../api/api";
+import { decompactSequence } from "../api/api";
 import { selectActivePalette } from "../state/settingsSlice";
 import { DynamicEliminationTree } from "../components/replay-page/DynamicEliminationTree";
 import { OnboardingTooltip } from "../components/ui/OnboardingTooltip";
@@ -30,127 +30,67 @@ export default function ReplayPage() {
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const { width, height } = useStageSize();
 
-  const mNum = parseInt(m || "0", 10);
-  const nNum = parseInt(n || "0", 10);
+  const mNum = Number(m);
+  const nNum = Number(n);
+  const validBoard = [mNum, nNum].every((v) => Number.isInteger(v) && v >= 1 && v <= 100);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [globalSequence, setGlobalSequence] = useState<CutHistoryAction[]>([]);
   const [rank, setRank] = useState(0);
   const [isTreeModalOpen, setIsTreeModalOpen] = useState(false);
-  const [actualM, setActualM] = useState<number>(mNum);
-  const [actualN, setActualN] = useState<number>(nNum);
+  const [actualM, setActualM] = useState<number>(1);
+  const [actualN, setActualN] = useState<number>(1);
 
   const engine = useReplayEngine(actualM, actualN, globalSequence);
 
   useEffect(() => {
     let active = true;
     setError(null);
-    if (mNum > 0 && nNum > 0 && solverName) {
-      setLoading(true);
-      fetchTopScore(mNum, nNum, solverName, runId)
-        .then((data) => {
-          if (!active) return;
-          if (data && data.cut_sequence) {
-            setRecord(data);
-            setGlobalSequence(data.cut_sequence);
-            setRank(data.rank);
-            if (data.m) setActualM(data.m);
-            if (data.n) setActualN(data.n);
-          } else {
-            setError("Could not load replay data.");
-          }
-          setLoading(false);
-        })
-        .catch((err) => {
-          if (!active) return;
-          setError(err.message);
-          setLoading(false);
-        });
+    if (!validBoard || !solverName || !runId) {
+      setLoading(false);
+      setError("This link has no verified replay. Open a run from the leaderboard.");
+      return;
     }
+    setLoading(true);
+    fetchTopScore(mNum, nNum, runId)
+      .then((data) => {
+        if (!active) return;
+        if (data && data.cut_sequence) {
+          setRecord(data);
+          setGlobalSequence(data.cut_sequence);
+          setRank(data.rank);
+          if (data.m) setActualM(data.m);
+          if (data.n) setActualN(data.n);
+        } else {
+          setError("Could not load replay data.");
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.message);
+        setLoading(false);
+      });
     return () => {
       active = false;
     };
-  }, [mNum, nNum, solverName, runId]);
+  }, [mNum, nNum, solverName, runId, validBoard]);
 
-  const [isFetchingDive, setIsFetchingDive] = useState(false);
-  const [diveError, setDiveError] = useState<string | null>(null);
-
-  const handleDeepDiveRequest = async (graphIndex: number) => {
-    if (isFetchingDive) return;
-    setDiveError(null);
-
-    const pendingAction = engine.activeContext.sequence[engine.currentStep];
-    if (pendingAction?.type !== "vaporize") {
-      return; // Only dive into vaporized shapes
-    }
-
-    const targetGraph =
-      engine.boardState.recentCutGraphs[graphIndex - 1] || engine.boardState.activeGraph;
-    if (!targetGraph) return;
-
-    if (pendingAction.proof) {
-      const { m, n } = engine.activeContext;
-      engine.diveIn("Saved cuts", m, n, decompactSequence(pendingAction.proof), {
-        ...targetGraph,
-        baseRank: 0,
-      });
-      return;
-    }
-    setIsFetchingDive(true);
-    try {
-      const results = await checkShapes([targetGraph]);
-      const res = results[0];
-      if (res && res.best_rank && Array.isArray(res.best_cut_sequence)) {
-        const seq = decompactSequence(res.best_cut_sequence);
-
-        // Parse the canonical shape string to reconstruct the exact shape the sequence was built for
-        // (We use res.shape_str instead of res.hash since the hash is now MD5)
-        const canonicalStr = res.shape_str || "";
-        const canonicalVertices: { x: number; y: number }[] = canonicalStr
-          .split("|")
-          .filter(Boolean)
-          .map((pair: string) => {
-            const [x, y] = pair.split(",");
-            return { x: parseInt(x, 10), y: parseInt(y, 10) };
-          });
-
-        const w = Math.max(...canonicalVertices.map((v) => v.x)) + 1;
-        const h = Math.max(...canonicalVertices.map((v) => v.y)) + 1;
-
-        // Build the initial graph edges
-        const edges: { from: { x: number; y: number }; to: { x: number; y: number } }[] = [];
-        const canonicalKeys = new Set(canonicalVertices.map((v) => `${v.x},${v.y}`));
-        for (const v of canonicalVertices) {
-          const right = `${v.x + 1},${v.y}`;
-          const down = `${v.x},${v.y + 1}`;
-          if (canonicalKeys.has(right)) edges.push({ from: v, to: { x: v.x + 1, y: v.y } });
-          if (canonicalKeys.has(down)) edges.push({ from: v, to: { x: v.x, y: v.y + 1 } });
-        }
-
-        const initialGraph = {
-          vertices: canonicalVertices,
-          edges,
-          baseRank: 0,
-        };
-
-        engine.diveIn(`Current dictionary ${w}x${h}`, w, h, seq, initialGraph);
-      } else {
-        setDiveError(
-          "No recorded sequence found for this shape. The community has not saved a run for it yet.",
-        );
-      }
-    } catch (e) {
-      console.error(e);
-      setDiveError("Failed to fetch sequence from the server.");
-    } finally {
-      setIsFetchingDive(false);
-    }
+  const handleDeepDiveRequest = (graphIndex: number) => {
+    const { m, n, sequence } = engine.activeContext;
+    const pending = sequence[engine.currentStep];
+    if (pending?.type !== "vaporize" || !pending.proof) return;
+    const { activeGraph, recentCutGraphs } = engine.boardState;
+    const target = graphIndex === 0 ? activeGraph : recentCutGraphs[graphIndex - 1];
+    const first = pending.vertices[0];
+    if (!target?.vertices.some((v) => v.x === first.x && v.y === first.y)) return;
+    engine.diveIn("Saved cuts", m, n, decompactSequence(pending.proof), { ...target, baseRank: 0 });
   };
 
   const canFork =
     record &&
-    record.source !== "legacy" &&
+    engine.activeContext.id === "root" &&
     engine.currentStep > 0 &&
     engine.currentStep < globalSequence.length &&
     !!engine.boardState.activeGraph;
@@ -217,11 +157,7 @@ export default function ReplayPage() {
             <div className="muted">
               Solver: <strong className="replay-title-highlight">{record?.solver_name}</strong>{" "}
               &bull; Rank: <strong>{rank}</strong>
-              {record?.source === "legacy"
-                ? " · Historical replay, unverified"
-                : record?.assisted
-                  ? " · Assisted"
-                  : ""}
+              {record?.assisted && " · Assisted"}
               {record?.parent_id && (
                 <>
                   {" "}
@@ -295,32 +231,12 @@ export default function ReplayPage() {
                 </span>
               </React.Fragment>
             ))}
-            {isFetchingDive && <span className="replay-timestamp">Fetching...</span>}
-            {diveError && (
-              <div className="replay-is-optimal">
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="12" y1="8" x2="12" y2="12"></line>
-                  <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                </svg>
-                {diveError}
-              </div>
-            )}
           </div>
         )}
       </div>
 
       {/* 3-Pane Layout */}
-      <div className="replay-container" style={{ opacity: isFetchingDive ? 0.6 : 1 }}>
+      <div className="replay-container">
         {/* Pane 1: Canvas */}
         <div ref={canvasContainerRef} className="replay-canvas-pane">
           <div className="replay-main-area">

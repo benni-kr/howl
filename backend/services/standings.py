@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from backend.models import CreditDecision, LoginSession, Player
 from backend.models import VerifiedRun as Run
 from backend.schemas import SolutionResponse
+from backend.services.subgraph_service import RULES
 
 Filter = Literal["all", "humans", "ai"]
 ORDER = (Run.rank, Run.created_at, Run.id)
@@ -43,7 +44,7 @@ def best_runs(
         func.row_number()
         .over(partition_by=(Run.m, Run.n, Run.actor_id), order_by=ORDER)
         .label("place"),
-    )
+    ).where(Run.rules == RULES)
     if competition:
         numbered = numbered.where(eligible())
     if solver_type == "humans":
