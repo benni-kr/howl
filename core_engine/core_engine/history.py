@@ -35,7 +35,9 @@ def historical_grid(m: int, n: int, rank: int, moves: object) -> VerifiedCuts:
     ).certificate
 
 
-def historical_shape(key: str, geometry: str | None, rank: int, moves: object) -> VerifiedCuts:
+def shape_inputs(
+    key: str, geometry: str | None, moves: object
+) -> tuple[frozenset[tuple[int, int]], list]:
     if not geometry or not isinstance(geometry, str):
         raise MissingEvidence("Missing geometry")
     if len(geometry) > 60_000:
@@ -57,10 +59,17 @@ def historical_shape(key: str, geometry: str | None, rank: int, moves: object) -
         if isinstance(pair, list) and len(pair) == 2 and all(type(i) is int for i in pair)
     )
     if outside:
+        if any(isinstance(a, dict) and ("proof" in a or "image" in a) for a in actions):
+            raise MissingEvidence("Cannot reframe embedded coordinates")
         recovered = reframe_history(key, geometry, actions, len(cells))
         if recovered is None:
             raise MissingEvidence("Could not establish one frame for the whole recording")
         actions = recovered
+    return cells, actions
+
+
+def historical_shape(key: str, geometry: str | None, rank: int, moves: object) -> VerifiedCuts:
+    cells, actions = shape_inputs(key, geometry, moves)
     proof = verify_shape_cuts(
         cells,
         actions,

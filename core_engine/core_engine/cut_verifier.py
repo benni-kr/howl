@@ -21,6 +21,10 @@ class InvalidReplay(ValueError):
     """The proposed construction contradicts a rule or the claimed score."""
 
 
+class BudgetExceeded(InvalidReplay):
+    """The verifier stopped before it could decide the mathematical claim."""
+
+
 class IncompleteReplay(ValueError):
     """The prefix is legal but leaves work to do."""
 
@@ -49,7 +53,7 @@ class WorkBudget:
     def charge(self, size: int) -> None:
         self.remaining -= size
         if self.remaining < 0:
-            raise InvalidReplay("Replay exceeds the component verification budget")
+            raise BudgetExceeded("Replay exceeds the component verification budget")
 
 
 def _parse_cut(action: object, step: int, remaining: int) -> set[Cell]:
