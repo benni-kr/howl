@@ -12,6 +12,11 @@ from core_engine.profile import RULES
 from core_engine.submission import VerifiedSubmission
 
 
+def uses_shortcuts(actions: list) -> bool:
+    """Describe the replay, without inferring how the author found the solution."""
+    return any(action["t"] != "c" for action in actions)
+
+
 def record_fields(
     result: VerifiedSubmission,
     actor_id: str,
@@ -34,7 +39,7 @@ def record_fields(
         fingerprint=hashlib.sha256(key.encode()).hexdigest(),
         rules=RULES,
         cut_sequence=result.actions,
-        assisted=any(action["t"] != "c" for action in result.actions),
+        assisted=uses_shortcuts(result.actions),
         parent_id=parent_id,
         prefix_steps=prefix_steps,
     )

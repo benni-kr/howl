@@ -943,7 +943,7 @@ const LeaderboardPage: React.FC = () => {
                                 {entry.solver_name}{" "}
                                 <small className="muted">
                                   {entry.source === "evaluator" ? "AI" : entry.source}
-                                  {entry.assisted ? " · assisted" : ""}
+                                  {entry.assisted ? " · uses shortcuts" : ""}
                                   {entry.prefix_steps > 0 ? " · fork" : ""}
                                 </small>
                               </td>

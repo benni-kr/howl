@@ -13,6 +13,7 @@ from sqlalchemy.schema import CreateSchema
 from backend import storage
 from backend.models import Base, Player, SubgraphDictionary, VerifiedRun
 from backend.names import player_name
+from backend.run_record import uses_shortcuts
 from backend.schemas import PlayerRequest
 from tools.snapshot import digest, read_only
 from tools.verify_evidence import verify_evidence, verify_file
@@ -32,6 +33,8 @@ def check_attribution(db: Session) -> int:
         names[player.id] = alias
     used = set()
     for run in db.scalars(select(VerifiedRun)).yield_per(25):
+        if run.assisted != uses_shortcuts(run.cut_sequence):
+            raise ValueError("Inconsistent shortcut label")
         if run.parent_id is not None or run.parent_alias is not None or run.prefix_steps:
             raise ValueError("Unexpected fork in initial scores")
         if run.role == "player" and names.get(run.actor_id) == run.alias:

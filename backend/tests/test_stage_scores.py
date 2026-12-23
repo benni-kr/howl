@@ -39,6 +39,14 @@ def snapshot(tmp_path):
         engine.dispose()
 
 
+def test_staging_rejects_misleading_replay_label(snapshot):
+    _, engine = snapshot
+    with Session(engine) as db, db.begin():
+        db.execute(update(VerifiedRun).values(assisted=True))
+        with pytest.raises(ValueError, match="shortcut label"):
+            check_attribution(db)
+
+
 def test_reject_account_mismatch_and_non_postgres_target(snapshot):
     path, engine = snapshot
     with Session(engine) as db, db.begin():
