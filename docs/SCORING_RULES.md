@@ -196,7 +196,7 @@ Some historical rows use coordinates from the original board. On read only, retr
 Run the following command against a separate SQLite snapshot. The former blanket promotion command now opens an explicit file read-only. It ignores the deployment database URL and reports only aggregate counts for ranks through four and any higher flagged records.
 
 ```bash
-python -m backend.scripts.migrate_rank4_induction .howl/example-snapshot/howl.db
+python -m backend.scripts.inspect_ranks .howl/example-snapshot/howl.db
 ```
 
 The Phase 0 snapshot matched its original checksum before and after the rehearsal. These counts describe that snapshot only.

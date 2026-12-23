@@ -1,4 +1,4 @@
-"""Audit and cleanup preserve unresolved records and work only on isolated fixtures."""
+"""Audits leave unresolved records untouched and work only on isolated fixtures."""
 
 import json
 import sqlite3
@@ -10,10 +10,9 @@ from sqlalchemy import create_engine
 from backend.models import Base
 from backend.scripts.legacy import LegacyBase
 from backend.scripts.sanitize_db import audit
-from backend.scripts.sanitize_ghost_ops import sanitize_database
 from core_engine.hashing import generate_canonical_data
 from core_engine.history import Outcome, classify, historical_grid, historical_shape
-from tools.snapshot import digest, read_only
+from tools.snapshot import digest
 
 MIDDLE = {"t": "c", "v": [[1, 0]]}
 MARKER = {"t": "v", "v": [[2, 0]], "r": 1}
@@ -42,7 +41,7 @@ def test_reframing_requires_exact_coverage():
     assert classify(historical_shape, *args, actions[:-1]) == Outcome.UNVERIFIABLE
 
 
-def test_audit_and_cleanup_are_independent_of_the_default_database(tmp_path):
+def test_audit_is_independent_of_the_default_database(tmp_path):
     path = tmp_path / "history.db"
     engine = create_engine(f"sqlite:///{path}")
     Base.metadata.create_all(engine)
@@ -58,18 +57,4 @@ def test_audit_and_cleanup_are_independent_of_the_default_database(tmp_path):
             )
     before = digest(path)
     assert audit(path) == {"grids": {"verified": 1, "invalid": 1}, "shapes": {}}
-    sanitize_database(str(path))
     assert digest(path) == before
-    sanitize_database(str(path), execute=True)
-    with closing(read_only(path)) as db:
-        assert [
-            json.loads(row[0])
-            for row in db.execute("SELECT cut_sequence FROM grid_solutions ORDER BY id")
-        ] == [[MIDDLE], bad]
-    with closing(read_only(tmp_path / "history.db.bak")) as db:
-        assert [
-            json.loads(row[0])
-            for row in db.execute("SELECT cut_sequence FROM grid_solutions ORDER BY id")
-        ] == [valid, bad]
-    with pytest.raises(FileExistsError):
-        sanitize_database(str(path), execute=True)

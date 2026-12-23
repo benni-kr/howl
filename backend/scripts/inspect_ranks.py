@@ -1,8 +1,4 @@
-"""Inventory historical flags on an explicit SQLite snapshot. Never update rows.
-
-The previous command promoted every rank up to four. Keep the old entry point
-safe for operators and require a snapshot rather than using the configured URL.
-"""
+"""Inventory historical flags on an explicit SQLite snapshot. Never update rows."""
 
 import argparse
 import json

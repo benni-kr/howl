@@ -60,9 +60,9 @@ The old `grid_solutions` mapping is confined to offline [legacy inputs](scripts/
 
 ---
 
-## Database Sanitization (`scripts/sanitize_db.py`, `scripts/sanitize_ghost_ops.py`)
+## Database operations
 
-Follow the [snapshot and restore procedure](../docs/PHASE_0.md#take-and-restore-a-sqlite-snapshot) before running maintenance on a disposable copy. Run `python -m backend.scripts.sanitize_db PATH` on a SQLite snapshot for a read-only [history audit](../docs/SCORING_RULES.md#whole-snapshot-rehearsal). The former destructive mode has been retired. For singleton cleanup, `sanitize_ghost_ops.py` defaults to inspection. Execution creates an exclusive SQLite backup and changes only rows whose original and revised histories verify to the same parent map.
+See [storage, staging and AlphaWolf exchange](../docs/DATABASES.md). The API checks the target schema on startup. Only a fresh development SQLite database is initialized automatically. The temporary `sanitize_db` and `inspect_ranks` commands read explicit pre-cutover snapshots. The [release verifier](../tools/verify_evidence.py) checks current SQLite evidence.
 
 ## Authentication and permissions
 
