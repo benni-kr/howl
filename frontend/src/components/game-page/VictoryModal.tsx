@@ -11,7 +11,7 @@ type VictoryModalProps = {
   rank: number;
   gridSize: { m: number; n: number };
   cutsApplied: CutHistoryAction[];
-  oldTopScore: { rank: number; solver_name: string } | null;
+  topScore: { rank: number; solver_name: string } | null;
   palette: Palette;
   fork?: Fork;
   onPlayAgain: () => void;
@@ -23,7 +23,7 @@ const VictoryModal = ({
   rank,
   gridSize,
   cutsApplied,
-  oldTopScore,
+  topScore,
   palette,
   fork,
   onPlayAgain,
@@ -34,7 +34,7 @@ const VictoryModal = ({
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
 
-  const submitPromiseRef = useRef<Promise<string> | null>(null);
+  const submitPromiseRef = useRef<ReturnType<typeof submitScore> | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -44,28 +44,24 @@ const VictoryModal = ({
       setMessage(null);
       try {
         if (!submitPromiseRef.current) {
-          submitPromiseRef.current = submitScore(
-            gridSize.m,
-            gridSize.n,
-            rank,
-            cutsApplied,
-            fork,
-          ).then((data) => data.solution.solver_name);
+          submitPromiseRef.current = submitScore(gridSize.m, gridSize.n, rank, cutsApplied, fork);
         }
 
-        const usedAlias = await submitPromiseRef.current;
+        const { solution, updated } = await submitPromiseRef.current;
         if (!mounted) return;
 
         onScoreSubmitted?.();
 
-        const credit = fork
-          ? "Fork saved for research."
-          : role === "guest"
-            ? "Guest credit ends at sign-out or session expiry."
-            : role === "player"
-              ? "Personal bests stay with this name."
-              : "Saved for research.";
-        setMessage(`Verified for ${usedAlias}. ${credit}`);
+        const credit = !updated
+          ? "Existing personal best kept."
+          : fork
+            ? "Fork saved for research."
+            : role === "guest"
+              ? "Guest credit ends at sign-out or session expiry."
+              : role === "player"
+                ? "Personal bests stay with this name."
+                : "Saved for research.";
+        setMessage(`Verified for ${solution.solver_name}. ${credit}`);
         setStatus("success");
       } catch (error) {
         if (!mounted) return;
@@ -185,13 +181,13 @@ const VictoryModal = ({
             </span>
           </div>
 
-          {oldTopScore ? (
+          {topScore ? (
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ color: "var(--text-muted)" }}>Current Record</span>
               <span style={{ fontWeight: 600, color: "var(--text-main)" }}>
-                {oldTopScore.rank}{" "}
+                {topScore.rank}{" "}
                 <span style={{ color: "var(--text-muted)", fontSize: "0.9em", fontWeight: 400 }}>
-                  by {oldTopScore.solver_name}
+                  by {topScore.solver_name}
                 </span>
               </span>
             </div>

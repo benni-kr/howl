@@ -68,6 +68,7 @@ export interface GameHistoryEntry {
 
 export type Fork = { parent_id: number; prefix_steps: number };
 export interface GameState {
+  victoryDismissed?: boolean;
   fork?: Fork;
   activeGraph: Graph | null;
   bankedGraphs: Graph[];
@@ -181,6 +182,11 @@ const gameSlice = createSlice({
       state.gridSize = { m, n };
       state.cutsApplied = [];
       delete state.fork;
+      delete state.victoryDismissed;
+    },
+    // A board completed without a move (1×1) has no previous state to undo.
+    dismissVictory(state) {
+      state.victoryDismissed = true;
     },
     /**
      * Apply a cut result from the backend to the active graph.
@@ -449,6 +455,7 @@ const gameSlice = createSlice({
 
 export const {
   initializeGame,
+  dismissVictory,
   applyCutResult,
   switchActiveGraph,
   confirmGraphSelection,

@@ -17,6 +17,7 @@ import { compileReplay } from "../src/utils/replay";
 import { findImage, isSubgraphOf } from "../src/utils/subgraphUtils";
 import game, {
   initializeGame,
+  dismissVictory,
   autoSolveMultipleGraphs,
   ignoreMultipleGraphs,
   applyCutResult,
@@ -258,6 +259,9 @@ test("one cell is already complete and has a rank of one", () => {
   assert(selectIsGameWon(state));
   assert.equal(state.maxRank, 1);
   assert.deepEqual(state.cutsApplied, []);
+  const reviewed = game(state, dismissVictory());
+  assert(reviewed.victoryDismissed && selectIsGameWon(reviewed));
+  assert(!game(reviewed, initializeGame({ m: 1, n: 1 })).victoryDismissed);
 });
 
 test("local cuts require a nonempty proper set of distinct cells", () => {

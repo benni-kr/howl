@@ -15,6 +15,7 @@ import { RankPanel } from "../components/game-page/RankPanel";
 import { BatchActionBar } from "../components/game-page/BatchActionBar";
 import {
   selectIsGameWon,
+  dismissVictory,
   confirmGraphSelection,
   undoCut,
   redoCut,
@@ -43,13 +44,14 @@ const GamePage: React.FC = () => {
     futureHistory,
     gridSize,
     cutsApplied,
+    victoryDismissed,
     fork,
   } = useSelector((state: RootState) => state.game);
   const settings = useSelector((state: RootState) => state.settings);
   const activePalette = selectActivePalette({ settings });
   const isGameWon = useSelector((state: RootState) => selectIsGameWon(state.game));
 
-  const currentRank = activeGraph ? activeGraph.baseRank : maxRank;
+  const currentRank = isGameWon ? maxRank : (activeGraph?.baseRank ?? maxRank);
   const rankColor = settings.mode === "light" ? activePalette.tileB : activePalette.highlight;
   const rankColorHex = "#" + rankColor.toString(16).padStart(6, "0");
 
@@ -129,29 +131,29 @@ const GamePage: React.FC = () => {
     return false;
   }, [activeGraph, recentCutGraphs, cutsApplied.length]);
 
-  useEffect(() => {
-    if (gridSize) {
-      fetchTopScore(gridSize.m, gridSize.n).then((data) => {
-        if (data) {
-          setTopScore({ rank: data.rank, solver_name: data.solver_name });
-        } else {
-          setTopScore(null);
-        }
-      });
-    }
-  }, [gridSize]);
+  const [recordRevision, setRecordRevision] = useState(0);
+  const refreshRecords = useCallback(() => {
+    clearCache();
+    setRecordRevision((revision) => revision + 1);
+  }, [clearCache]);
 
-  // Derived state to only show VictoryModal when game is actually completed
-  // and we're not just waiting for an execution to finish
-  const [hasSolved, setHasSolved] = useState(false);
   useEffect(() => {
-    if (isGameWon && !hasSolved && !isExecuting && !isNewGameModalOpen) {
-      const timer = setTimeout(() => {
-        setHasSolved(true);
-      }, 300); // Wait for explosion animations to finish
+    let current = true;
+    fetchTopScore(gridSize.m, gridSize.n).then((data) => {
+      if (current) setTopScore(data ? { rank: data.rank, solver_name: data.solver_name } : null);
+    });
+    return () => {
+      current = false;
+    };
+  }, [gridSize, recordRevision]);
+
+  const [showVictory, setShowVictory] = useState(false);
+  useEffect(() => {
+    if (isGameWon && !victoryDismissed && !isExecuting && !isNewGameModalOpen) {
+      const timer = setTimeout(() => setShowVictory(true), 300);
       return () => clearTimeout(timer);
     }
-  }, [isGameWon, hasSolved, isExecuting, isNewGameModalOpen]);
+  }, [isGameWon, victoryDismissed, isExecuting, isNewGameModalOpen]);
 
   const handleCut = async () => {
     execCut(activeGraph, pendingCutSet, setPendingCutSet, setSelectedGraphIndex, setResetToken);
@@ -364,34 +366,32 @@ const GamePage: React.FC = () => {
         onClose={(started) => {
           setIsNewGameModalOpen(false);
           if (started) {
-            setHasSolved(false); // Reset the won state for the new game
+            setShowVictory(false);
             setTopScore(null); // Clear top score until fetched
             setResetToken((v) => v + 1); // Reset active selections
-          } else if (isGameWon) {
-            setHasSolved(true);
           }
         }}
       />
 
-      {hasSolved && isGameWon && gridSize && (
-        <VictoryModal
-          rank={maxRank}
-          gridSize={gridSize}
-          cutsApplied={cutsApplied}
-          oldTopScore={topScore}
-          palette={activePalette}
-          fork={fork}
-          onPlayAgain={() => {
-            setHasSolved(false);
-            setIsNewGameModalOpen(true);
-          }}
-          onReviewBoard={() => {
-            setHasSolved(false);
-            dispatch(undoCut());
-            setResetToken((v) => v + 1);
-          }}
-          onScoreSubmitted={clearCache}
-        />
+      {/* Keep the submission mounted when setup is canceled. */}
+      {showVictory && isGameWon && !victoryDismissed && (
+        <div hidden={isNewGameModalOpen}>
+          <VictoryModal
+            rank={maxRank}
+            gridSize={gridSize}
+            cutsApplied={cutsApplied}
+            topScore={topScore}
+            palette={activePalette}
+            fork={fork}
+            onPlayAgain={() => setIsNewGameModalOpen(true)}
+            onReviewBoard={() => {
+              setShowVictory(false);
+              dispatch(history.length ? undoCut() : dismissVictory());
+              setResetToken((v) => v + 1);
+            }}
+            onScoreSubmitted={refreshRecords}
+          />
+        </div>
       )}
     </>
   );

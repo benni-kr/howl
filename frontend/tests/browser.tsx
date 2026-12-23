@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
+import { initializeGame } from "../src/state/gameSlice";
 import { store } from "../src/state/store";
 import { markAsSeen } from "../src/state/userPreferencesSlice";
 import { useReplayEngine } from "../src/hooks/useReplayEngine";
@@ -10,8 +11,17 @@ import GamePage from "../src/pages/GamePage";
 import TopNavBar from "../src/components/layout/TopNavBar";
 import "../src/styles/styles.css";
 
-window.fetch = async (input) =>
-  Response.json(String(input).endsWith("/check_shapes") ? { results: [] } : null);
+let submissions = 0;
+const singleton = { m: 1, n: 1, rank: 1, solver_name: "Fixture", cut_sequence: [] };
+window.fetch = async (input) => {
+  const url = String(input);
+  if (url.endsWith("/check_shapes")) return Response.json({ results: [] });
+  if (url.endsWith("/submit_solution")) {
+    submissions++;
+    return Response.json({ run_id: 1, updated: true, solution: singleton });
+  }
+  return Response.json(submissions && url.endsWith("/solution/1/1") ? singleton : null);
+};
 for (const key of ["hasSeenShiftClick", "hasSeenZoomPan"]) store.dispatch(markAsSeen(key));
 const result = document.querySelector("output")!;
 result.style.cssText =
@@ -61,11 +71,39 @@ async function waitFor(condition: () => boolean, description: string) {
   throw Error(description);
 }
 
+async function checkSingleton() {
+  const dialog = () => document.querySelector<HTMLElement>(".victory-overlay");
+  const press = (label: string) => {
+    const button = Array.from(document.querySelectorAll("button")).find(
+      (b) =>
+        b.textContent?.trim() === label &&
+        !b.closest("[hidden]") &&
+        (label !== "New Game" || dialog()?.contains(b)),
+    );
+    if (!button) throw Error("missing " + label);
+    button.click();
+  };
+  store.dispatch(initializeGame({ m: 1, n: 1 }));
+  await waitFor(
+    () => dialog()?.textContent?.includes("by Fixture") === true,
+    "record refresh after submission",
+  );
+  press("New Game");
+  await waitFor(() => !!document.querySelector(".modal-actions"), "new game");
+  press("Cancel");
+  await waitFor(() => !!dialog() && !dialog()?.closest("[hidden]"), "return to victory");
+  press("Review Run");
+  await delay(700);
+  if (dialog() || submissions !== 1) throw Error("singleton victory or submission repeated");
+  store.dispatch(initializeGame({ m: 5, n: 5 }));
+}
+
 async function play() {
   await waitFor(
     () => !!document.querySelector(".stage-shell canvas") && !!result.dataset.replay,
     "canvas or replay",
   );
+  await checkSingleton();
   await delay(1100);
   const canvas = document.querySelector(".stage-shell canvas")!;
   const rect = canvas.getBoundingClientRect();
