@@ -116,7 +116,7 @@ See [evidence storage and historical recovery](HISTORY_RECOVERY.md) for reproduc
 - [x] **Verify both writers.** The API and AlphaWolf share one transactional publication path. Phase 1.7 narrows retention to personal grid bests and global shape bests.
 - [x] **Test SQLite concurrency and rollback.** Race competing submissions and both writers. Verify atomic rollback, retries and useful discoveries from weaker runs.
 - [x] **Audit and rehearse on copies.** Recheck seed proofs, standalone shapes and historical grids. Rebuild a research preview, compare every board and verify restoration. Preserve all originals. Of 568 grid records, 23 verify directly, 488 have checked reconstructions and 57 remain unresolved.
-- [ ] **Confirm PostgreSQL parity.** Run the isolated PostgreSQL 17 CI job and rehearse against the staging schema. Phase 1.7 recovered the earlier 28 board gaps. A production import requires separate approval.
+- [x] **Confirm PostgreSQL parity.** [Rehearsed the full candidate](INTEGRITY.md#release-rehearsal-on-23-december-2026) on local PostgreSQL and ran isolated PostgreSQL 17 tests on GitHub. Hosted role and network checks remain deployment tasks.
 
 #### 1.6 · Automated integrity audit
 
@@ -132,13 +132,14 @@ See the [integrity report](INTEGRITY.md) for reproduction commands, results and 
 - [x] Recheck the [local candidate](CONSOLIDATION.md). Support all 568 current grid scores, 25 additional older attempts and all but one standalone shape in each local source.
 - [x] Capture the deployed Supabase scores and compare them with both local sources. Check all personal bests against the [combined review](CONSOLIDATION.md).
 - [x] Enforce one personal best per canonical board and one best proof per canonical shape. Retire the duplicate grid cache and archive tables in fresh schemas.
-- [ ] Rehearse a clean restore on PostgreSQL staging. Confirm race behavior, indexes, roles and read performance.
+- [x] Rehearse a clean restore on isolated PostgreSQL databases. Confirm race behavior, indexes, public grants and local read performance.
 
 #### 1.8 · Simplify after migration
 
 - [x] Apply [shared player names](ATTRIBUTION.md), separate reserved system identities and exclude SQLite-only test names. Recheck the [final rehearsal](CONSOLIDATION.md), including restored proofs.
 - [x] Separate [PostgreSQL and worker SQLite](DATABASES.md), rehearse repeat transfers and retire obsolete in-place migration scripts. Benchmark caches require proof replay and the current rules.
-- [ ] Confirm PostgreSQL and browser jobs, staging privileges, restore and rollback. Reconcile late submissions, review issue retention and approve the verified-only cutover.
+- [x] Verify the release on disposable databases, test backup and rollback, and exercise desktop and narrow browser journeys. Fix the 1×1 review loop and stale record display.
+- [ ] Before deployment, complete [the remaining device and hosting checks](INTEGRITY.md#deferred-checks-before-rollout). Reconcile late submissions, review issue retention and approve the verified-only cutover.
 - [ ] After a successful switch, retire temporary capture, staging and history recovery tools. Keep the independent verifier, current proof regressions and worker exchange.
 
 **Exit check.** Every trusted grid and reusable subgraph can be rechecked from its own evidence. All writes use the same rules. Generated invalid cases leave no trusted writes. Every exact claim has a reviewed basis. Replayed examples agree across Python, TypeScript and AlphaWolf. Nightly tests exercise generated cuts, permutations, shortcut expansion, symmetries, transpositions and concurrency. Periodically introduce deliberate scoring mistakes in a disposable test run and confirm the suite catches them.

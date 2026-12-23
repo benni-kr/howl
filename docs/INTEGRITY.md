@@ -52,9 +52,27 @@ The new rehearsal reproduced the earlier row classifications and board compariso
 
 Promotion runs both models afresh. A cache can demonstrate a construction without proving which network generated it. This choice increases promotion time. A first model must finish verification before it can become the incumbent.
 
+## Release rehearsal on 23 December 2026
+
+The [Phase 1 branch](https://github.com/benni-kr/howl/tree/phase-1/mathematical-integrity) is based on the merge of #45. CI runs on each push. The [first successful PostgreSQL and Chromium run](https://github.com/benni-kr/howl/actions/runs/51385313646) includes two fixes. The API explicitly selects its installed PostgreSQL driver. The launch tool accepts SQLAlchemy's additional internal schema mapping on retry only if every mapping still resolves to the private application schema.
+
+### PostgreSQL and SQLite
+
+- Loaded the [reviewed SQLite file](CONSOLIDATION.md) into a fresh private schema in an isolated local PostgreSQL 14.25 database. Used `pg_dump` and `pg_restore` to restore it into a second empty database. Compared all 28 player rows, 869 grid rows and 22,341 shape rows across both databases and SQLite. Only the expected assignment of new PostgreSQL replay IDs differed. The restored database passed independent attribution and proof verification.
+- Confirmed the unique personal best index and its use for a 5×5 result query. Neither database granted schema or table privileges to `PUBLIC`. The 30 isolated PostgreSQL tests passed with both local Python environments, including simultaneous writers, failed import rollback, retry, existing schema protection and the next generated replay ID. [CI](https://github.com/benni-kr/howl/actions/runs/51386526662) exercises PostgreSQL 17 with synthetic data.
+- Exercised the API on the first PostgreSQL copy. All 28 names rejoined 821 competitive personal bests across a matrix of 519 board sizes. Six exact retries kept their replay IDs and standings. Previewing a pull and a publish against the prepared AlphaWolf file found no changes.
+- Ten local TestClient requests per route took about 13 ms for standings, 19 ms for the matrix and 3 ms for the 5×5 listing at the lower median. These numbers include API serialization and local database access. Measure network and hosted database latency separately before optimizing.
+- Compared ordered checksums for both original Supabase score tables. All 808 grid records and 5,585 shape rows still matched the captured input. Repeat the check immediately before any cutover.
+
+### Browser journeys
+
+Tested a production frontend build against a disposable SQLite API with synthetic names. The 1×1 review previously tried to undo a nonexistent move and repeatedly reopened victory. Reviewing it now keeps the solved board at rank 1. Canceling new game setup keeps the existing submission. The current record refreshes after a successful submission. The [browser fixture](../frontend/tests/browser.tsx) covers the single submission, new record, cancellation and dismissal, followed by cut, undo and redo at desktop and phone widths.
+
+Manual browser checks covered a fresh 3×1 grid with no shape hint, a middle cut scoring 2, rejection of a name-only replay URL, and a 7×1 replay with a duplicate and embedded proof. The embedded three-cell construction completed at depth 2, returned to step 2 of 3 and finished the parent at depth 3. A different continuation of a 3×1 replay saved as a research fork. The 390 px viewport still showed horizontal overflow. Track that under [UI-02](BACKLOG.md#player-experience-and-design).
+
 ## Deferred checks before rollout
 
-1. Confirm the hosted Chromium and PostgreSQL 17 jobs on the consolidated branch. Locally macOS denied the Chromium process registration and PostgreSQL shared memory initialization.
-2. Rehearse the same evidence checks, role isolation, concurrent publication, backup and rollback on a staging copy of the deployment schema. Keep writable production credentials out of these checks.
-3. Review the [combined candidate](CONSOLIDATION.md) and reconcile any writes since the Supabase capture. Confirm shared-name continuity and the exclusion of test identities. Keep every unsupported result out.
-4. Complete desktop and physical phone checks, including old replay links, a 1×1 start, a missed shape lookup, nested proof playback and a fork. Follow the [deployment checklist](ATTRIBUTION.md#deployment-checklist) before switching services. No automatic import or deletion is authorized.
+1. Exercise the same build on a physical phone. Desktop emulation cannot confirm touch gestures, device WebGL or the mobile browser chrome.
+2. Before switching services, test the actual hosting environment, role restrictions, proxy and origins on a separate deployment. Validate the notification path with an approved test destination only.
+3. Review the one open community report and decide whether to carry it forward. Four closed reports can remain in the private backup. The score migration imports no issues.
+4. Follow [database operations](DATABASES.md) and the [deployment checklist](ATTRIBUTION.md#deployment-checklist). Pause writes, compare fresh inputs, back up and test rollback before an approved production switch. No live migration or deletion is part of the rehearsal.
