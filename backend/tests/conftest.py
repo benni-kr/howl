@@ -38,9 +38,7 @@ def client(tmp_path, monkeypatch):
 
 @pytest.fixture
 def player(client):
-    issued = client.post(
-        "/api/auth/register", json={"username": "HumanHero", "password": "testing player account"}
-    )
+    issued = client.post("/api/auth/player", json={"username": "HumanHero"})
     assert issued.status_code == 200
     client.headers["Authorization"] = "Bearer " + issued.json()["token"]
     return client

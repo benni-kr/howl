@@ -76,9 +76,7 @@ def submit_solution(
             run, updated = publish_run(
                 db, result, fields, "computer" if actor.role == "evaluator" else actor.alias
             )
-            response = SubmitResponse(
-                updated=updated, run_id=run.id, solution=present(db, run, actor.alias)
-            )
+            response = SubmitResponse(updated=updated, run_id=run.id, solution=present(run))
             db.commit()
             return response
         except IntegrityError:
@@ -111,7 +109,7 @@ def get_solution(
         return None
     else:
         run = query.order_by(*ORDER).first()
-    return present(db, run) if run else None
+    return present(run) if run else None
 
 
 @router.post("/check_shapes", response_model=CheckShapesResponse)

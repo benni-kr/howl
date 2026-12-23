@@ -4,7 +4,7 @@ from contextlib import closing
 
 import pytest
 
-CREDENTIALS = {"username": "PlayerOne", "password": "this is a test passphrase"}
+NAME = {"username": "PlayerOne"}
 ISSUE = {"type": "Bug", "description": "Example report"}
 
 
@@ -12,7 +12,7 @@ def session(client, role):
     if role == "guest":
         response = client.post("/api/auth/guest")
     elif role == "player":
-        response = client.post("/api/auth/register", json=CREDENTIALS)
+        response = client.post("/api/auth/player", json=NAME)
     else:
         response = client.post(
             "/api/auth/login",
@@ -31,16 +31,13 @@ def session(client, role):
 def test_session_renewal_expiry_logout(client, tmp_path):
     headers = session(client, "player")
     before = client.get("/api/auth/me", headers=headers).json()
-    assert (
-        client.post("/api/auth/login", json=CREDENTIALS | {"password": "wrong"}).status_code == 401
-    )
-    renewed = client.post("/api/auth/login", json=CREDENTIALS).json()
+    assert client.post("/api/auth/login", json=NAME | {"password": "wrong"}).status_code == 401
+    renewed = client.post("/api/auth/player", json=NAME).json()
     assert renewed["actor"] == before and renewed["token"] not in headers["Authorization"]
     assert client.post("/api/auth/logout", headers=headers).status_code == 204
     assert client.get("/api/auth/me", headers=headers).status_code == 401
     with closing(sqlite3.connect(tmp_path / "api.db")) as db:
         assert db.execute("SELECT digest FROM login_sessions").fetchall() != [(renewed["token"],)]
-        assert CREDENTIALS["password"] not in str(db.execute("SELECT * FROM players").fetchall())
         db.execute("UPDATE login_sessions SET expires_at=1")
         db.commit()
     assert (
@@ -76,16 +73,11 @@ def test_no_shared_bearer_or_default_login(client, monkeypatch):
             ).status_code
             == 401
         )
-    assert (
-        client.post("/api/auth/register", json=CREDENTIALS | {"role": "admin"}).status_code == 422
-    )
-    assert (
-        client.post("/api/auth/register", json=CREDENTIALS | {"password": "short"}).status_code
-        == 422
-    )
+    assert client.post("/api/auth/player", json=NAME | {"role": "admin"}).status_code == 422
+    assert client.post("/api/auth/player", json=NAME | {"password": "short"}).status_code == 422
 
 
-def test_name_ownership(player):
+def test_shared_names_cannot_take_system_roles_or_rename(player):
     original = player.get("/api/auth/me").json()
     for alias in (
         "admin",
@@ -96,17 +88,21 @@ def test_name_ownership(player):
         "computer",
         "Guest-12",
         "evaluator",
+        "aLpha wolf",
+        "g o d",
+        "COM-PUTER",
+        "_ _",
     ):
-        assert player.patch("/api/auth/alias", json={"alias": alias}).status_code == 403
-    assert player.patch("/api/auth/alias", json={"alias": "NewName"}).json() == original | {
-        "alias": "NewName"
-    }
-    for taken in ("humanhero", "NEWNAME"):
-        assert (
-            player.post("/api/auth/register", json=CREDENTIALS | {"username": taken}).status_code
-            == 409
-        )
-    assert player.get("/api/auth/me").json()["alias"] == "NewName"
+        assert player.post("/api/auth/player", json={"username": alias}).status_code == 403
+    assert player.patch("/api/auth/alias", json={"alias": "Other"}).status_code == 404
+    assert (
+        player.post("/api/auth/player", json={"username": "humanhero"}).json()["actor"] == original
+    )
+    assert (
+        player.post("/api/auth/player", json={"username": "Other"}).json()["actor"]["id"]
+        != original["id"]
+    )
+    assert player.get("/api/auth/me").json() == original
 
 
 @pytest.mark.parametrize("role", ["anonymous", "guest", "player", "admin", "evaluator"])
@@ -152,6 +148,3 @@ def test_permissions(client, role):
             == 422
         )
     assert client.delete("/api/issues/1", headers=headers).status_code == moderation
-    assert client.patch(
-        "/api/auth/alias", headers=headers, json={"alias": "Renamed"}
-    ).status_code == (200 if role == "player" else 403 if headers else 401)

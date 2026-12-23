@@ -63,7 +63,7 @@ const VictoryModal = ({
           : role === "guest"
             ? "Guest credit ends at sign-out or session expiry."
             : role === "player"
-              ? "Saved to your player account."
+              ? "Personal bests stay with this name."
               : "Saved for research.";
         setMessage(`Verified for ${usedAlias}. ${credit}`);
         setStatus("success");

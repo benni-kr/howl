@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, inspect, select
 from sqlalchemy.engine import URL, Engine
 from sqlalchemy.orm import Session
 
-from backend.models import Base
+from backend.models import WORKER_TABLES, Base
 from backend.models import SubgraphDictionary as Shape
 from backend.models import VerifiedRun as Run
 from backend.run_record import begin_write, publish_run, record_fields
@@ -18,8 +18,6 @@ from backend.services.subgraph_service import checked_shape, store_shapes
 from backend.storage import application_engine
 from core_engine.profile import RULES
 from core_engine.submission import verify_submission
-
-TABLES = [Base.metadata.tables[t.__tablename__] for t in (Run, Shape)]
 
 
 def worker_engine(path: Path, *, initialize: bool) -> Engine:
@@ -33,8 +31,8 @@ def worker_engine(path: Path, *, initialize: bool) -> Engine:
     engine = create_engine(URL.create("sqlite", database=str(path)))
     try:
         if initialize:
-            Base.metadata.create_all(engine, tables=TABLES)
-        if set(inspect(engine).get_table_names()) != {t.name for t in TABLES}:
+            Base.metadata.create_all(engine, tables=WORKER_TABLES)
+        if set(inspect(engine).get_table_names()) != {t.name for t in WORKER_TABLES}:
             raise ValueError("Use a dedicated AlphaWolf SQLite file")
         return engine
     except Exception:
@@ -115,7 +113,7 @@ def exchange(source: Session, target: Session, *, publishing: bool, apply: bool)
 def transfer(remote: Engine, path: Path, *, publishing: bool, apply: bool) -> dict:
     if not publishing and not path.exists() and not apply:
         local = create_engine("sqlite://")
-        Base.metadata.create_all(local, tables=TABLES)
+        Base.metadata.create_all(local, tables=WORKER_TABLES)
     else:
         local = worker_engine(path, initialize=not publishing and apply and not path.exists())
     src, dst = (local, remote) if publishing else (remote, local)

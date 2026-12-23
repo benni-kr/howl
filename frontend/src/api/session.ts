@@ -34,18 +34,22 @@ export async function apiFetch(input: string, init?: RequestInit) {
   return response;
 }
 
-export async function signIn(mode: "guest" | "register" | "login", username = "", password = "") {
+export async function signIn(mode: "guest" | "player" | "login", username = "", password = "") {
   const response = await fetch(`${API_BASE_URL}/auth/${mode}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: mode === "guest" ? undefined : JSON.stringify({ username, password }),
+    body:
+      mode === "guest"
+        ? undefined
+        : JSON.stringify(mode === "player" ? { username } : { username, password }),
     redirect: "error",
     referrerPolicy: "no-referrer",
   });
   if (!response.ok) {
     if (response.status === 429) throw new Error("Too many attempts. Please wait a minute.");
     if (response.status === 401) throw new Error("Check your username and password.");
-    if ([403, 409].includes(response.status)) throw new Error("That name is unavailable.");
+    if ([403, 409].includes(response.status))
+      throw new Error("That name is reserved. Please choose another.");
     throw new Error("Could not sign in. Please try again.");
   }
   setSession(await response.json());
@@ -55,19 +59,6 @@ export async function signOut() {
   const response = await apiFetch(`${API_BASE_URL}/auth/logout`, { method: "POST" });
   if (!response.ok && response.status !== 401) throw new Error("Could not end session.");
   setSession(null);
-}
-
-export async function rename(alias: string) {
-  const active = current;
-  if (!active) return;
-  const response = await apiFetch(`${API_BASE_URL}/auth/alias`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ alias }),
-  });
-  if (!response.ok) throw new Error("Could not update this name.");
-  const actor = await response.json();
-  if (current === active) setSession({ ...active, actor });
 }
 
 export function cleanLink(url: URL) {

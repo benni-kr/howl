@@ -299,3 +299,12 @@ test("a missing shape proof keeps the duplicate key without offering a score", (
     assert.deepEqual(shapeHint({ ...hit, ...change }), { hash: "path", is_optimal: false });
   }
 });
+
+test("returning players send just a name to the player endpoint", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "/api/auth/player");
+    assert.deepEqual(JSON.parse(init.body), { username: "Blue Fox" });
+    return Response.json({ actor: { role: "player", alias: "Blue Fox" }, token: "opaque" });
+  });
+  await signIn("player", "Blue Fox", "never transmitted");
+});

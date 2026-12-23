@@ -5,7 +5,6 @@ import os
 import secrets
 import time
 from dataclasses import dataclass
-from threading import BoundedSemaphore
 from typing import Callable
 
 from fastapi import Depends, HTTPException, Response
@@ -19,7 +18,6 @@ from backend.models import LoginSession, Player
 PRIVILEGED = {"admin": "AUTH_SECRET", "evaluator": "EVALUATOR_SECRET"}
 SESSION_SECONDS = {"admin": 3600, "evaluator": 3600, "player": 86400, "guest": 28800}
 bearer = HTTPBearer(auto_error=False)
-password_slots = BoundedSemaphore(2)
 
 
 @dataclass(frozen=True)
@@ -27,18 +25,6 @@ class Actor:
     id: str
     role: str
     alias: str
-
-
-def password_hash(password: str, salt: bytes) -> bytes:
-    # scrypt parameters belong to this schema. Version the field before changing them.
-    if not password_slots.acquire(blocking=False):
-        raise HTTPException(429, "Login busy. Please retry.")
-    try:
-        return hashlib.scrypt(
-            password.encode(), salt=salt, n=2**15, r=8, p=3, dklen=32, maxmem=64 * 1024 * 1024
-        )
-    finally:
-        password_slots.release()
 
 
 def privileged_secret(role: str) -> str | None:

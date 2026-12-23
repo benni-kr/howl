@@ -46,16 +46,6 @@ class Player(Base):
     id: Mapped[str] = mapped_column(primary_key=True)
     login: Mapped[str] = mapped_column(unique=True)
     alias: Mapped[str]
-    salt: Mapped[bytes]
-    password_hash: Mapped[bytes]
-
-
-class ReservedAlias(Base):
-    """Previous names stay with their owner, even after a rename."""
-
-    __tablename__ = "reserved_aliases"
-    name: Mapped[str] = mapped_column(primary_key=True)
-    player_id: Mapped[str]
 
 
 class LoginSession(Base):
@@ -89,6 +79,11 @@ class VerifiedRun(Base):
     rank: Mapped[int]
     cut_sequence: Mapped[list] = mapped_column(JSON)
     created_at = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+
+WORKER_TABLES = [
+    Base.metadata.tables[model.__tablename__] for model in (VerifiedRun, SubgraphDictionary)
+]
 
 
 class CreditDecision(Base):

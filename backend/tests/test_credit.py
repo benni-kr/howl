@@ -71,13 +71,11 @@ def test_ties_transpose_and_review(client):
     assert [s["position"] for s in client.get(TOP, headers=bob).json()] == [1, 1]
     assert client.get(MATRIX, headers=bob).json()[0]["mine"]
     assert client.post(SUBMIT, json=SQUARE, headers=alice).status_code == 200
-    assert (
-        client.patch("/api/auth/alias", headers=alice, json={"alias": "Raven"}).status_code == 200
-    )
+    alice = session(client, "player")
     assert [s["first_places"] for s in client.get(TOP, headers=alice).json()] == [2, 1]
     assert client.get(TOP + "?square_only=true", headers=alice).json() == [
         {
-            "solver_name": "Raven",
+            "solver_name": "PlayerOne",
             "position": 1,
             "temporary": False,
             "first_places": 1,
@@ -87,7 +85,7 @@ def test_ties_transpose_and_review(client):
     assert [s["rank_position"] for s in client.get(GRID, headers=bob).json()] == [1, 1]
     assert client.get(MATRIX, headers=bob).json()[-1]["ties"] == 2
     replay = client.get(f"/api/solution/1/3?run_id={run}", headers=bob).json()
-    assert replay["solver_name"] == "Raven" and replay["submitted_as"] == "PlayerOne"
+    assert replay["solver_name"] == "PlayerOne" and replay["submitted_as"] == "PlayerOne"
     for held in (True, False):
         assert (
             client.post(
@@ -162,3 +160,23 @@ def test_unknown_rules_are_excluded_from_all_public_results(player, tmp_path):
     for url in (TOP, MATRIX, GRID, "/api/leaderboard"):
         assert player.get(url).json() == []
     assert player.post(SUBMIT, json=PATH).status_code == 409
+
+
+def test_returning_player_improves_same_best_and_cannot_lower_it(client):
+    def play(name):
+        token = client.post("/api/auth/player", json={"username": name}).json()["token"]
+        return {"Authorization": "Bearer " + token}
+
+    first = play("Blue Fox")
+    weaker = PATH | {
+        "achieved_rank": 3,
+        "cut_sequence": [{"t": "c", "v": [[i, 0]]} for i in [0, 1]],
+    }
+    assert client.post(SUBMIT, json=weaker, headers=first).json()["updated"]
+    assert client.post("/api/auth/logout", headers=first).status_code == 204
+    again = play("blue fox")
+    assert client.get(MATRIX, headers=again).json()[0]["mine"]
+    assert client.post(SUBMIT, json=PATH, headers=again).json()["updated"]
+    assert not client.post(SUBMIT, json=weaker, headers=again).json()["updated"]
+    assert [r["solver_name"] for r in client.get(TOP, headers=again).json()] == ["Blue Fox"]
+    assert [r["achieved_rank"] for r in client.get(GRID, headers=again).json()] == [2]

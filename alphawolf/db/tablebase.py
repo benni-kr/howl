@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
-from backend.models import SubgraphDictionary, VerifiedRun
+from backend.models import WORKER_TABLES
 from backend.run_record import begin_write, publish_run, record_fields
 from backend.services.subgraph_service import store_shapes
 from core_engine.hashing import generate_canonical_data
@@ -175,8 +175,8 @@ def _write_session():
     try:
         with Session(engine) as db, db.begin():
             begin_write(db)
-            for model in (SubgraphDictionary, VerifiedRun):
-                model.__table__.create(db.connection(), checkfirst=True)
+            for table in WORKER_TABLES:
+                table.create(db.connection(), checkfirst=True)
             yield db
     except DBAPIError as exc:
         if isinstance(exc.orig, sqlite3.Error):

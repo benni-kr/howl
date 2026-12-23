@@ -198,7 +198,7 @@ def rehearse(folder: Path, output: Path) -> dict:
         with Session(engine) as db:
             checks = recheck(db)
             new = {}
-            for run, _ in best_runs(db):
+            for run in best_runs(db):
                 new.setdefault((run.m, run.n), run.rank)
     finally:
         engine.dispose()

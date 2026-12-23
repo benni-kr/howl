@@ -3,71 +3,56 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.models import LoginSession, Player, ReservedAlias
-from backend.schemas import AliasRequest, LoginRequest, Registration
+from backend.models import LoginSession, Player
+from backend.names import player_name
+from backend.schemas import LoginRequest, PlayerRequest
 from backend.services.identity import (
     PRIVILEGED,
     Actor,
     current_session,
     issue,
-    password_hash,
     privileged_secret,
-    require,
     verify_token,
 )
 
 router = APIRouter()
-player_only = require("player")
 
 
-def reserve(db: Session, name: str, player_id: str):
-    key = name.lower()
-    normalized = key.replace("_", "").replace("-", "")
-    if (
-        not normalized
-        or normalized.startswith(("guest", "admin", "evaluator"))
-        or "alphawolf" in normalized
-        or normalized in {"computer", "god", "anonymous", "system"}
-    ):
-        raise HTTPException(403, "Reserved system alias")
-    existing = db.get(ReservedAlias, key)
-    if existing is None:
-        db.add(ReservedAlias(name=key, player_id=player_id))
-    elif existing.player_id != player_id:
-        raise HTTPException(409, "Name unavailable")
+def player_for_name(db: Session, username: str) -> Player:
+    """An open name identifies a shared set of scores. Only services have passwords."""
     try:
-        db.flush()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "Name unavailable") from exc
+        alias = player_name(username)
+    except ValueError as exc:
+        raise HTTPException(403, "Reserved system alias") from exc
+    key = alias.lower()
+    lookup = select(Player).where(Player.login == key)
+    player = db.scalar(lookup)
+    if player is None:
+        # Concurrent first visits share the winner's permanent ID and spelling.
+        dialect = sqlite if db.get_bind().dialect.name == "sqlite" else postgresql
+        db.execute(
+            dialect.insert(Player)
+            .values(id="player:" + uuid4().hex, login=key, alias=alias)
+            .on_conflict_do_nothing(index_elements=[Player.login])
+        )
+        player = db.scalars(lookup).one()
+    return player
+
+
+@router.post("/player")
+def play(req: PlayerRequest, response: Response, db: Session = Depends(get_db)):
+    player = player_for_name(db, req.username)
+    return issue(db, response, Actor(player.id, "player", player.alias))
 
 
 @router.post("/guest")
 def guest(response: Response, db: Session = Depends(get_db)):
     identifier = uuid4().hex
     return issue(db, response, Actor("guest:" + identifier, "guest", "Guest-" + identifier[:12]))
-
-
-@router.post("/register")
-def register(req: Registration, response: Response, db: Session = Depends(get_db)):
-    salt = secrets.token_bytes(16)
-    identifier = "player:" + uuid4().hex
-    hashed = password_hash(req.password, salt)
-    reserve(db, req.username, identifier)
-    db.add(
-        Player(
-            id=identifier,
-            login=req.username.lower(),
-            alias=req.username,
-            salt=salt,
-            password_hash=hashed,
-        )
-    )
-    return issue(db, response, Actor(identifier, "player", req.username))
 
 
 @router.post("/login")
@@ -81,21 +66,7 @@ def login(req: LoginRequest, response: Response, db: Session = Depends(get_db)):
                 response,
                 Actor("service:" + name, name, "Admin" if name == "admin" else "Evaluator"),
             )
-    else:
-        player = db.scalar(select(Player).where(Player.login == name))
-        hashed = password_hash(req.password, player.salt if player else bytes(16))
-        if player and secrets.compare_digest(player.password_hash, hashed):
-            return issue(db, response, Actor(player.id, "player", player.alias))
     raise HTTPException(401, "Invalid credentials")
-
-
-@router.patch("/alias")
-def rename(req: AliasRequest, actor: Actor = Depends(player_only), db: Session = Depends(get_db)):
-    player = db.get_one(Player, actor.id, with_for_update=True)
-    reserve(db, req.alias, actor.id)
-    player.alias = req.alias
-    db.commit()
-    return Actor(actor.id, actor.role, req.alias)
 
 
 @router.get("/me")

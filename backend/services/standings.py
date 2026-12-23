@@ -6,7 +6,7 @@ from typing import Literal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.models import CreditDecision, LoginSession, Player
+from backend.models import CreditDecision, LoginSession
 from backend.models import VerifiedRun as Run
 from backend.schemas import SolutionResponse
 from core_engine.profile import RULES
@@ -40,11 +40,7 @@ def best_runs(
     board: tuple[int, int] | None = None,
 ):
     """Filter before ranking. One contribution per actor and canonical board."""
-    query = (
-        db.query(Run, func.coalesce(Player.alias, Run.alias).label("name"))
-        .outerjoin(Player, Player.id == Run.actor_id)
-        .filter(Run.rules == RULES)
-    )
+    query = db.query(Run).filter(Run.rules == RULES)
     if competition:
         query = query.filter(eligible())
     if solver_type == "humans":
@@ -58,15 +54,13 @@ def best_runs(
     return query.order_by(Run.m, Run.n, *ORDER)
 
 
-def present(db: Session, run: Run, name: str | None = None) -> SolutionResponse:
-    if name is None and run.role == "player":
-        name = db.scalar(select(Player.alias).where(Player.id == run.actor_id))
+def present(run: Run) -> SolutionResponse:
     return SolutionResponse(
         id=run.id,
         m=run.m,
         n=run.n,
         rank=run.rank,
-        solver_name=name or run.alias,
+        solver_name=run.alias,
         cut_sequence=run.cut_sequence,
         source=run.role,
         assisted=run.assisted,

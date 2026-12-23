@@ -20,12 +20,8 @@ class LoginRequest(RequestBody):
     password: str = Field(min_length=1, max_length=128)
 
 
-class Registration(LoginRequest):
-    password: str = Field(min_length=15, max_length=128)
-
-
-class AliasRequest(RequestBody):
-    alias: str = Field(pattern=r"^[a-zA-Z0-9_-]{2,20}$")
+class PlayerRequest(RequestBody):
+    username: str = Field(pattern=r"^[a-zA-Z0-9_ -]{2,20}$")
 
 
 class Fork(RequestBody):

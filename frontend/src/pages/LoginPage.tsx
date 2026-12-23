@@ -9,15 +9,15 @@ const LoginPage: React.FC = () => {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [register, setRegister] = useState(false);
+  const privileged = ["admin", "evaluator"].includes(username.trim().toLowerCase());
   const dispatch = useDispatch();
 
-  async function enter(mode: "guest" | "login" | "register") {
+  async function enter(mode: "guest" | "login" | "player") {
     setError("");
     setIsLoading(true);
     try {
       dispatch(initializeGame({ m: 5, n: 5 }));
-      await signIn(mode, username, password);
+      await signIn(mode, username.trim(), password);
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not reach HOWL.");
     } finally {
@@ -65,7 +65,7 @@ const LoginPage: React.FC = () => {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void enter(register ? "register" : "login");
+          void enter(privileged ? "login" : "player");
         }}
         style={{
           display: "flex",
@@ -87,7 +87,7 @@ const LoginPage: React.FC = () => {
             color: "var(--text-main)",
           }}
         >
-          {register ? "Create a player account" : "Sign in"}
+          {privileged ? "Service sign-in" : "Choose your name"}
         </h2>
 
         {error && (
@@ -105,10 +105,10 @@ const LoginPage: React.FC = () => {
           </div>
         )}
 
-        {register && (
+        {!privileged && (
           <small>
-            Choose a username of 2–20 letters, numbers, underscores or hyphens and a password of at
-            least 15 characters. Save it securely. Password recovery is unavailable.
+            Enter your usual name to continue, or pick a new one. Anyone using the same name shares
+            its scores.
           </small>
         )}
         <input
@@ -116,11 +116,15 @@ const LoginPage: React.FC = () => {
           placeholder="Username"
           autoComplete="username"
           aria-label="Username"
-          pattern="[A-Za-z0-9_\-]{2,20}"
-          title="2–20 letters, digits, underscores or hyphens"
+          pattern="[A-Za-z0-9_ \-]{2,20}"
+          title="2–20 letters, digits, spaces, underscores or hyphens"
           maxLength={20}
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          onChange={(e) => {
+            setUsername(e.target.value);
+            setError("");
+            setPassword("");
+          }}
           required
           style={{
             padding: "12px",
@@ -131,46 +135,36 @@ const LoginPage: React.FC = () => {
             fontSize: "1rem",
           }}
         />
-        <input
-          type="password"
-          placeholder="Password"
-          aria-label="Password"
-          minLength={register ? 15 : 1}
-          maxLength={128}
-          autoComplete={register ? "new-password" : "current-password"}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          style={{
-            padding: "12px",
-            borderRadius: "8px",
-            border: "1px solid var(--border-subtle)",
-            background: "var(--bg-inset)",
-            color: "var(--text-main)",
-            fontSize: "1rem",
-          }}
-        />
+        {privileged && (
+          <input
+            type="password"
+            placeholder="Password"
+            aria-label="Password"
+            minLength={1}
+            maxLength={128}
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            style={{
+              padding: "12px",
+              borderRadius: "8px",
+              border: "1px solid var(--border-subtle)",
+              background: "var(--bg-inset)",
+              color: "var(--text-main)",
+              fontSize: "1rem",
+            }}
+          />
+        )}
         <button
           type="submit"
           disabled={isLoading}
           className="btn primary"
           style={{ marginTop: "4px", padding: "12px" }}
         >
-          {isLoading ? "Please wait…" : register ? "Create account" : "Sign in"}
+          {isLoading ? "Please wait…" : privileged ? "Sign in" : "Play"}
         </button>
 
-        <button
-          type="button"
-          className="btn secondary"
-          disabled={isLoading}
-          onClick={() => {
-            setRegister(!register);
-            setError("");
-            setPassword("");
-          }}
-        >
-          {register ? "Already registered? Sign in" : "Create player account"}
-        </button>
         <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "4px 0" }}>
           <div style={{ flex: 1, height: "1px", background: "var(--border-subtle)" }} />
           <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>or</span>

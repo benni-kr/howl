@@ -16,7 +16,7 @@ moderator = require("admin")
 
 @router.get("", response_model=list[SolutionResponse])
 def get_leaderboard(db: Session = Depends(get_db)):
-    return [present(db, r, name) for r, name in best_runs(db)]
+    return [present(r) for r in best_runs(db)]
 
 
 @router.get("/matrix")
@@ -24,14 +24,14 @@ def get_matrix_leaderboard(
     solver_type: Filter = "all", actor: Actor = Depends(verify_token), db: Session = Depends(get_db)
 ):
     matrix = {}
-    for run, name in best_runs(db, solver_type).options(defer(Run.cut_sequence)):
+    for run in best_runs(db, solver_type).options(defer(Run.cut_sequence)):
         key = (run.m, run.n)
         if key not in matrix:
             matrix[key] = dict(
                 m=run.m,
                 n=run.n,
                 min_rank=run.rank,
-                solver_name=name,
+                solver_name=run.alias,
                 is_optimal=False,
                 is_ai=run.role == "evaluator",
                 run_id=run.id,
@@ -49,10 +49,12 @@ def get_top_solvers(square_only: bool = False, db: Session = Depends(get_db)):
     totals = {}
     best = {}
     rows = best_runs(db, competition=True, square_only=square_only).options(defer(Run.cut_sequence))
-    for run, name in rows:
+    for run in rows:
         row = totals.setdefault(
             run.actor_id,
-            dict(solver_name=name, first_places=0, total_grids=0, temporary=run.role == "guest"),
+            dict(
+                solver_name=run.alias, first_places=0, total_grids=0, temporary=run.role == "guest"
+            ),
         )
         row["total_grids"] += 1
         if run.rank == best.setdefault((run.m, run.n), run.rank):
@@ -78,7 +80,7 @@ def get_grid_leaderboard(
     return [
         dict(
             rank_position=positions.setdefault(run.rank, i),
-            solver_name=name,
+            solver_name=run.alias,
             achieved_rank=run.rank,
             created_at=run.created_at,
             run_id=run.id,
@@ -87,7 +89,7 @@ def get_grid_leaderboard(
             parent_id=run.parent_id,
             prefix_steps=run.prefix_steps,
         )
-        for i, (run, name) in enumerate(rows, 1)
+        for i, run in enumerate(rows, 1)
     ]
 
 

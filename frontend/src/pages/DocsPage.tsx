@@ -129,8 +129,9 @@ const DocsPage: React.FC = () => {
         </p>
         <p>
           Guest credit lasts until sign-out or session expiry, up to eight hours. Your verified
-          research contributions remain. Register before playing for permanent credit. To report an
-          attribution dispute, send the maintainer a replay link privately.
+          research contributions remain. Enter a player name for permanent credit. Anyone can play
+          under the same name. To report an attribution dispute, send the maintainer a replay link
+          privately.
         </p>
         <p>
           Each matrix cell compares scores for one grid size. A larger grid contains every smaller

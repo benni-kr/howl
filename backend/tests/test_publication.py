@@ -118,3 +118,19 @@ def test_different_equal_replay_keeps_the_first_best(database):
         assert first.run_id == other.run_id == other.solution.id
         assert other.solution.cut_sequence == first.solution.cut_sequence
         assert db.scalars(select(VerifiedRun)).one().cut_sequence == first.solution.cut_sequence
+
+
+def test_concurrent_first_visit_reuses_one_player(database):
+    from backend.routes.auth import player_for_name
+
+    start = Barrier(4)
+
+    def visit(i):
+        with Session(database) as db, db.begin():
+            start.wait(timeout=10)
+            player = player_for_name(db, "Blue Fox" if i % 2 else "blue  fox")
+            return player.id, player.alias
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        identities = set(pool.map(visit, range(4)))
+    assert len(identities) == 1
