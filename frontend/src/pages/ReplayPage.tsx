@@ -158,6 +158,12 @@ export default function ReplayPage() {
               Solver: <strong className="replay-title-highlight">{record?.solver_name}</strong>{" "}
               &bull; Rank: <strong>{rank}</strong>
               {record?.assisted && " · Assisted"}
+              {record && record.prefix_steps > 0 && !record.parent_id && (
+                <>
+                  {" "}
+                  · Forked from {record.parent_alias} after {record.prefix_steps} steps
+                </>
+              )}
               {record?.parent_id && (
                 <>
                   {" "}

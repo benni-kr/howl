@@ -944,7 +944,7 @@ const LeaderboardPage: React.FC = () => {
                                 <small className="muted">
                                   {entry.source === "evaluator" ? "AI" : entry.source}
                                   {entry.assisted ? " · assisted" : ""}
-                                  {entry.parent_id ? " · fork" : ""}
+                                  {entry.prefix_steps > 0 ? " · fork" : ""}
                                 </small>
                               </td>
                               <td style={{ padding: "12px" }}>{entry.achieved_rank}</td>

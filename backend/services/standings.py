@@ -25,6 +25,7 @@ def eligible():
     )
     return (
         Run.parent_id.is_(None)
+        & (Run.prefix_steps == 0)
         & ~Run.actor_id.in_(held)
         & ((Run.role == "player") | ((Run.role == "guest") & Run.actor_id.in_(live_guest)))
     )
@@ -39,36 +40,27 @@ def best_runs(
     board: tuple[int, int] | None = None,
 ):
     """Filter before ranking. One contribution per actor and canonical board."""
-    numbered = select(
-        Run.id,
-        func.row_number()
-        .over(partition_by=(Run.m, Run.n, Run.actor_id), order_by=ORDER)
-        .label("place"),
-    ).where(Run.rules == RULES)
-    if competition:
-        numbered = numbered.where(eligible())
-    if solver_type == "humans":
-        numbered = numbered.where(Run.role.in_(("player", "guest", "admin")))
-    elif solver_type == "ai":
-        numbered = numbered.where(Run.role == "evaluator")
-    if square_only:
-        numbered = numbered.where(Run.m == Run.n)
-    if board:
-        numbered = numbered.where(Run.m == max(board), Run.n == min(board))
-    ranked = numbered.subquery()
-    return (
+    query = (
         db.query(Run, func.coalesce(Player.alias, Run.alias).label("name"))
-        .join(ranked, Run.id == ranked.c.id)
         .outerjoin(Player, Player.id == Run.actor_id)
-        .filter(ranked.c.place == 1)
-        .order_by(Run.m, Run.n, *ORDER)
+        .filter(Run.rules == RULES)
     )
+    if competition:
+        query = query.filter(eligible())
+    if solver_type == "humans":
+        query = query.filter(Run.role.in_(("player", "guest", "admin")))
+    elif solver_type == "ai":
+        query = query.filter(Run.role == "evaluator")
+    if square_only:
+        query = query.filter(Run.m == Run.n)
+    if board:
+        query = query.filter(Run.m == max(board), Run.n == min(board))
+    return query.order_by(Run.m, Run.n, *ORDER)
 
 
 def present(db: Session, run: Run, name: str | None = None) -> SolutionResponse:
     if name is None and run.role == "player":
         name = db.scalar(select(Player.alias).where(Player.id == run.actor_id))
-    parent = db.get(Run, run.parent_id) if run.parent_id else None
     return SolutionResponse(
         id=run.id,
         m=run.m,
@@ -79,7 +71,7 @@ def present(db: Session, run: Run, name: str | None = None) -> SolutionResponse:
         source=run.role,
         assisted=run.assisted,
         parent_id=run.parent_id,
-        parent_alias=parent.alias if parent else None,
+        parent_alias=run.parent_alias,
         prefix_steps=run.prefix_steps,
         submitted_as=run.alias,
     )

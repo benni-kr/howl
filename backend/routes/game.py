@@ -74,15 +74,8 @@ def submit_solution(
         try:
             begin_write(db)
             run, updated = publish_run(db, result, fields, actor.alias)
-            best = (
-                db.query(Run)
-                .filter_by(rules=RULES, actor_id=actor.id, m=result.m, n=result.n)
-                .order_by(*ORDER)
-                .first()
-            )
-            assert best is not None
             response = SubmitResponse(
-                updated=updated, run_id=run.id, solution=present(db, best, actor.alias)
+                updated=updated, run_id=run.id, solution=present(db, run, actor.alias)
             )
             db.commit()
             return response

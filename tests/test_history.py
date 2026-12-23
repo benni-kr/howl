@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import create_engine
 
 from backend.models import Base
+from backend.scripts.legacy import LegacyBase
 from backend.scripts.sanitize_db import audit
 from backend.scripts.sanitize_ghost_ops import sanitize_database
 from core_engine.hashing import generate_canonical_data
@@ -45,6 +46,7 @@ def test_audit_and_cleanup_are_independent_of_the_default_database(tmp_path):
     path = tmp_path / "history.db"
     engine = create_engine(f"sqlite:///{path}")
     Base.metadata.create_all(engine)
+    LegacyBase.metadata.create_all(engine)
     engine.dispose()
     valid = [MIDDLE, MARKER]
     bad = [MIDDLE, {**MARKER, "r": 2}]

@@ -103,6 +103,7 @@ def test_ties_transpose_and_review(client):
 
 def test_alias_links_never_serve_archives_or_inherit_a_new_account(player, tmp_path):
     with closing(sqlite3.connect(tmp_path / "api.db")) as db:
+        db.execute("CREATE TABLE grid_solutions(m,n,rank,solver_name,cut_sequence)")
         db.execute(
             "INSERT INTO grid_solutions(m,n,rank,solver_name,cut_sequence) VALUES(3,1,1,'HumanHero','[]')"
         )
@@ -139,6 +140,17 @@ def test_fork_must_extend_a_real_prefix(client):
     assert client.post(SUBMIT, json=child, headers=bob).status_code == 409
     assert len(client.get(TOP, headers=bob).json()) == 1
     assert len(client.get(GRID, headers=bob).json()) == 2
+
+    # A retired replay must neither redirect to other moves nor promote its forks.
+    replacement = client.post(SUBMIT, json=PATH, headers=alice).json()["run_id"]
+    assert replacement != run
+    assert client.get(f"/api/solution/3/1?run_id={run}", headers=bob).json() is None
+    fork_id = result["id"]
+    replay = client.get(f"/api/solution/3/1?run_id={fork_id}", headers=bob).json()
+    assert replay["parent_id"] is None and replay["parent_alias"] == "PlayerOne"
+    assert replay["prefix_steps"] == 1
+    assert client.post(SUBMIT, json=child, headers=bob).status_code == 409
+    assert len(client.get(TOP, headers=bob).json()) == 1
 
 
 def test_unknown_rules_are_excluded_from_all_public_results(player, tmp_path):

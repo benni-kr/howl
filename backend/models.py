@@ -9,23 +9,6 @@ from sqlalchemy.sql import func
 from backend.base import Base
 
 
-class GridSolution(Base):
-    """Best-known solution for a specific grid size."""
-
-    __tablename__ = "grid_solutions"
-    __table_args__ = (
-        UniqueConstraint("m", "n", "solver_name", name="uq_grid_solutions_m_n_solver"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    m: Mapped[int] = mapped_column(Integer, nullable=False)
-    n: Mapped[int] = mapped_column(Integer, nullable=False)
-    rank: Mapped[int] = mapped_column(Integer, nullable=False)
-    solver_name: Mapped[str] = mapped_column(String, nullable=False)
-    cut_sequence: Mapped[list] = mapped_column(JSON, nullable=False)
-    created_at = mapped_column(DateTime, server_default=func.now(), nullable=True)
-
-
 class SubgraphDictionary(Base):
     """Canonical dictionary of previously seen subgraph shapes and their best solutions."""
 
@@ -84,16 +67,21 @@ class LoginSession(Base):
 
 
 class VerifiedRun(Base):
-    """Append-only full replays. The mutable grid_solutions cache is never a source of credit."""
+    """One verified personal best per canonical board. Never recycle a replay ID."""
 
     __tablename__ = "verified_runs"
+    __table_args__ = (
+        UniqueConstraint("m", "n", "actor_id", name="uq_personal_best"),
+        {"sqlite_autoincrement": True},
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     fingerprint: Mapped[str] = mapped_column(unique=True)
     actor_id: Mapped[str] = mapped_column(index=True)
     role: Mapped[str]
     alias: Mapped[str]
     assisted: Mapped[bool]
-    parent_id: Mapped[int | None] = mapped_column(ForeignKey("verified_runs.id"))
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("verified_runs.id"), index=True)
+    parent_alias: Mapped[str | None]
     prefix_steps: Mapped[int]
     rules: Mapped[str]
     m: Mapped[int]
@@ -115,26 +103,8 @@ class CreditDecision(Base):
     created_at = mapped_column(DateTime, server_default=func.now(), nullable=False)
 
 
-class ShapeRevision(Base):
-    """Append-only proof or archived pre-upgrade value, independent of the best cache."""
-
-    __tablename__ = "shape_revisions"
-    id: Mapped[str] = mapped_column(primary_key=True)
-    shape_hash: Mapped[str] = mapped_column(index=True)
-    geometry: Mapped[str | None]
-    rank: Mapped[int]
-    cuts: Mapped[list | None] = mapped_column(JSON)
-    source: Mapped[str]
-    contributor: Mapped[str | None]
-    rules: Mapped[str]
-    status: Mapped[str]
-    created_at = mapped_column(DateTime, server_default=func.now(), nullable=False)
-
-
 @event.listens_for(VerifiedRun, "before_update")
 @event.listens_for(VerifiedRun, "before_delete")
-@event.listens_for(ShapeRevision, "before_update")
-@event.listens_for(ShapeRevision, "before_delete")
 def _protect_evidence(mapper, connection, target):
-    """Catch accidental ORM edits. Direct SQL still needs restricted database privileges."""
-    raise ValueError("Evidence is append-only. Save a new revision instead.")
+    """Replacement goes through the verified publication transaction only."""
+    raise ValueError("Use verified publication to replace a personal best.")

@@ -28,7 +28,7 @@ from tools.verify_evidence import verify_evidence
 SEED = Path(__file__).resolve().parents[1] / "backend/scripts/seed.sql"
 SHAPES = """SELECT hash,shape_str,best_rank,best_cut_sequence FROM subgraph_dictionary
 ORDER BY length(shape_str)-length(replace(shape_str,'|','')),hash"""
-GRIDS = """SELECT id,m,n,rank,cut_sequence FROM grid_solutions
+GRIDS = """SELECT id,m,n,rank,cut_sequence,solver_name FROM grid_solutions
 ORDER BY max(m,n),min(m,n),rank,id"""
 
 
@@ -75,12 +75,18 @@ def _inputs(
             (key, text, rank, decode_sequence(raw)),
         )
 
-    for index, m, n, rank, raw in original.execute(GRIDS):
+    aliases: dict[str, int] = {}
+    for index, m, n, rank, raw, alias in original.execute(GRIDS):
         board = (max(m, n), min(m, n))
         best = old_best.setdefault(board, rank)
         yield (
             dict(
-                kind="grid", source=f"grid:{index}", rank=rank, board=board, held_best=best == rank
+                kind="grid",
+                source=f"grid:{index}",
+                player=aliases.setdefault(alias, len(aliases) + 1),
+                rank=rank,
+                board=board,
+                held_best=best == rank,
             ),
             (m, n, rank, decode_sequence(raw)),
         )
@@ -91,13 +97,13 @@ def _publish(db: Session, row: dict, args: tuple, cuts: list, source: str, libra
     first, second, rank, moves = args
     if row["kind"] == "shape":
         data = {"rank": rank, "shape_str": second, "sequence": cuts}
-        store_shapes(db, {first: data}, "History · " + row["status"], source + identifier)
+        store_shapes(db, {first: data}, "History · " + row["status"])
         library.setdefault((first, second, rank), Witness(identifier, cuts))
         return
     result = verify_submission(first, second, cuts, claimed_score=rank)
     role = "reconstruction" if row["status"] == "recovered" else "import"
-    name = f"{role.capitalize()} #{identifier.split(':')[1]}"
-    fields = record_fields(result, source + identifier, role, name)
+    name = f"{role.capitalize()} #{row['player']}"
+    fields = record_fields(result, source + f"player:{row['player']}", role, name)
     fields["assisted"] = any(a.get("t") != "c" for a in moves)
     run, _ = publish_run(db, result, fields, name)
     row["run_id"] = run.id

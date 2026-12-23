@@ -85,6 +85,7 @@ def get_grid_leaderboard(
             source=run.role,
             assisted=run.assisted,
             parent_id=run.parent_id,
+            prefix_steps=run.prefix_steps,
         )
         for i, (run, name) in enumerate(rows, 1)
     ]

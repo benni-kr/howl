@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import create_engine
 
 from backend.models import Base
+from backend.scripts.legacy import LegacyBase
 from core_engine.hashing import generate_canonical_data
 from core_engine.submission import saved_proof, verify_submission
 from tools.snapshot import backup, read_only, restore
@@ -19,6 +20,7 @@ def test_recover_run_and_dependency(tmp_path):
     dest = tmp_path / "recovered.db"
     engine = create_engine(f"sqlite:///{source}")
     Base.metadata.create_all(engine)
+    LegacyBase.metadata.create_all(engine)
     engine.dispose()
     coords = [[0, 0], [1, 0], [2, 0]]
     shape = generate_canonical_data([{"x": x, "y": y} for x, y in coords])

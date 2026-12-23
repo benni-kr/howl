@@ -8,7 +8,8 @@ from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from backend.models import Base, GridSolution, SubgraphDictionary
+from backend.models import Base, SubgraphDictionary
+from backend.scripts.legacy import GridSolution, LegacyBase
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,6 +40,7 @@ def test_imports_do_not_run_jobs(tmp_path):
 def test_legacy_replay_migration(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'fixture.db'}")
     Base.metadata.create_all(engine)
+    LegacyBase.metadata.create_all(engine)
     verbose = [{"type": "cut", "vertices": [{"x": 1, "y": 0}]}]
     mixed = [*verbose, {"type": "unknown"}]
     expected = [{"t": "c", "v": [[1, 0]]}]
@@ -69,6 +71,7 @@ def test_rank_inventory_is_read_only_and_ignores_the_configured_database(tmp_pat
     path = tmp_path / "snapshot.db"
     engine = create_engine(f"sqlite:///{path}")
     Base.metadata.create_all(engine)
+    LegacyBase.metadata.create_all(engine)
     with Session(engine) as db:
         for length, score, positions, flag in [(3, 3, [0, 1], True), (4, 3, [1, 2], False)]:
             data = generate_canonical_data([{"x": 0, "y": i} for i in range(length)])

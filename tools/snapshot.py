@@ -34,7 +34,9 @@ def inventory(path: Path) -> dict:
         ):
             quoted = '"' + table.replace('"', '""') + '"'
             counts[table] = db.execute(f"SELECT count(*) FROM {quoted}").fetchone()[0]
-        if not {"grid_solutions", "subgraph_dictionary"} <= counts.keys():
+        if "subgraph_dictionary" not in counts or not (
+            {"grid_solutions", "verified_runs"} & counts.keys()
+        ):
             raise ValueError("Expected HOWL tables are missing")
         return {
             "schema": schema,

@@ -10,6 +10,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from backend.models import Base
+from backend.scripts.legacy import LegacyBase
 from core_engine.cut_verifier import InvalidReplay, MissingEvidence
 from core_engine.hashing import generate_canonical_data
 from core_engine.recovery import Witness, recover_grid, recover_shape
@@ -91,6 +92,7 @@ def test_rehearsal_preserves_sources_and_rechecks_independent_preview(tmp_path):
     source = tmp_path / "fixture.db"
     engine = create_engine(f"sqlite:///{source}")
     Base.metadata.create_all(engine)
+    LegacyBase.metadata.create_all(engine)
     engine.dispose()
     data = path_data(3)
     with closing(sqlite3.connect(source)) as db, db:
@@ -144,6 +146,7 @@ def test_later_grid_unlocks_earlier_replay_without_self_reference(tmp_path, monk
     source = tmp_path / "fixture.db"
     engine = create_engine(f"sqlite:///{source}")
     Base.metadata.create_all(engine)
+    LegacyBase.metadata.create_all(engine)
     engine.dispose()
 
     # The earlier replay needs a rank-3 path, even though a rank-2 witness
@@ -174,7 +177,7 @@ def test_later_grid_unlocks_earlier_replay_without_self_reference(tmp_path, monk
         source_id = db.execute("SELECT actor_id FROM verified_runs ORDER BY id LIMIT 1").fetchone()[
             0
         ]
-        assert source_id == f"snapshot:{digest(snapshot / 'howl.db')}:grid:2"
+        assert source_id == f"snapshot:{digest(snapshot / 'howl.db')}:player:1"
     assert result["grids"] == dict(verified=1, recovered=1)
     rows = {
         r["source"]: r for r in map(json.loads, (out / "records.jsonl").read_text().splitlines())

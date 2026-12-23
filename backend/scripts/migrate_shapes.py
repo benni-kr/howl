@@ -9,7 +9,7 @@ from sqlalchemy import CursorResult, text
 from sqlalchemy.orm import Session
 
 from backend.database import SessionLocal
-from backend.models import GridSolution
+from backend.scripts.legacy import GridSolution
 from core_engine.submission import verify_submission
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")

@@ -143,7 +143,7 @@ def test_api_and_offline_writer_contend_for_the_same_discoveries(database):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
 
-    from backend.models import ShapeRevision
+    from backend.models import VerifiedRun
     from backend.tests.test_publication import publish
 
     start = Barrier(4)
@@ -160,6 +160,5 @@ def test_api_and_offline_writer_contend_for_the_same_discoveries(database):
         list(pool.map(race, range(4)))
     with Session(database) as db:
         assert db.get_one(SubgraphDictionary, PATH_KEY).best_rank == 2
-        revisions = db.query(ShapeRevision).filter_by(shape_hash=PATH_KEY, status="verified").all()
-        assert sorted(r.rank for r in revisions) == [2, 2, 3, 3]
+        assert sorted(r.rank for r in db.query(VerifiedRun)) == [2, 2]
     assert tablebase.query_tablebase([PATH_KEY])[PATH_KEY]["best_rank"] == 2

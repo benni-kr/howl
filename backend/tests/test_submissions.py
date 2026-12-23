@@ -31,12 +31,7 @@ def inventory(tmp_path):
     with closing(sqlite3.connect(tmp_path / "api.db")) as db:
         return [
             db.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
-            for table in (
-                "grid_solutions",
-                "subgraph_dictionary",
-                "verified_runs",
-                "shape_revisions",
-            )
+            for table in ("subgraph_dictionary", "verified_runs")
         ]
 
 
@@ -87,14 +82,14 @@ def test_reuse_survives_removal_of_the_source_record(client, tmp_path):
     assert result.json()["solution"]["cut_sequence"] == moves
     assert result.json()["solution"]["assisted"] is True
     with closing(sqlite3.connect(tmp_path / "api.db")) as db:
-        stored = db.execute("SELECT cut_sequence FROM grid_solutions WHERE m=7").fetchone()[0]
+        stored = db.execute("SELECT cut_sequence FROM verified_runs WHERE m=7").fetchone()[0]
     assert verify_submission(7, 1, json.loads(stored), claimed_score=3).score == 3
 
 
 def test_failure_after_dictionary_flush_rolls_everything_back(client, tmp_path):
     with closing(sqlite3.connect(tmp_path / "api.db")) as db:
         db.execute(
-            "CREATE TRIGGER reject_grid BEFORE INSERT ON grid_solutions BEGIN SELECT RAISE(ABORT, 'internal failure'); END"
+            "CREATE TRIGGER reject_grid BEFORE INSERT ON verified_runs BEGIN SELECT RAISE(ABORT, 'internal failure'); END"
         )
     before = inventory(tmp_path)
     response = submit(client)
@@ -113,8 +108,9 @@ def test_new_shape_survives_unchanged_personal_best(client, tmp_path):
     assert response.status_code == 200
     assert response.json()["updated"] is False
     assert response.json()["solution"]["rank"] == 2
+    assert response.json()["run_id"] == response.json()["solution"]["id"]
     with closing(sqlite3.connect(tmp_path / "api.db")) as db:
         assert db.execute(
             "SELECT best_rank FROM subgraph_dictionary WHERE shape_str='0,0|0,1'"
         ).fetchone() == (2,)
-        assert db.execute("SELECT rank FROM grid_solutions").fetchall() == [(2,)]
+        assert db.execute("SELECT rank FROM verified_runs").fetchall() == [(2,)]

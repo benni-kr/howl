@@ -30,27 +30,27 @@ def candidate(tmp_path):
     return path
 
 
-def test_verified_best_retains_previous_proof_without_archive(candidate):
+def test_one_personal_best_preserves_independent_discoveries(candidate):
     before = digest(candidate)
     report = verify_file(candidate)
-    assert report["runs"] == 2
-    assert report["shape_revisions"] == 3 and report["shape_bests"] == 2
+    assert report["runs"] == 1
+    assert report["shape_bests"] == 2
     assert report["sha256"] == digest(candidate) == before
 
 
 @pytest.mark.parametrize(
     "change",
     [
-        "UPDATE verified_runs SET rank=1 WHERE rank=3",
-        "UPDATE verified_runs SET fingerprint='other' WHERE rank=3",
-        "UPDATE verified_runs SET rules='old' WHERE rank=3",
+        "UPDATE verified_runs SET rank=1 WHERE rank=2",
+        "UPDATE verified_runs SET fingerprint='other' WHERE rank=2",
+        "UPDATE verified_runs SET rules='old' WHERE rank=2",
         "UPDATE verified_runs SET parent_id=id",
-        "UPDATE grid_solutions SET rank=3",
-        "UPDATE grid_solutions SET cut_sequence='[]'",
-        "DELETE FROM grid_solutions",
-        "UPDATE shape_revisions SET status='archived' WHERE rank=3",
-        "UPDATE shape_revisions SET source='run:missing' WHERE rank=3",
-        "UPDATE shape_revisions SET id='other' WHERE rank=3",
+        "UPDATE verified_runs SET prefix_steps=1",
+        "UPDATE verified_runs SET parent_alias='unexpected'",
+        "UPDATE subgraph_dictionary SET best_rank=1",
+        "UPDATE subgraph_dictionary SET shape_str='0,0'",
+        "UPDATE subgraph_dictionary SET hash='broken' WHERE shape_str='0,0|0,1'",
+        "CREATE TABLE shape_revisions(id INTEGER)",
         "UPDATE subgraph_dictionary SET is_optimal=0",
         "UPDATE subgraph_dictionary SET best_cut_sequence='[]'",
         "DELETE FROM subgraph_dictionary",
@@ -58,7 +58,7 @@ def test_verified_best_retains_previous_proof_without_archive(candidate):
 )
 def test_gate_rejects_mutated_copies(candidate, change):
     with closing(sqlite3.connect(candidate)) as db, db:
-        assert db.execute(change).rowcount > 0
+        assert db.execute(change).rowcount != 0
     before = digest(candidate)
     with pytest.raises(ValueError):
         verify_file(candidate)

@@ -22,7 +22,7 @@ def test_gatekeeper_accepts_valid_solution(isolated_db):
 
     conn = sqlite3.connect(isolated_db)
     cursor = conn.cursor()
-    cursor.execute("SELECT m, n, rank, solver_name FROM grid_solutions WHERE m = 3 AND n = 1")
+    cursor.execute("SELECT m, n, rank, actor_id FROM verified_runs WHERE m = 3 AND n = 1")
     row = cursor.fetchone()
     assert row == (3, 1, 2, "ai:alphawolf")
     assert cursor.execute("SELECT role,actor_id,rank FROM verified_runs").fetchall() == [
@@ -49,7 +49,7 @@ def test_gatekeeper_rejects_rank_mismatch(isolated_db):
 
     conn = sqlite3.connect(isolated_db)
     cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM grid_solutions")
+    cursor.execute("SELECT COUNT(*) FROM verified_runs")
     assert cursor.fetchone()[0] == 0
     cursor.execute("SELECT COUNT(*) FROM subgraph_dictionary")
     assert cursor.fetchone()[0] == 0
@@ -68,7 +68,7 @@ def test_gatekeeper_rejects_corrupted_sequence(isolated_db):
 
     conn = sqlite3.connect(isolated_db)
     cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM grid_solutions")
+    cursor.execute("SELECT COUNT(*) FROM verified_runs")
     assert cursor.fetchone()[0] == 0
     conn.close()
 
@@ -97,7 +97,7 @@ def test_gatekeeper_end_to_end_selfplay_integration(isolated_db):
 
     conn = sqlite3.connect(isolated_db)
     cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM grid_solutions")
+    cursor.execute("SELECT COUNT(*) FROM verified_runs")
     assert cursor.fetchone()[0] == 3
     conn.close()
 
@@ -118,10 +118,10 @@ def test_alpha_rejects_unsupported_shortcuts_and_partial_writes(isolated_db):
 
     with closing(sqlite3.connect(isolated_db)) as db:
         db.execute(
-            "CREATE TRIGGER reject_grid BEFORE INSERT ON grid_solutions BEGIN SELECT RAISE(ABORT, 'no'); END"
+            "CREATE TRIGGER reject_grid BEFORE INSERT ON verified_runs BEGIN SELECT RAISE(ABORT, 'no'); END"
         )
         assert not tb.validate_and_upsert_solution(3, 1, 2, [{"t": "c", "v": [[1, 0]]}])
-        for table in ["grid_solutions", "subgraph_dictionary", "verified_runs", "shape_revisions"]:
+        for table in ["subgraph_dictionary", "verified_runs"]:
             assert db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
 
 
@@ -144,7 +144,7 @@ def test_pinned_shape_survives_tablebase_change(isolated_db, monkeypatch):
     assert tb.verify_training_result(7, 1, 3, [(None, 3, moves)], "other")
     with closing(sqlite3.connect(isolated_db)) as db:
         assert db.execute(
-            "SELECT COUNT(*) FROM grid_solutions WHERE solver_name='ai:other'"
+            "SELECT COUNT(*) FROM verified_runs WHERE actor_id='ai:other'"
         ).fetchone() == (0,)
 
 
@@ -153,6 +153,7 @@ def test_standalone_upgrade_preserves_legacy_alias(isolated_db):
 
     with closing(sqlite3.connect(isolated_db)) as db, db:
         db.execute("DROP TABLE verified_runs")
+        db.execute("CREATE TABLE grid_solutions(m,n,rank,solver_name,cut_sequence)")
         db.execute(
             "INSERT INTO grid_solutions(m,n,rank,solver_name,cut_sequence) VALUES(3,1,3,'old','[]')"
         )

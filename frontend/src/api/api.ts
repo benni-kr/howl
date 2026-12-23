@@ -254,6 +254,7 @@ export type GridLeaderboardEntry = {
   source: string;
   assisted: boolean;
   parent_id: number | null;
+  prefix_steps: number;
   rank_position: number;
   solver_name: string;
   achieved_rank: number;

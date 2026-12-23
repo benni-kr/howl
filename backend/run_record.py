@@ -2,12 +2,11 @@
 
 import hashlib
 import json
-from datetime import datetime, timezone
 
-from sqlalchemy import text
+from sqlalchemy import delete, text, update
 from sqlalchemy.orm import Session
 
-from backend.models import GridSolution, VerifiedRun
+from backend.models import VerifiedRun
 from backend.services.subgraph_service import store_shapes
 from core_engine.profile import RULES
 from core_engine.submission import VerifiedSubmission
@@ -49,38 +48,46 @@ def begin_write(db: Session) -> None:
 def publish_run(
     db: Session, result: VerifiedSubmission, fields: dict, contributor: str
 ) -> tuple[VerifiedRun, bool]:
-    """Stage a run, its independent discoveries and compatibility best in one transaction."""
-    actor_id = fields["actor_id"]
-    existing = (
-        db.query(GridSolution)
-        .filter_by(m=result.m, n=result.n, solver_name=actor_id)
+    """Save discoveries even on a tie or loss. Replace only on strict improvement."""
+    # Lock shared shapes in hash order before the grid. Even losing plays can improve a shape.
+    store_shapes(db, result.discoveries, contributor)
+    current = (
+        db.query(VerifiedRun)
+        .filter_by(m=result.m, n=result.n, actor_id=fields["actor_id"])
         .with_for_update()
-        .first()
+        .populate_existing()
+        .one_or_none()
     )
-    run = db.query(VerifiedRun).filter_by(fingerprint=fields["fingerprint"]).first()
-    if run is None:
-        run = VerifiedRun(**fields)
-        db.add(run)
-        db.flush()
-    elif run.rules != RULES or run.rank != result.score:
-        raise ValueError("Conflicting verification profile or rank")
-    elif (run.parent_id, run.prefix_steps) != (fields["parent_id"], fields["prefix_steps"]):
-        raise ValueError("Conflicting attribution")
-    store_shapes(db, result.discoveries, contributor, "run:" + run.fingerprint)
-    updated = existing is None or result.score < existing.rank
-    if existing is None:
-        db.add(
-            GridSolution(
-                m=result.m,
-                n=result.n,
-                rank=result.score,
-                solver_name=actor_id,
-                cut_sequence=result.actions,
-            )
+    if current is not None:
+        if current.rules != RULES:
+            raise ValueError("Conflicting verification profile")
+        if current.fingerprint == fields["fingerprint"] and (
+            current.rank != result.score
+            or (current.parent_id, current.prefix_steps)
+            != (fields["parent_id"], fields["prefix_steps"])
+        ):
+            raise ValueError("Conflicting attribution or rank")
+    if current is not None and current.rank <= result.score:
+        return current, False
+
+    fields = fields.copy()
+    if fields["parent_id"] is not None:
+        parent = db.get(
+            VerifiedRun, fields["parent_id"], with_for_update=True, populate_existing=True
         )
-    elif updated:
-        existing.rank = result.score
-        existing.cut_sequence = result.actions
-        existing.created_at = datetime.now(timezone.utc)
+        if parent is None:
+            raise ValueError("Parent replay is no longer available")
+        fields["parent_alias"] = parent.alias
+        if parent is current:
+            fields["parent_id"] = None
+    if current is not None:
+        # Forks have full proofs. Preserve their credit and fork status without
+        # keeping an obsolete replay or pointing old links at different moves.
+        db.execute(
+            update(VerifiedRun).where(VerifiedRun.parent_id == current.id).values(parent_id=None)
+        )
+        db.execute(delete(VerifiedRun).where(VerifiedRun.id == current.id))
+    run = VerifiedRun(**fields)
+    db.add(run)
     db.flush()
-    return run, updated
+    return run, True

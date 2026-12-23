@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from backend.models import Base, GridSolution, ShapeRevision, SubgraphDictionary, VerifiedRun
+from backend.models import Base, SubgraphDictionary, VerifiedRun
 from backend.routes.game import submit_solution
 from backend.schemas import SolutionCreate
 from backend.services.identity import Actor
@@ -69,25 +69,17 @@ def test_simultaneous_first_writes_and_retries(database, separate):
         ids = list(pool.map(race, range(6)))
     with Session(database) as db:
         runs = db.scalars(select(VerifiedRun)).all()
-        assert len(set(ids)) == len(runs) == (6 if separate else 2)
-        assert sorted(db.scalars(select(GridSolution.rank))) == (
-            [2, 2, 2, 3, 3, 3] if separate else [2]
-        )
+        assert len(runs) == (6 if separate else 1)
+        assert len(set(ids)) == 6 if separate else len(set(ids)) <= 2
+        assert sorted(r.rank for r in runs) == ([2, 2, 2, 3, 3, 3] if separate else [2])
         row = db.get_one(SubgraphDictionary, KEY)
         assert row.best_rank == 2 and row.is_optimal
-        proofs = db.scalars(
-            select(ShapeRevision).filter_by(shape_hash=KEY, status="verified")
-        ).all()
-        assert len(proofs) == len(runs)
-        assert {p.source for p in proofs} == {"run:" + run.fingerprint for run in runs}
-        for proof in proofs:
-            assert proof.geometry is not None
-            assert checked_shape(KEY, proof.geometry, proof.rank, proof.cuts) == (proof.rank == 2)
+        assert checked_shape(KEY, row.shape_str, row.best_rank, row.best_cut_sequence)
         for run in runs:
             verify_submission(run.m, run.n, run.cut_sequence, claimed_score=run.rank)
 
 
-def test_unproven_lower_number_is_archived_without_blocking_a_witness(database):
+def test_unproven_lower_number_is_replaced_by_a_checked_witness(database):
     with Session(database) as db, db.begin():
         db.add(
             SubgraphDictionary(
@@ -103,35 +95,55 @@ def test_unproven_lower_number_is_archived_without_blocking_a_witness(database):
     publish(database, 2)
     publish(database, 3)
     with Session(database) as db:
-        stale = db.scalars(select(ShapeRevision).filter_by(status="archived", rank=1)).one()
-        assert stale.contributor == "original" and stale.cuts == []
-        assert db.get_one(SubgraphDictionary, KEY).best_rank == 2
-        proofs = db.scalars(
-            select(ShapeRevision).filter_by(shape_hash=KEY, status="verified")
-        ).all()
-        assert sorted(p.rank for p in proofs) == [2, 3]
+        row = db.get_one(SubgraphDictionary, KEY)
+        assert row.best_rank == 2 and row.discovered_by == ACTOR.alias
+        assert checked_shape(KEY, row.shape_str, row.best_rank, row.best_cut_sequence)
+        assert db.scalars(select(VerifiedRun)).one().rank == 2
 
 
 def test_larger_discoveries_need_replayable_evidence(database):
     with Session(database) as db, pytest.raises(ValueError):
-        store_shapes(
-            db, {KEY: {"rank": 5, "shape_str": "0,0|0,1|0,2", "sequence": []}}, "name", "standalone"
-        )
+        store_shapes(db, {KEY: {"rank": 5, "shape_str": "0,0|0,1|0,2", "sequence": []}}, "name")
     with Session(database) as db:
-        assert db.scalar(select(ShapeRevision)) is None
         assert db.scalar(select(SubgraphDictionary)) is None
 
 
-@pytest.mark.parametrize("model", [VerifiedRun, ShapeRevision])
 @pytest.mark.parametrize("operation", ["edit", "delete"])
-def test_cannot_rewrite_evidence_through_orm(database, model, operation):
+def test_cannot_rewrite_evidence_through_orm(database, operation):
     publish(database, 2)
-    with Session(database) as db, pytest.raises(ValueError, match="append-only"):
-        evidence = db.scalars(select(model)).one()
+    with Session(database) as db, pytest.raises(ValueError, match="verified publication"):
+        evidence = db.scalars(select(VerifiedRun)).one()
         if operation == "delete":
             db.delete(evidence)
         else:
             evidence.rank = 1
         db.commit()
     with Session(database) as db:
-        assert db.scalars(select(model)).one().rank == 2
+        assert db.scalars(select(VerifiedRun)).one().rank == 2
+
+
+def test_replacement_expires_old_id_and_preserves_a_discovery(database):
+    old = publish(database, 3)
+    new = publish(database, 2)
+    assert old.run_id != new.run_id
+    assert publish(database, 3).run_id == new.run_id
+    with Session(database) as db:
+        assert db.get(VerifiedRun, old.run_id) is None
+        assert db.scalars(select(VerifiedRun)).one().rank == 2
+        assert sorted(db.scalars(select(SubgraphDictionary.best_rank))) == [2, 2]
+
+
+def test_different_equal_replay_keeps_the_first_best(database):
+    first = publish(database, 3)
+    with Session(database) as db:
+        other = submit_solution(
+            SolutionCreate(
+                m=1, n=3, achieved_rank=3, cut_sequence=[{"t": "c", "v": [[0, y]]} for y in (2, 1)]
+            ),
+            ACTOR,
+            db,
+        )
+        assert not other.updated
+        assert first.run_id == other.run_id == other.solution.id
+        assert other.solution.cut_sequence == first.solution.cut_sequence
+        assert db.scalars(select(VerifiedRun)).one().cut_sequence == first.solution.cut_sequence

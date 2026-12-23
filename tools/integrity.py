@@ -14,7 +14,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from alphawolf.db.tablebase import verify_training_result
-from backend.models import Base, GridSolution, ShapeRevision, SubgraphDictionary, VerifiedRun
+from backend.models import Base, SubgraphDictionary, VerifiedRun
 from backend.schemas import SolutionCreate
 from backend.services.subgraph_service import checked_shape
 from core_engine.cut_verifier import verify_grid_cuts
@@ -252,7 +252,7 @@ def main():
                     )
                 except Exception as exc:
                     raise AssertionError(f"{name} {m}x{n} {score=} {moves=}") from exc
-            for table in (VerifiedRun, ShapeRevision, GridSolution, SubgraphDictionary):
+            for table in (VerifiedRun, SubgraphDictionary):
                 assert db.scalar(select(func.count()).select_from(table)) == 0
     finally:
         engine.dispose()

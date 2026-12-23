@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
-from backend.models import ShapeRevision, VerifiedRun
+from backend.models import VerifiedRun
 from backend.run_record import begin_write, publish_run, record_fields
 from backend.services.subgraph_service import store_shapes
 from core_engine.hashing import generate_canonical_data
@@ -174,12 +174,8 @@ def _write_session():
         with Session(engine) as db, db.begin():
             begin_write(db)
             # Old standalone tablebases may predate the API schema upgrade.
-            VerifiedRun.metadata.create_all(
-                db.connection(),
-                tables=[
-                    VerifiedRun.metadata.tables[name]
-                    for name in (VerifiedRun.__tablename__, ShapeRevision.__tablename__)
-                ],
+            VerifiedRun.metadata.tables[VerifiedRun.__tablename__].create(
+                db.connection(), checkfirst=True
             )
             yield db
     except DBAPIError as exc:
@@ -200,7 +196,7 @@ def upsert_subgraph(
     """Check a standalone import before it can enter the dictionary."""
     data = {"shape_str": shape_str, "rank": best_rank, "sequence": best_cut_sequence}
     with _write_session() as db:
-        store_shapes(db, {shape_hash: data}, discovered_by, "import:" + discovered_by)
+        store_shapes(db, {shape_hash: data}, discovered_by)
     _invalidate_cache(shape_hash)
 
 
