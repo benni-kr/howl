@@ -36,7 +36,9 @@ function report(status: string) {
   result.dataset.status = status;
   result.textContent = status + " · " + innerWidth + "px · replay " + result.dataset.replay + " ms";
 }
-window.addEventListener("error", (event) => report("Failure " + event.message));
+window.addEventListener("error", (event) =>
+  report("Failure " + (event.error?.stack || event.message)),
+);
 window.addEventListener("unhandledrejection", (event) => report("Failure " + event.reason));
 
 function ReplayProbe() {
