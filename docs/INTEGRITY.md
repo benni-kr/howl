@@ -30,7 +30,7 @@ python -m tools.verify_evidence .howl/review-001/preview.db
 python -m tools.integrity --seed 20261222 --rounds 64 --snapshot .howl/review-001/preview.db
 ```
 
-[Verification](../tools/verify_evidence.py) checks SQLite integrity, foreign keys, every run and revision, profile, fingerprints, fork prefixes, run references, optimality flags and both best caches. A cache entry must match a verified minimum with the same actions. Missing or extra bests fail. A raw seed or legacy database lacks the required ledger. Never use a raw SQL seed as a release database. The tool has no repair mode. Preserve the failing copy, correct the source of the error and build another candidate.
+[Verification](../tools/verify_evidence.py) checks SQLite integrity, foreign keys, each personal best, canonical dimensions, rules, fingerprints, fork metadata and every standalone shape proof and exactness flag. Each discovery from a retained replay must have a matching geometry with an equal or better verified score. Extra independent discoveries can come from losing attempts. The release checker rejects duplicate personal records and schemas containing either historical score table (`grid_solutions` or `shape_revisions`). Never use a raw SQL seed as a release database.
 
 The report includes the file checksum and [version profile](../core_engine/core_engine/profile.py). Repeat verification if the file changes. These checks cover mathematical evidence and internal consistency. Ownership, actual model identity, authorization and database privileges need separate review. The live API trusts the accepted ledger between audits. Restrict direct SQL, including bulk writes.
 
@@ -56,5 +56,5 @@ Promotion runs both models afresh. A cache can demonstrate a construction withou
 
 1. Confirm the hosted Chromium and PostgreSQL 17 jobs on the consolidated branch. Locally macOS denied the Chromium process registration and PostgreSQL shared memory initialization.
 2. Rehearse the same evidence checks, role isolation, concurrent publication, backup and rollback on a staging copy of the deployment schema. Keep writable production credentials out of these checks.
-3. The [local consolidation](CONSOLIDATION.md) closed all 28 earlier board gaps. Compare the deployed database and review any remaining differences. Resolve attribution separately. Keep every unsupported result out.
+3. Review the [combined candidate](CONSOLIDATION.md) and reconcile any writes since the Supabase capture. Resolve attribution separately. Keep every unsupported result out.
 4. Complete desktop and physical phone checks, including old replay links, a 1×1 start, a missed shape lookup, nested proof playback and a fork. Follow the [deployment checklist](ATTRIBUTION.md#deployment-checklist) before switching services. No automatic import or deletion is authorized.

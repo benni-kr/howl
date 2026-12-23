@@ -113,10 +113,10 @@ See [identity, credit and historical records](ATTRIBUTION.md) for decisions and 
 
 See [evidence storage and historical recovery](HISTORY_RECOVERY.md) for reproduction commands, proof requirements and the review queue.
 
-- [x] **Keep versioned evidence.** The API and AlphaWolf share one transactional publication path. The current best can change while earlier verified proofs remain replayable.
+- [x] **Verify both writers.** The API and AlphaWolf share one transactional publication path. Phase 1.7 narrows retention to personal grid bests and global shape bests.
 - [x] **Test SQLite concurrency and rollback.** Race competing submissions and both writers. Verify atomic rollback, retries and useful discoveries from weaker runs.
 - [x] **Audit and rehearse on copies.** Recheck seed proofs, standalone shapes and historical grids. Rebuild a research preview, compare every board and verify restoration. Preserve all originals. Of 568 grid records, 23 verify directly, 488 have checked reconstructions and 57 remain unresolved.
-- [ ] **Confirm PostgreSQL parity.** Run the isolated PostgreSQL 17 CI job and rehearse against the staging schema. Review the 17 changed and 11 withheld board bests before any live transition. A production import requires separate approval.
+- [ ] **Confirm PostgreSQL parity.** Run the isolated PostgreSQL 17 CI job and rehearse against the staging schema. Phase 1.7 recovered the earlier 28 board gaps. A production import requires separate approval.
 
 #### 1.6 · Automated integrity audit
 
@@ -130,12 +130,14 @@ See the [integrity report](INTEGRITY.md) for reproduction commands, results and 
 #### 1.7 · Consolidate verified history
 
 - [x] Recheck the [local candidate](CONSOLIDATION.md). Support all 568 current grid scores, 25 additional older attempts and all but one standalone shape in each local source.
-- [ ] Capture the deployed Supabase scores, compare source records and discoveries, resolve remaining differences and rehearse a clean restore on staging.
+- [x] Capture the deployed Supabase scores and compare them with both local sources. Check all personal bests against the [combined review](CONSOLIDATION.md).
+- [x] Enforce one personal best per canonical board and one best proof per canonical shape. Retire the duplicate grid cache and archive tables in fresh schemas.
+- [ ] Rehearse a clean restore on PostgreSQL staging. Confirm race behavior, indexes, roles and read performance.
 
 #### 1.8 · Simplify after migration
 
-- [ ] Review attribution, reconcile late submissions and approve the verified-only cutover. Retain every verified attempt and independently supported discovery.
-- [ ] Remove historical compatibility paths, archive-only records and obsolete benchmark caches after confirming the transition. Verify that indexed run queries can replace the grid cache before dropping it.
+- [ ] Review attribution, reconcile late submissions and approve the verified-only cutover. Recheck the retained winners and every reusable shape.
+- [ ] Remove temporary compatibility paths and obsolete benchmark caches after confirming the transition.
 
 **Exit check.** Every trusted grid and reusable subgraph can be rechecked from its own evidence. All writes use the same rules. Generated invalid cases leave no trusted writes. Every exact claim has a reviewed basis. Replayed examples agree across Python, TypeScript and AlphaWolf. Nightly tests exercise generated cuts, permutations, shortcut expansion, symmetries, transpositions and concurrency. Periodically introduce deliberate scoring mistakes in a disposable test run and confirm the suite catches them.
 

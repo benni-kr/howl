@@ -40,21 +40,11 @@ The [leaderboard matrix](../frontend/src/components/leaderboard-page/MatrixView.
 
 ### Verified runs and identity
 
-[Verified runs](run_record.py) are append-only evidence for new submissions. [Standings](services/standings.py) derive personal bests using server-owned identities, current player names, active guest sessions and the latest credit decisions. The original grid table remains a compatibility cache. Public replays require a current-rule run. The [shared writer](services/subgraph_service.py) stores independently replayable `shape_revisions` and archives displaced cache values. See [historical recovery](../docs/HISTORY_RECOVERY.md).
+The [shared writer](run_record.py) stores a single verified replay in `verified_runs` for each unique `(m, n, actor_id)` with `m >= n`. It checks all discoveries even on a tie or loss. The [shape writer](services/subgraph_service.py) keeps one independently replayable proof per canonical geometry. Both updates commit together.
 
-### `grid_solutions`
+[Standings](services/standings.py) use server-owned identities, current player names, active guest sessions and the latest credit decisions. A strict improvement receives a fresh ID. Superseded links expire. Forks keep their own proof, prefix length and original parent label. See [retention and historical recovery](../docs/CONSOLIDATION.md).
 
-| Column       | Type     | Description                        |
-| ------------ | -------- | ---------------------------------- |
-| id           | INTEGER  | Primary key                        |
-| m            | INTEGER  | Grid width                         |
-| n            | INTEGER  | Grid height                        |
-| rank         | INTEGER  | Best achieved rank for this solver |
-| solver_name  | TEXT     | Legacy name or stable actor ID     |
-| cut_sequence | JSON     | The full action log                |
-| created_at   | DATETIME | Submission timestamp               |
-
-**Unique constraint:** `(m, n, solver_name)` — one entry per player per grid.
+The old `grid_solutions` mapping is confined to offline [legacy inputs](scripts/legacy.py). New application schemas have no grid cache or shape revision table.
 
 ### `subgraph_dictionary`
 
