@@ -125,7 +125,7 @@ See the [integrity report](INTEGRITY.md) for reproduction commands, results and 
 - [x] Compare generated cuts, permutations, saved and copied pieces in both orientations. Check every frame, score, canonical replay and training decision.
 - [x] Reject corrupted candidates and exercise deliberate rule errors on disposable source copies. Schedule larger generated runs alongside concurrency checks.
 - [x] Check benchmark outcomes before model promotion and require verified run IDs for playback.
-- [ ] Confirm hosted jobs and perform the remaining staging and manual checks together before rollout.
+- [x] Confirm hosted CI jobs, including PostgreSQL 17 and Chromium on desktop and narrow viewports.
 
 #### 1.7 · Consolidate verified history
 
@@ -139,7 +139,8 @@ See the [integrity report](INTEGRITY.md) for reproduction commands, results and 
 - [x] Apply [shared player names](ATTRIBUTION.md), separate reserved system identities and exclude SQLite-only test names. Recheck the [final rehearsal](CONSOLIDATION.md), including restored proofs.
 - [x] Separate [PostgreSQL and worker SQLite](DATABASES.md), rehearse repeat transfers and retire obsolete in-place migration scripts. Benchmark caches require proof replay and the current rules.
 - [x] Verify the release on disposable databases, test backup and rollback, and exercise desktop and narrow browser journeys. Fix the 1×1 review loop and stale record display.
-- [ ] Before deployment, complete [the remaining device and hosting checks](INTEGRITY.md#deferred-checks-before-rollout). Reconcile late submissions, review issue retention and approve the verified-only cutover.
+- [x] Carry forward the approved open community report. Verify its attribution, exclude closed reports, and rehearse the import and issue permissions on isolated PostgreSQL.
+- [ ] Before deployment, complete [the remaining device and hosting checks](INTEGRITY.md#deferred-checks-before-rollout). Reconcile late submissions and issue changes and approve the verified-only cutover.
 - [ ] After a successful switch, retire temporary capture, staging and history recovery tools. Keep the independent verifier, current proof regressions and worker exchange.
 
 **Exit check.** Every trusted grid and reusable subgraph can be rechecked from its own evidence. All writes use the same rules. Generated invalid cases leave no trusted writes. Every exact claim has a reviewed basis. Replayed examples agree across Python, TypeScript and AlphaWolf. Nightly tests exercise generated cuts, permutations, shortcut expansion, symmetries, transpositions and concurrency. Periodically introduce deliberate scoring mistakes in a disposable test run and confirm the suite catches them.

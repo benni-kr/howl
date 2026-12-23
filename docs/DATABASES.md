@@ -35,20 +35,20 @@ Both directions preserve better destination records. Each transfer checks candid
 
 ## One-time launch
 
-The current production API still uses its previous schema. Keep it running until a coordinated switch. [Reviewed attribution and counts](CONSOLIDATION.md) cover scores only. Review any community issues separately before retiring old tables.
+The current production API still uses its previous schema. Keep it running until a coordinated switch. [Reviewed attribution and counts](CONSOLIDATION.md) cover scores. The maintainer approved retaining unresolved community reports and leaving closed reports in the existing private backup. Verify any late report changes alongside late score changes.
 
 1. Recheck the two source exports for late writes. Rebuild the private candidate if either changed. Back up the deployment and test restoring to isolated storage. Use a staging database first.
 2. Run the offline preview and the independent replay check below. Verify the name and score counts against the review. Save the SHA-256 printed by the preview privately.
 
    ```bash
-   python -m tools.stage_scores .howl/phase18/launch.db
-   python -m tools.integrity --snapshot .howl/phase18/launch.db
+   python -m tools.stage_scores .howl/phase19/reviewed-launch.db
+   python -m tools.integrity --snapshot .howl/phase19/reviewed-launch.db
    ```
 
-3. With the staging connection selected, load the reviewed file using its exact digest. This creates a fresh `howl` schema. It refuses to overwrite an existing one. The tool copies only players, best runs and the dictionary. It allocates new replay IDs in source order and checks attribution, every score and every shape before commit. Old replay URLs are outside this migration.
+3. With a private staging connection selected, load the reviewed file using its exact digest. This creates a fresh `howl` schema. It refuses to overwrite an existing one. The tool copies players, best runs, the dictionary and reviewed unresolved issues. It allocates new replay and issue IDs in source order and checks attribution, every score, every shape and issue fields before commit. Old replay URLs are outside this migration; resolve issue references during review. Use the synthetic file in the hosting rehearsal below when a preview is publicly reachable.
 
    ```bash
-   python -m tools.stage_scores .howl/phase18/launch.db --apply "$REVIEWED_SHA256"
+   python -m tools.stage_scores .howl/phase19/reviewed-launch.db --apply "$REVIEWED_SHA256"
    ```
 
 4. Keep `howl` outside the public Data API. Restrict schema, table and sequence privileges to the appropriate server and maintenance roles. Test that anonymous and client roles cannot write. The API checks table and column names at startup. It creates tables only in an empty development SQLite database.
@@ -56,3 +56,31 @@ The current production API still uses its previous schema. Keep it running until
 6. After approval, pause submissions and repeat the source comparison and load for production. Switch the frontend and API together. Smoke-test before resuming writes. Roll back to the prior app and schema while writes remain paused if any check fails. After writes resume, preserve and reconcile new scores before a rollback.
 
 After acceptance retire the temporary staging and recovery tools. Keep one private backup outside the checkout. Future schema changes should include a reviewed forward change, a restore test and checks against both database engines. Never replace the hosted database from a worker file.
+
+## Hosted preview rehearsal
+
+The Supabase account's free project limit prevented creating an isolated staging project on 23 December 2026. A separate [Render Free PostgreSQL database](https://render.com/docs/free#free-postgres) is an alternative for network and browser rehearsals if a free slot and included usage remain available. It expires after 30 days. Keep production on Supabase and perform the Supabase-specific role and Data API checks before cutover. Check available free usage before provisioning services.
+
+1. In Render create a new PostgreSQL database named `howl-staging` in the same region as the planned preview API. Choose Free. Use only its own connection credentials. Restrict its external access to the operator IP while preparing it.
+2. Select the reviewed synthetic SQLite file `.howl/phase19/staging-demo.db` in the Phase 1 working checkout. It contains two synthetic players tied on a 3×1 board, the 1×1 system record, one versioned AI record and one synthetic issue. Preview it, then load it into the new database using the Render **external URL** and the printed digest. Enter the URL through a hidden terminal prompt, with a verified TLS connection. Do not copy it into chat or a Git file. For a dashboard URL without query parameters, the following zsh example uses libpq's TLS settings.
+
+   ```bash
+   python -m tools.stage_scores .howl/phase19/staging-demo.db
+   (
+     read -rs "HOWL_POSTGRES_URL?Staging external URL (hidden): "
+     echo
+     export HOWL_POSTGRES_URL
+     export PGSSLMODE=verify-full
+     export PGSSLROOTCERT="$(python -m certifi)"
+     python -m tools.stage_scores .howl/phase19/staging-demo.db --apply "$REVIEWED_SHA256"
+   )
+   ```
+
+   Use the provider's [connection instructions](https://render.com/docs/postgresql-creating-connecting#external-connections). Check that any URL query options also require certificate and hostname verification. Remove external access after the rehearsal.
+
+3. Create a separate Render Python web service on `phase-1/mathematical-integrity`, using the full repository as its root. Set the build command to `cd backend && pip install -r requirements.txt` and the start command to `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT`. Choose Free and disable automatic deployment if the preview is temporary.
+4. Configure that service only. Set `PYTHON_VERSION=3.11.9`, `HOWL_LOAD_DOTENV=0`, `DATABASE_URL` to the new database's internal URL and `HOWL_ORIGINS` to the exact Vercel preview origin. Generate an independent `AUTH_SECRET` (at least 24 characters) and keep `DISCORD_WEBHOOK_URL` empty until a test-only Discord destination is approved.
+5. In Vercel scope `VITE_API_URL=https://<preview-api-host>/api` to the Preview environment and the Phase 1 branch only. Redeploy that branch. Keep the existing Production variables and domains unchanged. Choose the [branch-specific environment](https://vercel.com/docs/git) rather than changing the default Preview URL for every branch.
+6. On the two preview origins confirm startup, guest and player entry, tied standings, AI filters, replay lookup, invalid-score rejection, same-name retries, a new submission, issue permissions and CORS rejection from an unlisted origin. Check that the Render proxy reports distinct client addresses without accepting arbitrary forwarded addresses. Use a test-only webhook to verify notification delivery if available. Use a real phone for touch, rotation, pan, zoom, split, undo/redo, review and replay; follow the [device checklist](PHASE_0.md#browser-and-device-checks).
+
+Keep the full reviewed launch set offline until a private rehearsal or approved production provisioning. A public preview only needs synthetic records to verify compatibility. Remove the preview resources after the rehearsal and retain the recorded results. The actual Supabase schema, Data API exposure and role privileges remain explicit checks at production provisioning.

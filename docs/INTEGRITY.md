@@ -70,9 +70,20 @@ Tested a production frontend build against a disposable SQLite API with syntheti
 
 Manual browser checks covered a fresh 3×1 grid with no shape hint, a middle cut scoring 2, rejection of a name-only replay URL, and a 7×1 replay with a duplicate and embedded proof. The embedded three-cell construction completed at depth 2, returned to step 2 of 3 and finished the parent at depth 3. A different continuation of a 3×1 replay saved as a research fork. The 390 px viewport still showed horizontal overflow. Track that under [UI-02](BACKLOG.md#player-experience-and-design).
 
+The [final hosted CI run for the browser fixes](https://github.com/benni-kr/howl/actions/runs/51388071228) passed all four jobs. Chromium completed both viewports after the Pixi animation cancellation fix.
+
+### Community reports and staging preparation
+
+The maintainer approved retaining unresolved reports. The one open feature request has no legacy replay references. Its original description, author and creation timestamp were added to a fresh private snapshot, `.howl/phase19/reviewed-launch.db`. Four closed reports remain in the original backup. The original source and previous score-only candidate were unchanged.
+
+- Offline verification and a full isolated PostgreSQL import both reported 28 players, 869 grid bests, 22,341 shape bests and one open issue.
+- The imported issue was readable through the API. A guest could not change its status; a subsequent synthetic issue received the next ID. The PostgreSQL regression suite passed 31 tests, including rejection and rollback for a closed report and sequence allocation after migration.
+- The separate synthetic staging file has two players, four grid bests, three shape proofs and one issue. It contains no production names or submissions. Both files passed independent evidence verification.
+- Supabase refused the requested free staging project because the account has reached its active free project limit. No project was created and neither production service was changed. Render and Vercel dashboards required sign-in. [The hosted preview procedure](DATABASES.md#hosted-preview-rehearsal) describes a temporary Render PostgreSQL alternative. Hosting checks remain open.
+
 ## Deferred checks before rollout
 
 1. Exercise the same build on a physical phone. Desktop emulation cannot confirm touch gestures, device WebGL or the mobile browser chrome.
 2. Before switching services, test the actual hosting environment, role restrictions, proxy and origins on a separate deployment. Validate the notification path with an approved test destination only.
-3. Review the one open community report and decide whether to carry it forward. Four closed reports can remain in the private backup. The score migration imports no issues.
+3. Recheck the community report snapshot for late changes before loading production. Retain the reviewed open report, exclude closed ones and verify the imported report through the API.
 4. Follow [database operations](DATABASES.md) and the [deployment checklist](ATTRIBUTION.md#deployment-checklist). Pause writes, compare fresh inputs, back up and test rollback before an approved production switch. No live migration or deletion is part of the rehearsal.
