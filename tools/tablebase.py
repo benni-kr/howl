@@ -42,7 +42,7 @@ def worker_engine(path: Path, *, initialize: bool) -> Engine:
 
 def _shapes(source: Session, target: Session, apply: bool, publishing: bool) -> int:
     # Compare small keys first. Transfer proof JSON only for missing or improved shapes.
-    ranks = dict(target.execute(select(Shape.hash, Shape.best_rank)).tuples().all())
+    ranks = {k: r for k, r in target.execute(select(Shape.hash, Shape.best_rank))}
     keys = sorted(
         key
         for key, rank in source.execute(select(Shape.hash, Shape.best_rank))

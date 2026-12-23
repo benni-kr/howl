@@ -16,9 +16,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend.database import Base, engine
+from backend.database import engine
 from backend.routes import auth, game, issues, leaderboard
 from backend.services.request_policy import RequestPolicy, allowed_origins
+from backend.storage import prepare_application
 
 logger = logging.getLogger("howl.main")
 
@@ -26,7 +27,7 @@ logger = logging.getLogger("howl.main")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
-    Base.metadata.create_all(bind=engine)
+    prepare_application(engine)
     yield
     # Shutdown
 

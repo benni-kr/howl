@@ -22,3 +22,25 @@ def application_engine(url: str) -> Engine:
         hide_parameters=True,
         execution_options={"schema_translate_map": {None: APP_SCHEMA}},
     )
+
+
+def prepare_application(engine: Engine) -> None:
+    """Only an empty development SQLite file can bootstrap on API startup."""
+    from sqlalchemy import inspect
+
+    from backend.models import Base
+
+    local = engine.dialect.name == "sqlite"
+    inspector = inspect(engine)
+    schema = None if local else APP_SCHEMA
+    tables = set(inspector.get_table_names(schema=schema))
+    if local and not tables:
+        Base.metadata.create_all(engine)
+        return
+    if tables != set(Base.metadata.tables):
+        raise RuntimeError("Expected the current HOWL schema. Use a fresh API database.")
+    for name, table in Base.metadata.tables.items():
+        if {c["name"] for c in inspector.get_columns(name, schema=schema)} != set(
+            table.columns.keys()
+        ):
+            raise RuntimeError(f"Incompatible HOWL table: {name}")
