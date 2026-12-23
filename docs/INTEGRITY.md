@@ -56,5 +56,5 @@ Promotion runs both models afresh. A cache can demonstrate a construction withou
 
 1. Confirm the hosted Chromium and PostgreSQL 17 jobs on the consolidated branch. Locally macOS denied the Chromium process registration and PostgreSQL shared memory initialization.
 2. Rehearse the same evidence checks, role isolation, concurrent publication, backup and rollback on a staging copy of the deployment schema. Keep writable production credentials out of these checks.
-3. Review the [combined candidate](CONSOLIDATION.md) and reconcile any writes since the Supabase capture. Resolve attribution separately. Keep every unsupported result out.
+3. Review the [combined candidate](CONSOLIDATION.md) and reconcile any writes since the Supabase capture. Confirm shared-name continuity and the exclusion of test identities. Keep every unsupported result out.
 4. Complete desktop and physical phone checks, including old replay links, a 1×1 start, a missed shape lookup, nested proof playback and a fork. Follow the [deployment checklist](ATTRIBUTION.md#deployment-checklist) before switching services. No automatic import or deletion is authorized.

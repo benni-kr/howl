@@ -12,13 +12,13 @@ P0 means address before treating records or permissions as trustworthy. P1 affec
 
 The [API](../backend/services/subgraph_service.py) and [AlphaWolf](../alphawolf/db/tablebase.py) now require [matching evidence](SCORING_RULES.md#small-shape-optimality). The [regression](../tests/test_optimality.py) runs without an expected failure. It exercises both writers, both insertion orders and empty, partial and seeded databases. Equal scores can repair missing evidence while retaining attribution. Search no longer prunes solely because a rank is at most 3 or assumes a lookup miss proves a lower bound.
 
-**Historical follow-up.** The [inventory](SCORING_RULES.md#historical-inventory) found 39 flagged rows that still need evidence. Keep these out of optimality decisions. No original data was rewritten. Verify the unresolved shortcuts and coordinates individually before considering a repair. Full-grid scoring and larger provisional records remain under MATH-02.
+**Historical follow-up.** The [inventory](SCORING_RULES.md#historical-inventory) identified 39 flags lacking evidence. The [launch review](CONSOLIDATION.md) recomputes exactness from proofs. One local standalone entry lacks geometry and stays excluded.
 
 ### MATH-02
 
 **New submissions covered · historical transition pending.** Legacy playback treats saved scores as given and can ignore unsolved branches. The API and AlphaWolf now require [inline cuts and verified mappings](SCORING_RULES.md#live-action-protocol-v2). Tests cover transposition, unsupported, partial and circular evidence, inherited costs, recovery and rollback of both tables.
 
-**P0 · Historical review.** The [recovery rehearsal](HISTORY_RECOVERY.md) reproduced 511 of 568 grid scores. Keep 57 grids and 22 standalone shapes unresolved. Review the 17 changed and 11 withheld board bests before any live import. Preserve original aliases and logs independently of research reconstructions.
+**P0 · Hosted cutover.** The [combined review](CONSOLIDATION.md) recovered the original board gaps. The release rehearsal covers all 519 deployed board sizes. Reconcile any subsequent writes and confirm staging, restore and rollback using the [database procedure](DATABASES.md).
 
 ### MATH-03
 

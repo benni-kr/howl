@@ -102,11 +102,11 @@ The [live action protocol](SCORING_RULES.md#live-action-protocol-v2) requires pi
 
 #### 1.4 · Separate mathematical validity from fair attribution
 
-See [identity, credit and historical records](ATTRIBUTION.md) for decisions and rollout checks. The Phase 1.5 rehearsal keeps imported and reconstructed results out of competition.
+See [identity, credit and historical records](ATTRIBUTION.md) for decisions and rollout checks. The Phase 1.8 candidate carries forward verified player bests under shared names.
 
-- [x] Keep guest play easy. Give persistent competitive identities a server-owned ID. Treat aliases as display names. Define permissions for guest, player, evaluator and administrator across submissions, replays, issues, imports, moderation and deletion. Check permissions on the server for each operation. Follow the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+- [x] Keep guest play easy. Give persistent competitive identities a server-owned ID. Use an open name to resume its standings. Define permissions for guest, player, evaluator and administrator across submissions, replays, issues, imports, moderation and deletion. Check permissions on the server for each operation. Follow the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
 - [x] Record provenance independently of display names. Distinguish original runs, assisted runs, forks, AI runs and imported records. Preserve parent and contributor credit. Decide which appear together in research results and competitive standings. A verified decomposition proves score validity. A replay alone cannot establish that a human received no outside assistance.
-- [x] Define a policy for ties, renamed players, legacy aliases, duplicate submissions and appeals. Keep valuable verified solutions even if competitive attribution is under review. Consider a separate challenge mode with explicit allowed tools only if players want it.
+- [x] Define a policy for ties, shared player names, legacy aliases, duplicate submissions and appeals. Keep valuable verified solutions even if competitive attribution is under review. Consider a separate challenge mode with explicit allowed tools only if players want it.
 - [x] Review session lifetime, guest links, production secret configuration, allowed origins, webhook transport, request limits and safe public errors. Keep diagnostics private and redact sensitive fields. Test allowed and denied operations with isolated fixtures.
 
 #### 1.5 · Preserve discoveries, then recheck history
@@ -136,8 +136,10 @@ See the [integrity report](INTEGRITY.md) for reproduction commands, results and 
 
 #### 1.8 · Simplify after migration
 
-- [ ] Review attribution, reconcile late submissions and approve the verified-only cutover. Recheck the retained winners and every reusable shape.
-- [ ] Remove temporary compatibility paths and obsolete benchmark caches after confirming the transition.
+- [x] Apply [shared player names](ATTRIBUTION.md), separate reserved system identities and exclude SQLite-only test names. Recheck the [final rehearsal](CONSOLIDATION.md), including restored proofs.
+- [x] Separate [PostgreSQL and worker SQLite](DATABASES.md), rehearse repeat transfers and retire obsolete in-place migration scripts. Benchmark caches require proof replay and the current rules.
+- [ ] Confirm PostgreSQL and browser jobs, staging privileges, restore and rollback. Reconcile late submissions, review issue retention and approve the verified-only cutover.
+- [ ] After a successful switch, retire temporary capture, staging and history recovery tools. Keep the independent verifier, current proof regressions and worker exchange.
 
 **Exit check.** Every trusted grid and reusable subgraph can be rechecked from its own evidence. All writes use the same rules. Generated invalid cases leave no trusted writes. Every exact claim has a reviewed basis. Replayed examples agree across Python, TypeScript and AlphaWolf. Nightly tests exercise generated cuts, permutations, shortcut expansion, symmetries, transpositions and concurrency. Periodically introduce deliberate scoring mistakes in a disposable test run and confirm the suite catches them.
 

@@ -66,11 +66,13 @@ HOWL_LOAD_DOTENV=0 DISCORD_WEBHOOK_URL='' DATABASE_URL=sqlite:///./.howl/dev.db 
   python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-In a second terminal at the root, run `VITE_API_URL=/api npm run dev --prefix frontend`. Open [local guest play](http://localhost:3000/?guest=1) or the [local API docs](http://127.0.0.1:8000/docs). Guest play requires no password. See [identity and credit](docs/ATTRIBUTION.md) for accounts, session limits and competitive rules.
+In a second terminal at the root, run `VITE_API_URL=/api npm run dev --prefix frontend`. Open [local guest play](http://localhost:3000/?guest=1) or the [local API docs](http://127.0.0.1:8000/docs). Enter any player name to continue its shared standings, or play as a temporary guest. See [identity and credit](docs/ATTRIBUTION.md) for session limits and competitive rules.
 
 The existing `cd backend` followed by `python -m uvicorn main:app --reload` still works. That command loads the configured database and webhook. Check the [database map](docs/PHASE_0.md#data-and-output-locations) before using it.
 
-### Historical recovery
+### Databases and historical recovery
+
+[Database operations](docs/DATABASES.md) covers the hosted PostgreSQL schema, isolated SQLite development, AlphaWolf pull and publish, and the [reviewed launch set](docs/CONSOLIDATION.md).
 
 The [Phase 1.5 rehearsal](docs/HISTORY_RECOVERY.md) checks an explicit pre-account snapshot, creates a separate research preview and verifies rollback. Keep its reports and databases private.
 
@@ -89,7 +91,7 @@ python -m alphawolf.train --help
 python -m alphawolf.eval --help
 ```
 
-Training and evaluation can publish records and write checkpoints. Follow the [isolated run instructions](docs/PHASE_0.md#run-alphawolf-on-a-copy) before running jobs. For example, `--resume best` selects the best checkpoint from the configured run, `--resume` locates the latest generation and `--fresh` starts a new run.
+Training and evaluation write locally. Publishing improvements to PostgreSQL requires an explicit transfer. Follow the [isolated run instructions](docs/PHASE_0.md#run-alphawolf-on-a-copy) before running jobs. For example, `--resume best` selects the best checkpoint from the configured run, `--resume` locates the latest generation and `--fresh` starts a new run.
 
 ## Deployment
 

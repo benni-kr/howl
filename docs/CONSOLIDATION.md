@@ -1,8 +1,31 @@
-# Phase 1.7 · Combined score review
+# Verified launch scores
+
+## Phase 1.8 · Returning players
+
+The private release rehearsal on 23 December 2026 assigned ordinary player IDs to the 28 names from Supabase, excluding the reserved 1×1 record. All 28 rejoined the same ID with different capitalization. An existing name carries forward its best verified score per canonical grid across both stores. Fourteen retained player scores came from SQLite without an equally good Supabase entry for that name and grid.
+
+| Release set                                |  Count |
+| ------------------------------------------ | -----: |
+| Player bests eligible for competition      |    821 |
+| AlphaWolf bests across three version names |     47 |
+| System records under `god`                 |      1 |
+| Total verified grid scores                 |    869 |
+| Distinct canonical grids                   |    519 |
+| Standalone subgraph bests                  | 22,341 |
+
+Nine SQLite-only test names contributed 99 personal records. Removing them from the candidate excluded the 30×5 grid and left every other board minimum unchanged. The numeric name `010101` appears in Supabase and keeps all six scores. AlphaWolf versions remain separate. Only players and active guests receive competitive credit.
+
+Thirty-seven retained logs validated directly. For 832 scores, including 786 player results, another checked construction achieves the recorded rank. A replay demonstrates a solution at that rank. It cannot certify who played those exact moves. The application uses one ruleset and one standings policy. It derives shortcut labels from the retained replay. The API smoke test signed in under all 28 names and repeated six submissions without creating a duplicate or changing standings. The private audit preserves the distinction.
+
+Keep the strongest subgraphs independently of the parent scores. A matching original shape and rank preserves player credit where available (3,266). Automated or newly constructed proofs use `computer` (19,029). Forty-six proofs attributed only to test names have no display credit.
+
+A restored SQLite copy matched every row and passed the independent verifier. The TypeScript and AlphaWolf checks covered all 869 replays. With 113 synthetic examples the parity suite passed 982 cases. The worker rehearsal copied all 47 AI grids and 22,341 verified shapes. A repeated pull and a publish preview each found zero improvements. The worker passed independent verification too. See [database operations](DATABASES.md) for staging and rollback. No hosted writes have been made.
+
+## Phase 1.7 · Inputs before attribution
 
 On 23 December 2026 the read-only review combined the current local SQLite file, its older backup and the deployed Supabase PostgreSQL scores. No production schema or data changed. The candidate is a private rehearsal for a clean deployment.
 
-## What survives
+### Before test-name filtering
 
 | Item                                  | Result |
 | ------------------------------------- | -----: |
@@ -16,7 +39,7 @@ On 23 December 2026 the read-only review combined the current local SQLite file,
 
 Every recorded personal minimum and every board minimum has a checked construction. Examples include 20×20 at 43 and 100×100 at 233, improving the earlier local results of 44 and 241. These are upper bounds. The evidence does not establish optimality or prove who played a reconstructed sequence.
 
-The private comparison grouped identical historical solver strings across the two sources. Different names remain separate. This grouping is provisional because the historical system had no stable player IDs. The candidate uses neutral labels and awards no competitive credit. Active play uses server-owned identities. A matching name cannot claim an old result.
+The private comparison grouped identical historical solver strings across the two sources. Different names remain separate. The Phase 1.7 intermediate file used neutral labels for the audit. The Phase 1.8 release set above supersedes it.
 
 The new schema retains the first verified best per player and board and one global proof per canonical shape. Compare the lower rank first. Among tied historical candidates, prefer a directly verified original, then the earliest known timestamp. Five additional projections used during recovery tied or lost against verified player results and left the candidate after their discoveries were extracted.
 
@@ -39,7 +62,7 @@ python -m tools.integrity --snapshot .howl/phase17/remote/candidate.db --rounds 
 
 The combined rehearsal checked TypeScript parity and AlphaWolf training validation for all 973 candidate runs before dropping the five projections. This included all 968 final runs. The 113 generated games brought the parity total to 1,086. Both writers rejected 553 invalid variants. The compact database was checked again after the last standalone proofs were added. Backup and restore reproduced every schema entry and row. Three SQLite header bytes changed during restore. The files were identical after the 100-byte SQLite header.
 
-The source map, candidate, snapshots and one-time search programs stay private under the ignored `.howl/` directory. The old previews use a retired schema. Use the combined candidate for current checks.
+The source map, candidate, snapshots and one-time search programs stay private under the ignored `.howl/` directory. The old previews use a retired schema. Use the release set for current checks.
 
 ## Earlier SQLite rehearsal
 
@@ -90,6 +113,6 @@ python -m tools.integrity --snapshot .howl/supabase-next-review/preview.db
 ```
 
 1. Compare individual source rows and intermediate shapes, including displaced records. Avoid matching independent attempts by board or alias alone. Retry unresolved dependencies in both directions using only checked evidence.
-2. Keep the research matrix separate from [competitive standings](ATTRIBUTION.md). Historical names may describe the source of a verified original. Names cannot establish account ownership. Label new constructions separately.
+2. Apply [the shared-name policy](ATTRIBUTION.md) and preserve proof provenance in the private review.
 3. Review any remaining losses and differences before importing. Confirm hosted PostgreSQL and Chromium tests, exercise a staging restore, race writers, verify roles and run the [manual checks](INTEGRITY.md#deferred-checks-before-rollout). Reconcile new writes since the export before any switch.
 4. After a successful cutover and restore test, retire temporary exporters, legacy readers, migration and recovery code and stale benchmark artifacts. The new schema omits both duplicate tables. Confirm the staging query plans, concurrent writes and latency on representative data. Keep the independent verifier and its regression tests.
