@@ -14,6 +14,9 @@ def application_engine(url: str) -> Engine:
         return create_engine(parsed, connect_args={"check_same_thread": False})
     if parsed.get_backend_name() != "postgresql":
         raise ValueError("Expected SQLite or PostgreSQL")
+    # SQLAlchemy 2.1 changed the default driver. The API ships psycopg2.
+    if parsed.drivername == "postgresql":
+        parsed = parsed.set(drivername="postgresql+psycopg2")
     # Keep accounts and proofs outside the legacy public schema. Provision this
     # schema explicitly at cutover. Never fall back to public on a missing schema.
     return create_engine(

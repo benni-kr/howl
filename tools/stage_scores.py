@@ -64,9 +64,14 @@ def check_attribution(db: Session) -> int:
 
 def stage(path: Path, expected: str, target: Engine) -> dict:
     """Allocate new replay IDs in source order so the PostgreSQL sequence stays valid."""
-    if target.dialect.name != "postgresql" or target.get_execution_options().get(
-        "schema_translate_map"
-    ) != {None: storage.APP_SCHEMA}:
+    # SQLAlchemy may add an internal alias for the default schema on first use.
+    # A retry is safe only when every mapping still resolves to our private schema.
+    mapping = target.get_execution_options().get("schema_translate_map") or {}
+    if (
+        target.dialect.name != "postgresql"
+        or mapping.get(None) != storage.APP_SCHEMA
+        or any(schema != storage.APP_SCHEMA for schema in mapping.values())
+    ):
         raise ValueError("Expected an isolated PostgreSQL application schema")
     if digest(path) != expected or any(
         Path(str(path) + ext).exists() for ext in ("-wal", "-journal")

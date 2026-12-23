@@ -10,6 +10,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from backend import main
 from backend.database import get_db
 from backend.models import Base
+from backend.storage import application_engine
 
 
 @pytest.fixture
@@ -57,7 +58,7 @@ def database(tmp_path):
         return
     # The CI job provisions an empty test server. Isolate each case in a fresh schema.
     schema = "howl_test_" + uuid4().hex
-    engine = create_engine(url, execution_options={"schema_translate_map": {None: schema}})
+    engine = application_engine(url).execution_options(schema_translate_map={None: schema})
     assert engine.dialect.name == "postgresql"
     with engine.begin() as conn:
         conn.execute(CreateSchema(schema))

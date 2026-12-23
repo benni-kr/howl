@@ -66,6 +66,10 @@ def test_stage_postgres(snapshot, monkeypatch):
     pg = storage.application_engine(os.environ["HOWL_TEST_POSTGRES"])
     try:
         original = digest(path)
+        for mapping in ({None: "public"}, {None: schema, "extra": "public"}):
+            unsafe = pg.execution_options(schema_translate_map=mapping)
+            with pytest.raises(ValueError, match="isolated PostgreSQL"):
+                stage(path, original, unsafe)
         with source.begin() as conn:
             conn.execute(update(VerifiedRun).values(rank=2))
         with pytest.raises(ValueError, match="reviewed snapshot"):
