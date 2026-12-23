@@ -19,7 +19,7 @@ Unlike standard game engines, AlphaWolf is integrated with a globally shared, ca
 - **Graph Neural Network**: PyTorch + PyTorch Geometric (`torch_geometric`)
 - **Environment**: Custom gym-like simulation wrapped around `core_engine.GridGraph` (`alphawolf/envs/howl_env.py`)
 - **Core Engine & Hashing**: `core_engine/graph_logic.py`, `core_engine/hashing.py`, `core_engine/replay_engine.py`
-- **Data Persistence**: `db/tablebase.py` for reading/writing discoveries to the backend SQLite database (`backend/howl.db`)
+- **Data Persistence**: `db/tablebase.py` for verified discoveries in a [dedicated SQLite file](../docs/DATABASES.md) (`.howl/alphawolf.db`)
 - **Parallel Computing**: Multi-process worker pool via `multiprocessing` with `spawn` context and PyTorch GPU batching.
 
 ---

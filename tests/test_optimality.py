@@ -61,7 +61,7 @@ def test_three_cell_path(database, writer, initial, order):
         name = f"player-{rank}"
         submit(database, writer, rank, name)
         if rank < best:
-            best, credit = rank, name
+            best, credit = rank, "computer" if writer == "alphawolf" else name
         with Session(database) as db:
             row = db.get(SubgraphDictionary, PATH_KEY)
             assert row and row.best_rank == best

@@ -1,16 +1,13 @@
 """Race real writer sessions against a disposable database, never the configured app DB."""
 
-import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
-from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
-from sqlalchemy.schema import CreateSchema, DropSchema
 
-from backend.models import Base, SubgraphDictionary, VerifiedRun
+from backend.models import SubgraphDictionary, VerifiedRun
 from backend.routes.game import submit_solution
 from backend.schemas import SolutionCreate
 from backend.services.identity import Actor
@@ -21,32 +18,6 @@ from core_engine.submission import verify_submission
 KEY = generate_canonical_hash([{"x": x, "y": 0} for x in range(3)])
 MOVES = {2: [{"t": "c", "v": [[1, 0]]}], 3: [{"t": "c", "v": [[x, 0]]} for x in (0, 1)]}
 ACTOR = Actor("player:fixture", "player", "Player")
-
-
-@pytest.fixture
-def database(tmp_path):
-    url = os.getenv("HOWL_TEST_POSTGRES")
-    if not url:
-        engine = create_engine(f"sqlite:///{tmp_path / 'publication.db'}")
-        try:
-            Base.metadata.create_all(engine)
-            yield engine
-        finally:
-            engine.dispose()
-        return
-    # The CI job provisions an empty test server. Isolate each case in a fresh schema.
-    schema = "howl_test_" + uuid4().hex
-    engine = create_engine(url, execution_options={"schema_translate_map": {None: schema}})
-    assert engine.dialect.name == "postgresql"
-    with engine.begin() as conn:
-        conn.execute(CreateSchema(schema))
-    try:
-        Base.metadata.create_all(engine)
-        yield engine
-    finally:
-        with engine.begin() as conn:
-            conn.execute(DropSchema(schema, cascade=True))
-        engine.dispose()
 
 
 def publish(engine, rank, actor=ACTOR):

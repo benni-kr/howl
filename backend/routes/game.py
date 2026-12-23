@@ -73,7 +73,9 @@ def submit_solution(
     for attempt in range(2):
         try:
             begin_write(db)
-            run, updated = publish_run(db, result, fields, actor.alias)
+            run, updated = publish_run(
+                db, result, fields, "computer" if actor.role == "evaluator" else actor.alias
+            )
             response = SubmitResponse(
                 updated=updated, run_id=run.id, solution=present(db, run, actor.alias)
             )

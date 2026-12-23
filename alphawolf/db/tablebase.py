@@ -9,19 +9,19 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
-from backend.models import VerifiedRun
+from backend.models import SubgraphDictionary, VerifiedRun
 from backend.run_record import begin_write, publish_run, record_fields
 from backend.services.subgraph_service import store_shapes
 from core_engine.hashing import generate_canonical_data
 from core_engine.optimality import Evidence, assess_stored, decode_sequence
 from core_engine.submission import VerifiedSubmission, saved_proof, verify_submission
 
-_DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "backend" / "howl.db"
+_DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / ".howl" / "alphawolf.db"
 
 
 def get_db_path():
     """Use a dedicated tablebase when the web API has a separate database."""
-    path = os.getenv("HOWL_TABLEBASE") or os.getenv("DATABASE_URL") or str(_DEFAULT_DB_PATH)
+    path = os.getenv("HOWL_TABLEBASE") or str(_DEFAULT_DB_PATH)
     if path.startswith("sqlite:///"):
         return path.removeprefix("sqlite:///")
     if "://" in path:
@@ -60,6 +60,8 @@ def get_db_connection(*, write=False):
         if write:
             raise sqlite3.OperationalError("attempt to write a readonly database")
         return sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+    if path == str(_DEFAULT_DB_PATH):
+        _DEFAULT_DB_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     return sqlite3.connect(path)
 
 
@@ -173,10 +175,8 @@ def _write_session():
     try:
         with Session(engine) as db, db.begin():
             begin_write(db)
-            # Old standalone tablebases may predate the API schema upgrade.
-            VerifiedRun.metadata.tables[VerifiedRun.__tablename__].create(
-                db.connection(), checkfirst=True
-            )
+            for model in (SubgraphDictionary, VerifiedRun):
+                model.__table__.create(db.connection(), checkfirst=True)
             yield db
     except DBAPIError as exc:
         if isinstance(exc.orig, sqlite3.Error):
@@ -191,7 +191,7 @@ def upsert_subgraph(
     shape_str: str,
     best_rank: int,
     best_cut_sequence: list,
-    discovered_by="alphawolf",
+    discovered_by="computer",
 ):
     """Check a standalone import before it can enter the dictionary."""
     data = {"shape_str": shape_str, "rank": best_rank, "sequence": best_cut_sequence}
@@ -211,7 +211,7 @@ def upsert_grid_solution(
 def _persist(solution: VerifiedSubmission, solver_name: str):
     fields = record_fields(solution, "ai:" + solver_name, "evaluator", "AI · " + solver_name)
     with _write_session() as db:
-        publish_run(db, solution, fields, solver_name)
+        publish_run(db, solution, fields, "computer")
     for key in solution.discoveries:
         _invalidate_cache(key)
 

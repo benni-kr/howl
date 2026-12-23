@@ -55,6 +55,7 @@ def store_shapes(db: Session, discoveries: dict[str, dict], name: str) -> None:
     for key in sorted(discoveries):
         data = discoveries[key]
         geometry, rank, cuts = data["shape_str"], data["rank"], data["sequence"]
+        contributor = data.get("contributor", name)
         optimal = checked_shape(key, geometry, rank, cuts)
         row = current.get(key)
         if row is None:
@@ -65,7 +66,7 @@ def store_shapes(db: Session, discoveries: dict[str, dict], name: str) -> None:
                     best_rank=rank,
                     best_cut_sequence=cuts,
                     is_optimal=optimal,
-                    discovered_by=name,
+                    discovered_by=contributor,
                 )
             )
             continue
@@ -77,7 +78,7 @@ def store_shapes(db: Session, discoveries: dict[str, dict], name: str) -> None:
                 row.is_optimal = stored.proves_optimum
                 continue
         if rank != row.best_rank:
-            row.discovered_by = name
+            row.discovered_by = contributor
         row.shape_str = geometry
         row.best_rank = rank
         row.is_optimal = optimal
