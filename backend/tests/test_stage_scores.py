@@ -1,6 +1,7 @@
 """The launch importer must fail closed on unknown identities, damage or existing schemas."""
 
 import os
+from datetime import datetime
 from uuid import uuid4
 
 import pytest
@@ -10,12 +11,23 @@ from sqlalchemy.orm import Session
 from sqlalchemy.schema import DropSchema
 
 from backend import storage
-from backend.models import Base, Player, VerifiedRun
+from backend.models import Base, Issue, Player, VerifiedRun
 from backend.routes.auth import player_for_name
 from backend.run_record import publish_run, record_fields
 from core_engine.submission import verify_submission
 from tools.snapshot import digest
-from tools.stage_scores import check_attribution, stage
+from tools.stage_scores import check_attribution, check_issues, stage
+
+
+def report(**fields):
+    return Issue(
+        type="Feature Request",
+        description="A synthetic request",
+        status="open",
+        created_by="010101",
+        created_at=datetime(2026, 6, 1),
+        **fields,
+    )
 
 
 def add_score(db):
@@ -34,6 +46,7 @@ def snapshot(tmp_path):
     try:
         with Session(engine) as db, db.begin():
             add_score(db)
+            db.add(report(id=8))
         yield path, engine
     finally:
         engine.dispose()
@@ -58,6 +71,20 @@ def test_reject_account_mismatch_and_non_postgres_target(snapshot):
         stage(path, digest(path), engine)
 
 
+def test_staging_accepts_only_reviewed_unresolved_issues(snapshot):
+    _, engine = snapshot
+    with Session(engine) as db, db.begin():
+        assert check_issues(db) == 1
+        issue = db.get_one(Issue, 8)
+        issue.status = "closed"
+        with pytest.raises(ValueError, match="unresolved"):
+            check_issues(db)
+        issue.status = "open"
+        issue.influenced_runs = "old run 7"
+        with pytest.raises(ValueError, match="legacy replay references"):
+            check_issues(db)
+
+
 @pytest.mark.skipif(not os.getenv("HOWL_TEST_POSTGRES"), reason="PostgreSQL CI service only")
 def test_stage_postgres(snapshot, monkeypatch):
     path, source = snapshot
@@ -79,11 +106,26 @@ def test_stage_postgres(snapshot, monkeypatch):
         assert not inspect(pg).has_schema(schema)
         with source.begin() as conn:
             conn.execute(update(VerifiedRun).values(rank=1))
-        assert stage(path, digest(path), pg) == dict(players=1, runs=1, shape_bests=0)
+        with source.begin() as conn:
+            conn.execute(update(Issue).values(status="closed"))
+        with pytest.raises(ValueError, match="unresolved"):
+            stage(path, digest(path), pg)
+        assert not inspect(pg).has_schema(schema)
+        with source.begin() as conn:
+            conn.execute(update(Issue).values(status="open"))
+        assert stage(path, digest(path), pg) == dict(players=1, runs=1, shape_bests=0, issues=1)
         storage.prepare_application(pg)
         with pytest.raises(ProgrammingError):
             stage(path, digest(path), pg)
         with Session(pg) as db, db.begin():
+            saved = db.scalars(select(Issue)).one()
+            assert saved.id == 1 and saved.created_at == datetime(2026, 6, 1)
+            assert saved.description == "A synthetic request"
+            assert saved.created_by == "010101" and saved.status == "open"
+            new_report = report()
+            db.add(new_report)
+            db.flush()
+            assert new_report.id > saved.id
             assert not add_score(db)[1]
             player = player_for_name(db, "Blue Fox")
             result = verify_submission(1, 1, [], claimed_score=1)

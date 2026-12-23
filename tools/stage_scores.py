@@ -1,4 +1,4 @@
-"""One-time load of reviewed scores into a NEW PostgreSQL schema. Never update in place."""
+"""One-time load of reviewed scores and reports into a NEW PostgreSQL schema."""
 
 import argparse
 import os
@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema
 
 from backend import storage
-from backend.models import Base, Player, SubgraphDictionary, VerifiedRun
+from backend.models import Base, Issue, Player, SubgraphDictionary, VerifiedRun
 from backend.names import player_name
 from backend.run_record import uses_shortcuts
-from backend.schemas import PlayerRequest
+from backend.schemas import IssueCreate, IssueResponse, PlayerRequest
 from tools.snapshot import digest, read_only
 from tools.verify_evidence import verify_evidence, verify_file
 
@@ -62,6 +62,28 @@ def check_attribution(db: Session) -> int:
     return len(used)
 
 
+def check_issues(db: Session) -> int:
+    """Only carry forward individually reviewed, unresolved community reports."""
+    count = 0
+    for issue in db.scalars(select(Issue)):
+        IssueResponse.model_validate(issue)
+        IssueCreate.model_validate(
+            dict(
+                type=issue.type,
+                description=issue.description,
+                influenced_runs=issue.influenced_runs,
+            )
+        )
+        if issue.status not in {"open", "in_progress"} or not issue.created_by.strip():
+            raise ValueError("Expected reviewed unresolved issue")
+        # Replay IDs change during migration. The operator must resolve old references
+        # before including a report in this snapshot.
+        if issue.influenced_runs:
+            raise ValueError("Resolve legacy replay references before importing issues")
+        count += 1
+    return count
+
+
 def stage(path: Path, expected: str, target: Engine) -> dict:
     """Allocate new replay IDs in source order so the PostgreSQL sequence stays valid."""
     # SQLAlchemy may add an internal alias for the default schema on first use.
@@ -83,16 +105,20 @@ def stage(path: Path, expected: str, target: Engine) -> dict:
             src.exec_driver_sql("BEGIN")
             dst.execute(CreateSchema(storage.APP_SCHEMA))
             Base.metadata.create_all(dst, checkfirst=False)
-            for model in (Player, VerifiedRun, SubgraphDictionary):
+            for model in (Player, VerifiedRun, SubgraphDictionary, Issue):
                 table = Base.metadata.tables[model.__tablename__]
                 columns = [
-                    c for c in table.columns if not (model is VerifiedRun and c.name == "id")
+                    c
+                    for c in table.columns
+                    if not (model in (VerifiedRun, Issue) and c.name == "id")
                 ]
                 query = select(*columns).order_by(*table.primary_key.columns)
                 for batch in src.execute(query).mappings().partitions(100):
                     dst.execute(table.insert(), [dict(row) for row in batch])
             with Session(bind=dst) as db:
-                counts = dict(players=check_attribution(db), **verify_evidence(db))
+                counts = dict(
+                    players=check_attribution(db), issues=check_issues(db), **verify_evidence(db)
+                )
             if digest(path) != expected:
                 raise ValueError("Snapshot changed")
             return counts
@@ -114,7 +140,7 @@ def main():
         source = create_engine("sqlite://", creator=lambda: read_only(args.snapshot))
         try:
             with Session(source) as db:
-                print(dict(players=check_attribution(db), **report))
+                print(dict(players=check_attribution(db), issues=check_issues(db), **report))
         finally:
             source.dispose()
         return
