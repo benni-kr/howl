@@ -199,13 +199,13 @@ const LeaderboardPage: React.FC = () => {
               className={`btn ${activeTab === "matrix" ? "primary" : "secondary"}`}
               onClick={() => setView("matrix")}
             >
-              Research matrix
+              Matrix
             </button>
             <button
               className={`btn ${activeTab === "solvers" ? "primary" : "secondary"}`}
               onClick={() => setView("solvers")}
             >
-              Competition
+              Top Solvers
             </button>
           </div>
 
@@ -570,10 +570,6 @@ const LeaderboardPage: React.FC = () => {
             ) : (
               /* ─── Top Solvers View ─── */
               <div style={{ padding: "16px", height: "100%", overflowY: "auto" }}>
-                <p className="muted">
-                  Players and active guests share first place on ties. In-game tools count. Forks
-                  and AI results appear in research.
-                </p>
                 {loading && topSolvers.length === 0 ? (
                   <div style={{ display: "grid", gap: "12px" }}>
                     {[...Array(8)].map((_, i) => (
@@ -940,12 +936,11 @@ const LeaderboardPage: React.FC = () => {
                             >
                               <td style={{ padding: "12px" }}>#{entry.rank_position}</td>
                               <td style={{ padding: "12px", fontWeight: 600 }}>
-                                {entry.solver_name}{" "}
-                                <small className="muted">
-                                  {entry.source === "evaluator" ? "AI" : entry.source}
-                                  {entry.assisted ? " · uses shortcuts" : ""}
-                                  {entry.prefix_steps > 0 ? " · fork" : ""}
-                                </small>
+                                {entry.solver_name}
+                                {entry.source === "evaluator" &&
+                                  !entry.solver_name.startsWith("AI · ") && (
+                                    <small className="muted"> · AI</small>
+                                  )}
                               </td>
                               <td style={{ padding: "12px" }}>{entry.achieved_rank}</td>
                               <td

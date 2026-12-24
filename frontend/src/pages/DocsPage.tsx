@@ -121,11 +121,11 @@ const DocsPage: React.FC = () => {
       </div>
 
       <div className="docs-section-card">
-        <h2 className="docs-heading-2">Decoding the Leaderboards</h2>
+        <h2 className="docs-heading-2">Leaderboard</h2>
         <p>
-          The research matrix includes verified AI results and forks. Competition counts original
-          player runs and active guests, including in-game shortcuts. Everyone tied for the best
-          score earns one first place per grid. A rectangle and its transpose count once.
+          The Matrix includes all verified results. Top Solvers counts original player runs and
+          active guests. All in-game tools are allowed. Everyone tied for the best score earns one
+          first place per grid. A rectangle and its transpose count once.
         </p>
         <p>
           Guest credit lasts until sign-out or session expiry, up to eight hours. Your verified

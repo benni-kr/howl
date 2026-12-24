@@ -157,7 +157,6 @@ export default function ReplayPage() {
             <div className="muted">
               Solver: <strong className="replay-title-highlight">{record?.solver_name}</strong>{" "}
               &bull; Rank: <strong>{rank}</strong>
-              {record?.assisted && " · Uses shortcuts"}
               {record && record.prefix_steps > 0 && !record.parent_id && (
                 <>
                   {" "}
