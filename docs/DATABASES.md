@@ -57,9 +57,23 @@ The current production API still uses its previous schema. Keep it running until
 
 After acceptance retire the temporary staging and recovery tools. Keep one private backup outside the checkout. Future schema changes should include a reviewed forward change, a restore test and checks against both database engines. Never replace the hosted database from a worker file.
 
-## Hosted preview rehearsal
+## Local device preview
 
-The Supabase account's free project limit prevented creating an isolated staging project on 23 December 2026. A separate [Render Free PostgreSQL database](https://render.com/docs/free#free-postgres) is an alternative for network and browser rehearsals if a free slot and included usage remain available. It expires after 30 days. Keep production on Supabase and perform the Supabase-specific role and Data API checks before cutover. Check available free usage before provisioning services.
+The local PostgreSQL restore and PostgreSQL 17 CI cover database correctness. The maintainer prefers to avoid a new hosted database. Use the same production frontend build and API with a disposable SQLite database for desktop and physical-device testing. Complete hosted configuration and Supabase role checks before the final production release.
+
+From the Phase 1 checkout, activate the development environment and run:
+
+```bash
+python -m tools.device_preview
+```
+
+Open the printed URL on the computer. For testing on a phone, use `--host` with the computer's Wi-Fi IP address and connect both devices to the same trusted local network. Run the command in your own terminal and leave it running while testing. A connection refusal usually means the preview has stopped or the IP or port changed. Test using the phone's normal browser. Stop the server with Ctrl+C.
+
+The [preview command](../tools/device_preview.py) builds the frontend with a relative API URL, seeds two tied synthetic players, a system best, a versioned AI best and an issue using the verified publication path, disables privileged logins and notifications, and removes its temporary files on normal exit. Existing databases and environment files are untouched. The [device checklist](PHASE_0.md#browser-and-device-checks) applies.
+
+## Optional hosted preview rehearsal
+
+The Supabase account's free project limit prevented creating an isolated staging project on 23 December 2026. No new hosted database is needed for Phase 1 device testing. If a separate hosted rehearsal becomes useful later, a [Render Free PostgreSQL database](https://render.com/docs/free#free-postgres) is an alternative if a free slot and included usage remain available. It expires after 30 days. Keep production on Supabase and perform the Supabase-specific role and Data API checks before cutover. Check available free usage before provisioning services.
 
 1. In Render create a new PostgreSQL database named `howl-staging` in the same region as the planned preview API. Choose Free. Use only its own connection credentials. Restrict its external access to the operator IP while preparing it.
 2. Select the reviewed synthetic SQLite file `.howl/phase19/staging-demo.db` in the Phase 1 working checkout. It contains two synthetic players tied on a 3×1 board, the 1×1 system record, one versioned AI record and one synthetic issue. Preview it, then load it into the new database using the Render **external URL** and the printed digest. Enter the URL through a hidden terminal prompt, with a verified TLS connection. Do not copy it into chat or a Git file. For a dashboard URL without query parameters, the following zsh example uses libpq's TLS settings.
