@@ -124,7 +124,7 @@ const LeaderboardPage: React.FC = () => {
       });
     } else {
       setLoading(true);
-      fetchTopSolvers(squareOnly).then((data) => {
+      fetchTopSolvers(squareOnly, solverFilter).then((data) => {
         setTopSolvers(data);
         setLoading(false);
       });
@@ -220,77 +220,75 @@ const LeaderboardPage: React.FC = () => {
               flexWrap: "wrap",
             }}
           >
-            {activeTab === "matrix" && (
+            <div
+              style={{
+                position: "relative",
+                display: "flex",
+                alignItems: "center",
+                background: "var(--bg-inset)",
+                border: "1px solid var(--border-subtle)",
+                borderRadius: "8px",
+                padding: "0 12px",
+                height: "36px",
+                width: "100%",
+                maxWidth: "200px",
+              }}
+            >
               <div
                 style={{
-                  position: "relative",
-                  display: "flex",
-                  alignItems: "center",
-                  background: "var(--bg-inset)",
-                  border: "1px solid var(--border-subtle)",
-                  borderRadius: "8px",
-                  padding: "0 12px",
-                  height: "36px",
-                  width: "100%",
-                  maxWidth: "200px",
+                  fontSize: "14px",
+                  fontWeight: 600,
+                  color: "var(--text-subtle)",
+                  marginRight: "8px",
+                  whiteSpace: "nowrap",
                 }}
               >
-                <div
-                  style={{
-                    fontSize: "14px",
-                    fontWeight: 600,
-                    color: "var(--text-subtle)",
-                    marginRight: "8px",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  Players:
-                </div>
-                <div
-                  style={{
-                    fontSize: "14px",
-                    fontWeight: 600,
-                    color: "var(--text-main)",
-                    flex: 1,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {SOLVER_LABELS[solverFilter]}
-                </div>
-                <select
-                  id="solver-filter-select"
-                  value={solverFilter}
-                  onChange={(e) => setSolver(e.target.value as SolverFilter)}
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    width: "100%",
-                    height: "100%",
-                    opacity: 0,
-                    cursor: "pointer",
-                    appearance: "none",
-                  }}
-                >
-                  {VALID_SOLVERS.map((s) => (
-                    <option key={s} value={s}>
-                      {SOLVER_LABELS[s]}
-                    </option>
-                  ))}
-                </select>
-                <div
-                  style={{
-                    pointerEvents: "none",
-                    marginLeft: "8px",
-                    fontSize: "10px",
-                    color: "var(--text-subtle)",
-                  }}
-                >
-                  ▼
-                </div>
+                Players:
               </div>
-            )}
+              <div
+                style={{
+                  fontSize: "14px",
+                  fontWeight: 600,
+                  color: "var(--text-main)",
+                  flex: 1,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {SOLVER_LABELS[solverFilter]}
+              </div>
+              <select
+                id="solver-filter-select"
+                value={solverFilter}
+                onChange={(e) => setSolver(e.target.value as SolverFilter)}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  opacity: 0,
+                  cursor: "pointer",
+                  appearance: "none",
+                }}
+              >
+                {VALID_SOLVERS.map((s) => (
+                  <option key={s} value={s}>
+                    {SOLVER_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+              <div
+                style={{
+                  pointerEvents: "none",
+                  marginLeft: "8px",
+                  fontSize: "10px",
+                  color: "var(--text-subtle)",
+                }}
+              >
+                ▼
+              </div>
+            </div>
             {/* Dropdown 2: Metric / Grid dropdown */}
             <div
               style={{
@@ -661,6 +659,7 @@ const LeaderboardPage: React.FC = () => {
                             <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
                               <div style={{ fontSize: "1.1rem", fontWeight: 600 }}>
                                 {solver.solver_name}
+                                {solver.is_ai && !solver.solver_name.startsWith("AI · ") && " · AI"}
                               </div>
                               <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
                                 Total Grids Solved: {solver.total_grids}
@@ -755,6 +754,9 @@ const LeaderboardPage: React.FC = () => {
                                     }}
                                   >
                                     {solver.solver_name}
+                                    {solver.is_ai &&
+                                      !solver.solver_name.startsWith("AI · ") &&
+                                      " · AI"}
                                   </span>
                                   <span
                                     style={{

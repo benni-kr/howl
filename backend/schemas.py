@@ -31,11 +31,6 @@ class Fork(RequestBody):
     prefix_steps: int = Field(ge=1, le=10000)
 
 
-class Review(RequestBody):
-    held: bool
-    reason: str = Field(min_length=1, max_length=500, pattern=r"\S")
-
-
 class SolutionCreate(BaseModel):
     """Keep action objects uncoerced for the shared verifier."""
 

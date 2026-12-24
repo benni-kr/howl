@@ -240,13 +240,18 @@ export const fetchMatrixLeaderboard = async (
 
 export type TopSolverData = {
   solver_name: string;
+  is_ai: boolean;
   first_places: number;
   total_grids: number;
   position: number;
 };
 
-export const fetchTopSolvers = async (squareOnly: boolean = false): Promise<TopSolverData[]> => {
+export const fetchTopSolvers = async (
+  squareOnly = false,
+  solverType: "all" | "humans" | "ai" = "all",
+): Promise<TopSolverData[]> => {
   const params = new URLSearchParams();
+  if (solverType !== "all") params.append("solver_type", solverType);
   if (squareOnly) params.append("square_only", "true");
 
   const query = params.toString() ? `?${params.toString()}` : "";

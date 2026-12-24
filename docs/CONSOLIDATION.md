@@ -6,7 +6,7 @@ The private release rehearsal on 23 December 2026 assigned ordinary player IDs t
 
 | Release set                                |  Count |
 | ------------------------------------------ | -----: |
-| Player bests eligible for competition      |    821 |
+| Player bests                               |    821 |
 | AlphaWolf bests across three version names |     47 |
 | System records under `god`                 |      1 |
 | Total verified grid scores                 |    869 |

@@ -42,7 +42,7 @@ The [leaderboard matrix](../frontend/src/components/leaderboard-page/MatrixView.
 
 The [shared writer](run_record.py) stores a single verified replay in `verified_runs` for each unique `(m, n, actor_id)` with `m >= n`. It checks all discoveries even on a tie or loss. The [shape writer](services/subgraph_service.py) keeps one independently replayable proof per canonical geometry. Both updates commit together.
 
-[Standings](services/standings.py) use server-owned identities, current player names and the latest credit decisions. A strict improvement receives a fresh ID. Superseded links expire. Forks keep their own proof, prefix length and original parent label. See [retention and historical recovery](../docs/CONSOLIDATION.md).
+[Standings](services/standings.py) use server-owned identities, current player names and recorded solver roles. A strict improvement receives a fresh ID. Superseded links expire. Forks keep their own proof, prefix length and original parent label. See [retention and historical recovery](../docs/CONSOLIDATION.md).
 
 The old `grid_solutions` mapping is confined to offline [legacy inputs](scripts/legacy.py). New application schemas have no grid cache or shape revision table.
 

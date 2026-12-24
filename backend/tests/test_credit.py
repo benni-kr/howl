@@ -30,13 +30,16 @@ def test_origin_and_privileges(client, role):
         assert client.post(SUBMIT, json=PATH | extra, headers=headers).status_code == 422
     run = client.post(SUBMIT, json=PATH, headers=headers).json()["solution"]
     assert run["source"] == role and not run["assisted"]
-    assert bool(client.get(TOP, headers=headers).json()) == (role == "player")
+    assert bool(client.get(TOP, headers=headers).json()) == (role in ("player", "evaluator"))
     assert bool(client.get(MATRIX + "?solver_type=ai", headers=headers).json()) == (
         role == "evaluator"
     )
-    assert client.post(
-        "/api/leaderboard/review/1", headers=headers, json={"held": True, "reason": "appeal"}
-    ).status_code == (404 if role == "admin" else 403)
+    assert (
+        client.post(
+            "/api/leaderboard/review/1", headers=headers, json={"held": True, "reason": "appeal"}
+        ).status_code
+        == 404
+    )
 
 
 @pytest.mark.parametrize("end", ["logout", "expiry"])
@@ -60,10 +63,9 @@ def test_player_credit_persists_after_session_ends(client, tmp_path, end):
     assert client.get(MATRIX, headers=observer).json()[0]["min_rank"] == 2
 
 
-def test_ties_transpose_and_review(client):
+def test_ties_and_transpose(client):
     alice = session(client, "player")
     bob = session(client, "player", "PlayerTwo")
-    admin = session(client, "admin")
     run = client.post(SUBMIT, json=PATH, headers=alice).json()["run_id"]
     transposed = PATH | {"m": 1, "n": 3, "cut_sequence": [{"t": "c", "v": [[0, 1]]}]}
     assert client.post(SUBMIT, json=transposed, headers=alice).json()["run_id"] == run
@@ -76,6 +78,7 @@ def test_ties_transpose_and_review(client):
     assert client.get(TOP + "?square_only=true", headers=alice).json() == [
         {
             "solver_name": "PlayerOne",
+            "is_ai": False,
             "position": 1,
             "first_places": 1,
             "total_grids": 1,
@@ -85,17 +88,6 @@ def test_ties_transpose_and_review(client):
     assert client.get(MATRIX, headers=bob).json()[-1]["ties"] == 2
     replay = client.get(f"/api/solution/1/3?run_id={run}", headers=bob).json()
     assert replay["solver_name"] == "PlayerOne" and replay["submitted_as"] == "PlayerOne"
-    for held in (True, False):
-        assert (
-            client.post(
-                f"/api/leaderboard/review/{run}",
-                headers=admin,
-                json={"held": held, "reason": "review 1"},
-            ).status_code
-            == 204
-        )
-        assert len(client.get(TOP, headers=bob).json()) == (1 if held else 2)
-        assert len(client.get(GRID, headers=bob).json()) == 2
 
 
 def test_alias_links_never_serve_archives_or_inherit_a_new_account(player, tmp_path):
@@ -135,10 +127,12 @@ def test_fork_must_extend_a_real_prefix(client):
     result = client.post(SUBMIT, json=child | {"fork": ancestry}, headers=bob).json()["solution"]
     assert result["parent_id"] == run and result["parent_alias"] == "PlayerOne"
     assert client.post(SUBMIT, json=child, headers=bob).status_code == 409
-    assert len(client.get(TOP, headers=bob).json()) == 1
+    assert len(client.get(TOP, headers=bob).json()) == 2
     assert len(client.get(GRID, headers=bob).json()) == 2
 
-    # A retired replay must neither redirect to other moves nor promote its forks.
+    assert [r["first_places"] for r in client.get(TOP, headers=bob).json()] == [1, 1]
+
+    # A retired replay must neither redirect to other moves nor remove fork credit.
     replacement = client.post(SUBMIT, json=PATH, headers=alice).json()["run_id"]
     assert replacement != run
     assert client.get(f"/api/solution/3/1?run_id={run}", headers=bob).json() is None
@@ -147,7 +141,7 @@ def test_fork_must_extend_a_real_prefix(client):
     assert replay["parent_id"] is None and replay["parent_alias"] == "PlayerOne"
     assert replay["prefix_steps"] == 1
     assert client.post(SUBMIT, json=child, headers=bob).status_code == 409
-    assert len(client.get(TOP, headers=bob).json()) == 1
+    assert [r["first_places"] for r in client.get(TOP, headers=bob).json()] == [1, 0]
 
 
 def test_unknown_rules_are_excluded_from_all_public_results(player, tmp_path):
@@ -179,3 +173,27 @@ def test_returning_player_improves_same_best_and_cannot_lower_it(client):
     assert not client.post(SUBMIT, json=weaker, headers=again).json()["updated"]
     assert [r["solver_name"] for r in client.get(TOP, headers=again).json()] == ["Blue Fox"]
     assert [r["achieved_rank"] for r in client.get(GRID, headers=again).json()] == [2]
+
+
+def test_solver_filters_apply_before_ranking(client):
+    alice = session(client, "player")
+    ai = session(client, "evaluator")
+    admin = session(client, "admin")
+    weaker = PATH | {
+        "achieved_rank": 3,
+        "cut_sequence": [{"t": "c", "v": [[i, 0]]} for i in [0, 1]],
+    }
+    for payload, headers in ((weaker, alice), (PATH, ai), (SQUARE, admin)):
+        assert client.post(SUBMIT, json=payload, headers=headers).status_code == 200
+    both = client.get(TOP, headers=alice).json()
+    assert [(r["solver_name"], r["first_places"], r["is_ai"]) for r in both] == [
+        ("Evaluator", 1, True),
+        ("PlayerOne", 0, False),
+    ]
+    for kind, name in (("humans", "PlayerOne"), ("ai", "Evaluator")):
+        rows = client.get(TOP + "?solver_type=" + kind, headers=alice).json()
+        assert [(r["solver_name"], r["first_places"], r["total_grids"]) for r in rows] == [
+            (name, 1, 1),
+        ]
+    assert client.get(TOP + "?square_only=true", headers=alice).json() == []
+    assert client.get(TOP + "?solver_type=invalid", headers=alice).status_code == 422

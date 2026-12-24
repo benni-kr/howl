@@ -27,7 +27,7 @@ def record_fields(
     parent_id: int | None = None,
     prefix_steps: int = 0,
 ) -> dict:
-    # Parent metadata cannot be stripped on retry to claim a fork as an original.
+    # Keep the original provenance of an identical verified replay.
     key = json.dumps(
         [actor_id, result.m, result.n, result.actions], sort_keys=True, separators=(",", ":")
     )
@@ -138,7 +138,7 @@ def publish_run(
         if parent is current:
             fields["parent_id"] = None
     if current is not None:
-        # Forks have full proofs. Preserve their credit and fork status without
+        # Forks have full proofs. Preserve their provenance without
         # keeping an obsolete replay or pointing old links at different moves.
         db.execute(
             update(VerifiedRun).where(VerifiedRun.parent_id == current.id).values(parent_id=None)

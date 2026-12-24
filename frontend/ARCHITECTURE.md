@@ -43,7 +43,7 @@ Manages global UI configurations.
 
 ### Identity and sessions
 
-[Session state](src/api/session.ts) keeps credentials in memory and loads the display name from the server. [Credit rules](../docs/ATTRIBUTION.md) distinguish research and competition. Forks carry the immutable parent run ID and prefix length in game state until a fresh grid is initialized.
+[Session state](src/api/session.ts) keeps credentials in memory and loads the display name from the server. [Standings rules](../docs/ATTRIBUTION.md) count verified player and AI bests, including forks. Forks carry the immutable parent run ID and prefix length in game state until a fresh grid is initialized.
 
 ### `userPreferencesSlice.ts`
 

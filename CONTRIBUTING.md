@@ -29,6 +29,10 @@ git switch -c fix/rank-evidence
 
 If a branch already contains local work, commit it on the appropriate branch or keep it in a separate worktree before switching. Publishing branches, opening pull requests and merging releases are separate actions.
 
+## Keep the implementation simple
+
+Prefer the smallest understandable implementation that meets the agreed requirements. Avoid extra roles, ranking policies, storage tables and compatibility layers without a concrete need. Discuss user-visible policy changes with the maintainer first. Retire one-time recovery and migration tooling after cutover; keep the verifier and current regression tests.
+
 ## Verification
 
 Run the following from the root with the shared environment active.

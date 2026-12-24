@@ -56,13 +56,12 @@ const VictoryModal = ({
           submitPromiseRef.current = submitScore(gridSize.m, gridSize.n, rank, cutsApplied, fork);
         }
 
-        const { outcome, updated } = await submitPromiseRef.current;
+        const { outcome } = await submitPromiseRef.current;
         if (!mounted) return;
 
         onScoreSubmitted?.();
 
-        const credit = updated && fork ? " Fork saved for research." : "";
-        setMessage(outcomeMessages[outcome] + credit);
+        setMessage(outcomeMessages[outcome]);
         setStatus("success");
       } catch (error) {
         if (!mounted) return;

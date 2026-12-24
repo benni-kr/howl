@@ -155,8 +155,8 @@ def stage(db: Session, original: sqlite3.Connection, library: Library, source: s
 def recheck(db: Session) -> dict:
     """Reopen persisted evidence without the historical dictionary or recovery search."""
     counts = verify_evidence(db)
-    if best_runs(db, competition=True).first():
-        raise ValueError("Historical credit entered competition")
+    if best_runs(db, solvers_only=True).first():
+        raise ValueError("Historical preview contains named player or AI scores")
     return dict(counts)
 
 

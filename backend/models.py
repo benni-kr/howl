@@ -86,18 +86,6 @@ WORKER_TABLES = [
 ]
 
 
-class CreditDecision(Base):
-    """A private review history, separate from immutable mathematical evidence."""
-
-    __tablename__ = "credit_decisions"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    actor_id: Mapped[str] = mapped_column(index=True)
-    held: Mapped[bool]
-    reason: Mapped[str]
-    reviewer: Mapped[str]
-    created_at = mapped_column(DateTime, server_default=func.now(), nullable=False)
-
-
 @event.listens_for(VerifiedRun, "before_update")
 @event.listens_for(VerifiedRun, "before_delete")
 def _protect_evidence(mapper, connection, target):

@@ -35,20 +35,20 @@ Both directions preserve better destination records. Each transfer checks candid
 
 ## One-time launch
 
-The current production API still uses its previous schema. Keep it running until a coordinated switch. [Reviewed attribution and counts](CONSOLIDATION.md) cover scores. The maintainer approved retaining unresolved community reports and leaving closed reports in the existing private backup. Verify any late report changes alongside late score changes.
+The launch candidate uses a fresh schema without the retired credit-decision table. The current production API still uses its previous schema. Keep it running until a coordinated switch. [Reviewed attribution and counts](CONSOLIDATION.md) cover scores. The maintainer approved retaining unresolved community reports and leaving closed reports in the existing private backup. Verify any late report changes alongside late score changes.
 
 1. Recheck the two source exports for late writes. Rebuild the private candidate if either changed. Back up the deployment and test restoring to isolated storage. Use a staging database first.
 2. Run the offline preview and the independent replay check below. Verify the name and score counts against the review. Save the SHA-256 printed by the preview privately.
 
    ```bash
-   python -m tools.stage_scores .howl/phase19/reviewed-launch.db
-   python -m tools.integrity --snapshot .howl/phase19/reviewed-launch.db
+   python -m tools.stage_scores .howl/phase19/reviewed-launch-simple.db
+   python -m tools.integrity --snapshot .howl/phase19/reviewed-launch-simple.db
    ```
 
 3. With a private staging connection selected, load the reviewed file using its exact digest. This creates a fresh `howl` schema. It refuses to overwrite an existing one. The tool copies players, best runs, the dictionary and reviewed unresolved issues. It allocates new replay and issue IDs in source order and checks attribution, every score, every shape and issue fields before commit. Old replay URLs are outside this migration; resolve issue references during review. Use the synthetic file in the hosting rehearsal below when a preview is publicly reachable.
 
    ```bash
-   python -m tools.stage_scores .howl/phase19/reviewed-launch.db --apply "$REVIEWED_SHA256"
+   python -m tools.stage_scores .howl/phase19/reviewed-launch-simple.db --apply "$REVIEWED_SHA256"
    ```
 
 4. Keep `howl` outside the public Data API. Restrict schema, table and sequence privileges to the appropriate server and maintenance roles. Test that anonymous and client roles cannot write. The API checks table and column names at startup. It creates tables only in an empty development SQLite database.
@@ -76,17 +76,17 @@ The [preview command](../tools/device_preview.py) builds the frontend with a rel
 The Supabase account's free project limit prevented creating an isolated staging project on 23 December 2026. No new hosted database is needed for Phase 1 device testing. If a separate hosted rehearsal becomes useful later, a [Render Free PostgreSQL database](https://render.com/docs/free#free-postgres) is an alternative if a free slot and included usage remain available. It expires after 30 days. Keep production on Supabase and perform the Supabase-specific role and Data API checks before cutover. Check available free usage before provisioning services.
 
 1. In Render create a new PostgreSQL database named `howl-staging` in the same region as the planned preview API. Choose Free. Use only its own connection credentials. Restrict its external access to the operator IP while preparing it.
-2. Select the reviewed synthetic SQLite file `.howl/phase19/staging-demo.db` in the Phase 1 working checkout. It contains two synthetic players tied on a 3×1 board, the 1×1 system record, one versioned AI record and one synthetic issue. Preview it, then load it into the new database using the Render **external URL** and the printed digest. Enter the URL through a hidden terminal prompt, with a verified TLS connection. Do not copy it into chat or a Git file. For a dashboard URL without query parameters, the following zsh example uses libpq's TLS settings.
+2. Select the reviewed synthetic SQLite file `.howl/phase19/staging-demo-simple.db` in the Phase 1 working checkout. It contains two synthetic players tied on a 3×1 board, the 1×1 system record, one versioned AI record and one synthetic issue. Preview it, then load it into the new database using the Render **external URL** and the printed digest. Enter the URL through a hidden terminal prompt, with a verified TLS connection. Do not copy it into chat or a Git file. For a dashboard URL without query parameters, the following zsh example uses libpq's TLS settings.
 
    ```bash
-   python -m tools.stage_scores .howl/phase19/staging-demo.db
+   python -m tools.stage_scores .howl/phase19/staging-demo-simple.db
    (
      read -rs "HOWL_POSTGRES_URL?Staging external URL (hidden): "
      echo
      export HOWL_POSTGRES_URL
      export PGSSLMODE=verify-full
      export PGSSLROOTCERT="$(python -m certifi)"
-     python -m tools.stage_scores .howl/phase19/staging-demo.db --apply "$REVIEWED_SHA256"
+     python -m tools.stage_scores .howl/phase19/staging-demo-simple.db --apply "$REVIEWED_SHA256"
    )
    ```
 

@@ -1,17 +1,15 @@
-"""Research records include every verified source. Competition applies separate credit rules."""
+"""Rank verified bests with the same filters and tie ordering."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session, defer
 
 from backend.database import get_db
-from backend.models import CreditDecision
 from backend.models import VerifiedRun as Run
-from backend.schemas import Review, SolutionResponse
-from backend.services.identity import Actor, require, verify_token
+from backend.schemas import SolutionResponse
+from backend.services.identity import Actor, verify_token
 from backend.services.standings import Filter, best_runs, present
 
 router = APIRouter(dependencies=[Depends(verify_token)])
-moderator = require("admin")
 
 
 @router.get("", response_model=list[SolutionResponse])
@@ -45,14 +43,20 @@ def get_matrix_leaderboard(
 
 
 @router.get("/top_solvers")
-def get_top_solvers(square_only: bool = False, db: Session = Depends(get_db)):
+def get_top_solvers(
+    square_only: bool = False, solver_type: Filter = "all", db: Session = Depends(get_db)
+):
     totals = {}
     best = {}
-    rows = best_runs(db, competition=True, square_only=square_only).options(defer(Run.cut_sequence))
+    rows = best_runs(db, solver_type, solvers_only=True, square_only=square_only).options(
+        defer(Run.cut_sequence)
+    )
     for run in rows:
         row = totals.setdefault(
             run.actor_id,
-            dict(solver_name=run.alias, first_places=0, total_grids=0),
+            dict(
+                solver_name=run.alias, is_ai=run.role == "evaluator", first_places=0, total_grids=0
+            ),
         )
         row["total_grids"] += 1
         if run.rank == best.setdefault((run.m, run.n), run.rank):
@@ -89,18 +93,3 @@ def get_grid_leaderboard(
         )
         for i, run in enumerate(rows, 1)
     ]
-
-
-@router.post("/review/{run_id}", status_code=204)
-def review_credit(
-    run_id: int, review: Review, actor: Actor = Depends(moderator), db: Session = Depends(get_db)
-):
-    run = db.get(Run, run_id)
-    if not run or run.role != "player":
-        raise HTTPException(404, "Unknown competitor")
-    db.add(
-        CreditDecision(
-            actor_id=run.actor_id, held=review.held, reason=review.reason, reviewer=actor.id
-        )
-    )
-    db.commit()

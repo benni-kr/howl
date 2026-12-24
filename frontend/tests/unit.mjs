@@ -10,6 +10,7 @@ import {
   decompactSequence,
   submitScore,
   submitIssue,
+  fetchTopSolvers,
 } from "../src/api/api";
 import { sanitizeCutSequence } from "../src/hooks/useReplayEngine";
 import { executeCutLocal, buildGridGraph } from "../src/utils/graphUtils";
@@ -311,4 +312,20 @@ test("returning players send just a name to the player endpoint", async (t) => {
     return Response.json({ actor: { role: "player", alias: "Blue Fox" }, token: "opaque" });
   });
   await signIn("player", "Blue Fox", "never transmitted");
+});
+
+test("Top Solvers combines solver and square filters", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls.push(url);
+    return Response.json([]);
+  });
+  await fetchTopSolvers();
+  await fetchTopSolvers(true, "ai");
+  await fetchTopSolvers(false, "humans");
+  assert.deepEqual(calls, [
+    "/api/leaderboard/top_solvers",
+    "/api/leaderboard/top_solvers?solver_type=ai&square_only=true",
+    "/api/leaderboard/top_solvers?solver_type=humans",
+  ]);
 });
