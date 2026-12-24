@@ -3,12 +3,15 @@ import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
+import { Graphics } from "pixi.js";
+import gsap from "gsap";
 import { initializeGame } from "../src/state/gameSlice";
 import { store } from "../src/state/store";
 import { markAsSeen } from "../src/state/userPreferencesSlice";
 import { useReplayEngine } from "../src/hooks/useReplayEngine";
 import GamePage from "../src/pages/GamePage";
 import TopNavBar from "../src/components/layout/TopNavBar";
+import { cancelTileTweens } from "../src/components/game-page/PixiEngine";
 import "../src/styles/styles.css";
 
 let submissions = 0;
@@ -101,6 +104,18 @@ async function checkSingleton() {
 }
 
 async function play() {
+  // Reproduce retirement before the first render of a delayed position tween.
+  // A partial kill of a larger set of targets used to leave this tween queued.
+  const tile = new Graphics();
+  const glow = new Graphics();
+  gsap.to([tile, glow], { x: 10, y: 10, duration: 0.1, delay: 0.2 });
+  gsap.to([tile.scale, glow.scale], { x: 1, duration: 0.1, delay: 0.2 });
+  cancelTileTweens(tile, glow);
+  if (gsap.getTweensOf([tile, glow, tile.scale, glow.scale]).length) {
+    throw Error("retired tile still has queued tweens");
+  }
+  tile.destroy();
+  glow.destroy();
   await waitFor(
     () => !!document.querySelector(".stage-shell canvas") && !!result.dataset.replay,
     "canvas or replay",

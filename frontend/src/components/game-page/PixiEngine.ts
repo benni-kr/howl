@@ -9,6 +9,20 @@ import { Particle, spawnExplosion, drawNode } from "./GridDrawer";
 const BASE_CELL_SIZE = 20;
 const MIN_CELL_SIZE = 8;
 
+export function cancelTileTweens(graphics: PIXI.Graphics, glowGraphics: PIXI.Graphics) {
+  // Every tween on these targets belongs to this tile. Kill each whole tween,
+  // including ones whose first render is delayed. A partial target kill can leave
+  // an uninitialized GSAP tween queued to read the destroyed container's position.
+  for (const tween of gsap.getTweensOf([
+    graphics,
+    glowGraphics,
+    graphics.scale,
+    glowGraphics.scale,
+  ])) {
+    tween.kill();
+  }
+}
+
 export class PixiEngine {
   app: PIXI.Application;
   container: HTMLDivElement;
@@ -433,7 +447,7 @@ export class PixiEngine {
       this.nodes.delete(key);
       const { graphics, glowGraphics } = node;
       const scales = [graphics.scale, glowGraphics.scale];
-      gsap.killTweensOf([graphics, glowGraphics, ...scales]);
+      cancelTileTweens(graphics, glowGraphics);
       graphics.eventMode = "none";
       glowGraphics.eventMode = "none";
       const remove = () => {
