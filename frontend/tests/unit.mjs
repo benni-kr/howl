@@ -203,11 +203,11 @@ test("saved proof and copy image survive Redux, undo and replay serialization", 
 
 test("links discard credentials and keep replay IDs", () => {
   const url = new URL("https://howl.invalid/replay/3/1/A?access=private&token=private&run=15");
-  assert.equal(cleanLink(url), false);
+  cleanLink(url);
   assert.equal(url.search, "?run=15");
   for (const query of ["guest=1", "access=howl-guest"]) {
     const link = new URL("https://howl.invalid/?" + query);
-    assert.equal(cleanLink(link), true);
+    cleanLink(link);
     assert.equal(link.search, "");
   }
 });
@@ -216,11 +216,11 @@ test("only the session identifies the reporter and solver", async (t) => {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     calls.push({ url, init });
-    if (url.endsWith("/auth/guest"))
-      return Response.json({ actor: { role: "guest", alias: "Guest-example" }, token: "opaque" });
+    if (url.endsWith("/auth/player"))
+      return Response.json({ actor: { role: "player", alias: "Example" }, token: "opaque" });
     return Response.json({});
   });
-  await signIn("guest");
+  await signIn("player", "Example");
   const fork = { parent_id: 7, prefix_steps: 1 };
   await submitScore(
     3,
@@ -234,7 +234,7 @@ test("only the session identifies the reporter and solver", async (t) => {
   );
   await submitIssue("Bug", "Report", null);
   await signOut();
-  assert.equal(calls[0].init.body, undefined);
+  assert.deepEqual(JSON.parse(calls[0].init.body), { username: "Example" });
   for (const { url, init } of calls.slice(1)) {
     assert.equal(init.headers.get("Authorization"), "Bearer opaque");
     assert.equal(url.includes("opaque"), false);

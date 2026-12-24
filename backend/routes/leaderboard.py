@@ -52,9 +52,7 @@ def get_top_solvers(square_only: bool = False, db: Session = Depends(get_db)):
     for run in rows:
         row = totals.setdefault(
             run.actor_id,
-            dict(
-                solver_name=run.alias, first_places=0, total_grids=0, temporary=run.role == "guest"
-            ),
+            dict(solver_name=run.alias, first_places=0, total_grids=0),
         )
         row["total_grids"] += 1
         if run.rank == best.setdefault((run.m, run.n), run.rank):
@@ -98,7 +96,7 @@ def review_credit(
     run_id: int, review: Review, actor: Actor = Depends(moderator), db: Session = Depends(get_db)
 ):
     run = db.get(Run, run_id)
-    if not run or run.role not in ("guest", "player"):
+    if not run or run.role != "player":
         raise HTTPException(404, "Unknown competitor")
     db.add(
         CreditDecision(

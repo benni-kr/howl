@@ -56,11 +56,9 @@ const VictoryModal = ({
           ? "Existing personal best kept."
           : fork
             ? "Fork saved for research."
-            : role === "guest"
-              ? "Guest credit ends at sign-out or session expiry."
-              : role === "player"
-                ? "Personal bests stay with this name."
-                : "Saved for research.";
+            : role === "player"
+              ? "Personal bests stay with this name."
+              : "Saved for research.";
         setMessage(`Verified for ${solution.solver_name}. ${credit}`);
         setStatus("success");
       } catch (error) {

@@ -1,6 +1,6 @@
 # HOWL - Hyper Optimizing Wolf's Logic
 
-> 🎮 **Live Web App:** [https://howl-lovat.vercel.app/?guest=1](https://howl-lovat.vercel.app/?guest=1) _(1-Click Instant Guest Access)_
+> 🎮 **Live Web App:** [https://howl-lovat.vercel.app/](https://howl-lovat.vercel.app/)
 
 A highly responsive, web-based crowdsourcing game designed to solve the vertex $k$-ranking problem on grid graphs. By disguising rigorous mathematical bounding as a spatial puzzle, HOWL lets humans use their innate pattern recognition to contribute to open graph theory research.
 
@@ -66,7 +66,7 @@ HOWL_LOAD_DOTENV=0 DISCORD_WEBHOOK_URL='' DATABASE_URL=sqlite:///./.howl/dev.db 
   python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-In a second terminal at the root, run `VITE_API_URL=/api npm run dev --prefix frontend`. Open [local guest play](http://localhost:3000/?guest=1) or the [local API docs](http://127.0.0.1:8000/docs). Enter any player name to continue its shared standings, or play as a temporary guest. See [identity and credit](docs/ATTRIBUTION.md) for session limits and competitive rules.
+In a second terminal at the root, run `VITE_API_URL=/api npm run dev --prefix frontend`. Open [local play](http://localhost:3000/) or the [local API docs](http://127.0.0.1:8000/docs). Enter any player name to continue its shared standings. See [identity and credit](docs/ATTRIBUTION.md) for session limits and competitive rules.
 
 The existing `cd backend` followed by `python -m uvicorn main:app --reload` still works. That command loads the configured database and webhook. Check the [database map](docs/PHASE_0.md#data-and-output-locations) before using it.
 

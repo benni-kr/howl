@@ -661,7 +661,6 @@ const LeaderboardPage: React.FC = () => {
                             <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
                               <div style={{ fontSize: "1.1rem", fontWeight: 600 }}>
                                 {solver.solver_name}
-                                {solver.temporary ? " · temporary" : ""}
                               </div>
                               <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
                                 Total Grids Solved: {solver.total_grids}
@@ -756,7 +755,6 @@ const LeaderboardPage: React.FC = () => {
                                     }}
                                   >
                                     {solver.solver_name}
-                                    {solver.temporary ? " · temporary" : ""}
                                   </span>
                                   <span
                                     style={{

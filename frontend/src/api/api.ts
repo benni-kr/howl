@@ -233,7 +233,6 @@ export type TopSolverData = {
   solver_name: string;
   first_places: number;
   total_grids: number;
-  temporary: boolean;
   position: number;
 };
 

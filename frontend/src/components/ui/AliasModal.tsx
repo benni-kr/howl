@@ -20,12 +20,8 @@ export default function AliasModal({ onClose }: { onClose: () => void }) {
     <div className="modal-overlay">
       <div className="modal-content" role="dialog" aria-label="Profile">
         <h2>{alias}</h2>
-        <p>Session ends {new Date(session.expires_at * 1000).toLocaleString()}.</p>
-        {role === "guest" && (
-          <p>
-            Your standings are temporary. Signing out ends competitive credit. Verified replays stay
-            in research.
-          </p>
+        {role !== "player" && (
+          <p>Session ends {new Date(session.expires_at * 1000).toLocaleString()}.</p>
         )}
         {role === "player" && (
           <p>Enter this name again to continue. Switching names leaves these scores here.</p>

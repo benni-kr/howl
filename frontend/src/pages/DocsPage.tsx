@@ -123,15 +123,13 @@ const DocsPage: React.FC = () => {
       <div className="docs-section-card">
         <h2 className="docs-heading-2">Leaderboard</h2>
         <p>
-          The Matrix includes all verified results. Top Solvers counts original player runs and
-          active guests. All in-game tools are allowed. Everyone tied for the best score earns one
-          first place per grid. A rectangle and its transpose count once.
+          The Matrix includes all verified results. Top Solvers counts original player runs. All
+          in-game tools are allowed. Everyone tied for the best score earns one first place per
+          grid. A rectangle and its transpose count once.
         </p>
         <p>
-          Guest credit lasts until sign-out or session expiry, up to eight hours. Your verified
-          research contributions remain. Enter a player name for permanent credit. Anyone can play
-          under the same name. To report an attribution dispute, send the maintainer a replay link
-          privately.
+          Sign in with the same name to continue improving your scores. Anyone can play under the
+          same name. To report an attribution dispute, send the maintainer a replay link privately.
         </p>
         <p>
           Each matrix cell compares scores for one grid size. A larger grid contains every smaller

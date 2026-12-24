@@ -12,7 +12,7 @@ const LoginPage: React.FC = () => {
   const privileged = ["admin", "evaluator"].includes(username.trim().toLowerCase());
   const dispatch = useDispatch();
 
-  async function enter(mode: "guest" | "login" | "player") {
+  async function enter(mode: "login" | "player") {
     setError("");
     setIsLoading(true);
     try {
@@ -164,26 +164,6 @@ const LoginPage: React.FC = () => {
         >
           {isLoading ? "Please wait…" : privileged ? "Sign in" : "Play"}
         </button>
-
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "4px 0" }}>
-          <div style={{ flex: 1, height: "1px", background: "var(--border-subtle)" }} />
-          <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>or</span>
-          <div style={{ flex: 1, height: "1px", background: "var(--border-subtle)" }} />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => enter("guest")}
-          disabled={isLoading}
-          className="btn secondary"
-          style={{ padding: "12px", fontSize: "0.95rem", fontWeight: 600 }}
-        >
-          Explore as Guest
-        </button>
-        <small>
-          Guest scores count for up to 8 hours, until sign-out. Verified replays stay in research.
-          Refreshing requires a new sign-in.
-        </small>
       </form>
     </div>
   );

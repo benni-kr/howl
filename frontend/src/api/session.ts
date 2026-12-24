@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || "/api";
 
-type Actor = { id: string; role: "guest" | "player" | "admin" | "evaluator"; alias: string };
+type Actor = { id: string; role: "player" | "admin" | "evaluator"; alias: string };
 type Session = { token: string; actor: Actor; expires_at: number };
 let current: Session | null = null;
 const listeners = new Set<() => void>();
@@ -34,14 +34,11 @@ export async function apiFetch(input: string, init?: RequestInit) {
   return response;
 }
 
-export async function signIn(mode: "guest" | "player" | "login", username = "", password = "") {
+export async function signIn(mode: "player" | "login", username = "", password = "") {
   const response = await fetch(`${API_BASE_URL}/auth/${mode}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body:
-      mode === "guest"
-        ? undefined
-        : JSON.stringify(mode === "player" ? { username } : { username, password }),
+    body: JSON.stringify(mode === "player" ? { username } : { username, password }),
     redirect: "error",
     referrerPolicy: "no-referrer",
   });
@@ -62,8 +59,5 @@ export async function signOut() {
 }
 
 export function cleanLink(url: URL) {
-  const guest =
-    url.searchParams.get("guest") === "1" || url.searchParams.get("access") === "howl-guest";
   for (const field of ["guest", "access", "token"]) url.searchParams.delete(field);
-  return guest;
 }

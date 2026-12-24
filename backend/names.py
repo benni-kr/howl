@@ -8,7 +8,7 @@ def player_name(username: str) -> str:
     if (
         len(alias) < 2
         or not normalized
-        or normalized.startswith(("guest", "admin", "evaluator"))
+        or normalized.startswith(("admin", "evaluator"))
         or "alphawolf" in normalized
         or normalized in {"computer", "god", "anonymous", "system"}
     ):

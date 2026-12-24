@@ -1,12 +1,11 @@
 """One definition of eligible runs, personal bests and deterministic tie order."""
 
-import time
 from typing import Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from backend.models import CreditDecision, LoginSession
+from backend.models import CreditDecision
 from backend.models import VerifiedRun as Run
 from backend.schemas import SolutionResponse
 from core_engine.profile import RULES
@@ -16,9 +15,6 @@ ORDER = (Run.rank, Run.created_at, Run.id)
 
 
 def eligible():
-    live_guest = select(LoginSession.actor_id).where(
-        LoginSession.role == "guest", LoginSession.expires_at > time.time()
-    )
     latest = select(func.max(CreditDecision.id)).group_by(CreditDecision.actor_id)
     held = select(CreditDecision.actor_id).where(
         CreditDecision.id.in_(latest), CreditDecision.held.is_(True)
@@ -27,7 +23,7 @@ def eligible():
         Run.parent_id.is_(None)
         & (Run.prefix_steps == 0)
         & ~Run.actor_id.in_(held)
-        & ((Run.role == "player") | ((Run.role == "guest") & Run.actor_id.in_(live_guest)))
+        & (Run.role == "player")
     )
 
 
@@ -44,7 +40,7 @@ def best_runs(
     if competition:
         query = query.filter(eligible())
     if solver_type == "humans":
-        query = query.filter(Run.role.in_(("player", "guest", "admin")))
+        query = query.filter(Run.role.in_(("player", "admin")))
     elif solver_type == "ai":
         query = query.filter(Run.role == "evaluator")
     if square_only:

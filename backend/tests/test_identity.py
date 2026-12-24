@@ -8,11 +8,9 @@ NAME = {"username": "PlayerOne"}
 ISSUE = {"type": "Bug", "description": "Example report"}
 
 
-def session(client, role):
-    if role == "guest":
-        response = client.post("/api/auth/guest")
-    elif role == "player":
-        response = client.post("/api/auth/player", json=NAME)
+def session(client, role, name=NAME["username"]):
+    if role == "player":
+        response = client.post("/api/auth/player", json={"username": name})
     else:
         response = client.post(
             "/api/auth/login",
@@ -26,6 +24,13 @@ def session(client, role):
     body = response.json()
     assert body["actor"]["role"] == role
     return {"Authorization": "Bearer " + body["token"]}
+
+
+def test_only_named_players_can_start_public_sessions(client):
+    assert client.post("/api/auth/guest").status_code == 404
+    assert client.post("/api/auth/player", json={}).status_code == 422
+    headers = session(client, "player", "Visitor")
+    assert client.get("/api/auth/me", headers=headers).json()["alias"] == "Visitor"
 
 
 def test_session_renewal_expiry_logout(client, tmp_path):
@@ -86,7 +91,6 @@ def test_shared_names_cannot_take_system_roles_or_rename(player):
         "AlphaWolf2",
         "my_Alpha_Wolf",
         "computer",
-        "Guest-12",
         "evaluator",
         "aLpha wolf",
         "g o d",
@@ -105,7 +109,7 @@ def test_shared_names_cannot_take_system_roles_or_rename(player):
     assert player.get("/api/auth/me").json() == original
 
 
-@pytest.mark.parametrize("role", ["anonymous", "guest", "player", "admin", "evaluator"])
+@pytest.mark.parametrize("role", ["anonymous", "player", "admin", "evaluator"])
 def test_permissions(client, role):
     headers = {} if role == "anonymous" else session(client, role)
     auth = 401 if not headers else 200

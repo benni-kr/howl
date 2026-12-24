@@ -104,10 +104,10 @@ The [live action protocol](SCORING_RULES.md#live-action-protocol-v2) requires pi
 
 See [identity, credit and historical records](ATTRIBUTION.md) for decisions and rollout checks. The Phase 1.8 candidate carries forward verified player bests under shared names.
 
-- [x] Keep guest play easy. Give persistent competitive identities a server-owned ID. Use an open name to resume its standings. Define permissions for guest, player, evaluator and administrator across submissions, replays, issues, imports, moderation and deletion. Check permissions on the server for each operation. Follow the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+- [x] Keep name-only play easy. Give persistent competitive identities a server-owned ID. Use an open name to resume its standings. Define permissions for player, evaluator and administrator across submissions, replays, issues, imports, moderation and deletion. Check permissions on the server for each operation. Follow the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
 - [x] Record provenance independently of display names. Distinguish original runs, assisted runs, forks, AI runs and imported records. Preserve parent and contributor credit. Decide which appear together in research results and competitive standings. A verified decomposition proves score validity. A replay alone cannot establish that a human received no outside assistance.
 - [x] Define a policy for ties, shared player names, legacy aliases, duplicate submissions and appeals. Keep valuable verified solutions even if competitive attribution is under review. Consider a separate challenge mode with explicit allowed tools only if players want it.
-- [x] Review session lifetime, guest links, production secret configuration, allowed origins, webhook transport, request limits and safe public errors. Keep diagnostics private and redact sensitive fields. Test allowed and denied operations with isolated fixtures.
+- [x] Review session lifetime, retired demo links, production secret configuration, allowed origins, webhook transport, request limits and safe public errors. Keep diagnostics private and redact sensitive fields. Test allowed and denied operations with isolated fixtures.
 
 #### 1.5 · Preserve discoveries, then recheck history
 
@@ -155,7 +155,7 @@ Use the same cycle for each journey. Observe it, reduce a failure to a repeatabl
 
 | Journey           | Cases to exercise                                                                                              | Expected behavior                                             |
 | ----------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Enter and start   | Guest entry, expired session, custom sizes, reload, invalid dimensions, new game over a draft                  | Clear recovery, valid sizes, no accidental loss               |
+| Enter and start   | Name-only entry, expired session, custom sizes, reload, invalid dimensions, new game over a draft              | Clear recovery, valid sizes, no accidental loss               |
 | Play and split    | Fast drag, pointer loss, zoom, touch, resize, rapid cut, singleton cleanup, switch bank, undo during animation | Selection stays with its component and one input commits once |
 | Use shortcuts     | Duplicate groups, subsets, stale or failed lookup, updates during play, undo and redo a batch                  | Available actions and score previews agree with the verifier  |
 | Finish and submit | Slow response, offline completion, repeated tap, retry after timeout, concurrent records                       | Preserve the run and report the server's actual outcome       |
@@ -331,7 +331,7 @@ During these changes, capture the performance traces and 2.3 baseline in phase 0
 | Decide by            | Question                                      | Recommended starting position                                                                                                  |
 | -------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Rules specification  | Does removing every remaining vertex count?   | Accept the explicit distinct-label construction if the game permits it. Document any stricter gameplay restriction separately. |
-| Ranked submissions   | Which contributions receive credit?           | Players keep credit. Guests compete until logout or expiry. AI and declared forks contribute to research.                      |
+| Ranked submissions   | Which contributions receive credit?           | Players keep credit after logout or expiry. AI and declared forks contribute to research.                                      |
 | Leaderboard redesign | Who gets first place on a tie?                | Credit every tied best score and label the earliest verified discovery separately.                                             |
 | Historical migration | What happens when proof is missing?           | Archive the original, attempt reconstruction, label the status and publish a correction log.                                   |
 | Design prototype     | How much guidance should the board give?      | Keep explanations available, distinguish forecasts from verified scores and let advanced players hide hints.                   |

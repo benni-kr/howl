@@ -15,7 +15,7 @@ PATH = {"m": 3, "n": 1, "achieved_rank": 2, "cut_sequence": [{"t": "c", "v": [[1
 SQUARE = {"m": 1, "n": 1, "achieved_rank": 1, "cut_sequence": []}
 
 
-@pytest.mark.parametrize("role", ["anonymous", "admin", "evaluator", "guest", "player"])
+@pytest.mark.parametrize("role", ["anonymous", "admin", "evaluator", "player"])
 def test_origin_and_privileges(client, role):
     if role == "anonymous":
         assert client.post(SUBMIT, json=PATH).status_code == 401
@@ -30,7 +30,7 @@ def test_origin_and_privileges(client, role):
         assert client.post(SUBMIT, json=PATH | extra, headers=headers).status_code == 422
     run = client.post(SUBMIT, json=PATH, headers=headers).json()["solution"]
     assert run["source"] == role and not run["assisted"]
-    assert bool(client.get(TOP, headers=headers).json()) == (role in ("player", "guest"))
+    assert bool(client.get(TOP, headers=headers).json()) == (role == "player")
     assert bool(client.get(MATRIX + "?solver_type=ai", headers=headers).json()) == (
         role == "evaluator"
     )
@@ -40,29 +40,29 @@ def test_origin_and_privileges(client, role):
 
 
 @pytest.mark.parametrize("end", ["logout", "expiry"])
-def test_guest_credit_ends_without_losing_replay(client, tmp_path, end):
-    guest = session(client, "guest")
-    observer = session(client, "guest")
-    replay = client.post(SUBMIT, json=PATH, headers=guest).json()["solution"]
+def test_player_credit_persists_after_session_ends(client, tmp_path, end):
+    alice = session(client, "player")
+    observer = session(client, "player", "Observer")
+    replay = client.post(SUBMIT, json=PATH, headers=alice).json()["solution"]
     record = client.get(TOP, headers=observer).json()[0]
-    assert record["temporary"] and record["solver_name"].startswith("Guest-")
     assert record["solver_name"] == replay["solver_name"]
     if end == "logout":
-        assert client.post("/api/auth/logout", headers=guest).status_code == 204
+        assert client.post("/api/auth/logout", headers=alice).status_code == 204
     else:
         with closing(sqlite3.connect(tmp_path / "api.db")) as db:
             db.execute(
                 "UPDATE login_sessions SET expires_at=1 WHERE actor_id IN (SELECT actor_id FROM verified_runs)"
             )
             db.commit()
-    assert client.get(TOP, headers=observer).json() == []
+    assert client.get(TOP, headers=observer).json() == [record]
+    assert client.get(TOP, headers=alice).status_code == 401
     assert client.get("/api/solution/1/3", headers=observer).json() == replay
     assert client.get(MATRIX, headers=observer).json()[0]["min_rank"] == 2
 
 
 def test_ties_transpose_and_review(client):
     alice = session(client, "player")
-    bob = session(client, "guest")
+    bob = session(client, "player", "PlayerTwo")
     admin = session(client, "admin")
     run = client.post(SUBMIT, json=PATH, headers=alice).json()["run_id"]
     transposed = PATH | {"m": 1, "n": 3, "cut_sequence": [{"t": "c", "v": [[0, 1]]}]}
@@ -77,7 +77,6 @@ def test_ties_transpose_and_review(client):
         {
             "solver_name": "PlayerOne",
             "position": 1,
-            "temporary": False,
             "first_places": 1,
             "total_grids": 1,
         }
@@ -121,7 +120,7 @@ def test_fork_must_extend_a_real_prefix(client):
         return {"t": "c", "v": [[x, 0]]}
 
     alice = session(client, "player")
-    bob = session(client, "guest")
+    bob = session(client, "player", "PlayerTwo")
     parent = PATH | {"achieved_rank": 3, "cut_sequence": [cut(0), cut(1)]}
     run = client.post(SUBMIT, json=parent, headers=alice).json()["run_id"]
     ancestry = {"parent_id": run, "prefix_steps": 1}

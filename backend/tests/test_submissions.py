@@ -11,7 +11,10 @@ from core_engine.submission import verify_submission
 
 def post(client, route, payload):
     if "Authorization" not in client.headers:
-        client.headers["Authorization"] = "Bearer " + client.post("/api/auth/guest").json()["token"]
+        client.headers["Authorization"] = (
+            "Bearer "
+            + client.post("/api/auth/player", json={"username": "TestPlayer"}).json()["token"]
+        )
     return client.post(
         f"/api/{route}",
         json=payload,

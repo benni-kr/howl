@@ -4,38 +4,38 @@ A verified replay establishes the score. It cannot prove who thought of the move
 
 ## Permissions
 
-Anyone can start a guest session or play under a shared name. The server requires an active bearer session on every data route.
+Anyone can play under a shared name without a password. The server requires an active bearer session on every data route.
 
-| Operation                                       | Guest                  | Player     | Evaluator | Administrator |
-| ----------------------------------------------- | ---------------------- | ---------- | --------- | ------------- |
-| Read verified results, replays and shape proofs | Yes                    | Yes        | Yes       | Yes           |
-| Submit for verification                         | Yes                    | Yes        | AI        | Yes           |
-| Earn competitive credit                         | Until logout or expiry | Persistent | No        | No            |
-| Rename a standings entry                        | No                     | No         | No        | No            |
-| Read and report community issues                | Yes                    | Yes        | No        | Yes           |
-| Edit, reopen or delete issues                   | No                     | No         | No        | Yes           |
-| Hold or restore competitive credit              | No                     | No         | No        | Yes           |
-| Replace, delete or bulk import scores via HTTP  | No                     | No         | No        | No            |
+| Operation                                       | Player     | Evaluator | Administrator |
+| ----------------------------------------------- | ---------- | --------- | ------------- |
+| Read verified results, replays and shape proofs | Yes        | Yes       | Yes           |
+| Submit for verification                         | Yes        | AI        | Yes           |
+| Earn competitive credit                         | Persistent | No        | No            |
+| Rename a standings entry                        | No         | No        | No            |
+| Read and report community issues                | Yes        | No        | Yes           |
+| Edit, reopen or delete issues                   | No         | No        | Yes           |
+| Hold or restore competitive credit              | No         | No        | Yes           |
+| Replace, delete or bulk import scores via HTTP  | No         | No        | No            |
 
-Issues are visible to anyone with a guest session. Keep personal information, credentials and confidential appeals out of issue reports. The server records reporter and editor display names at the time of each action. Only a fixed event label and issue number go to Discord, via HTTPS to `discord.com/api/webhooks/` with redirects disabled.
+Issues are visible to any signed-in player or administrator. Keep personal information, credentials and confidential appeals out of issue reports. The server records reporter and editor display names at the time of each action. Only a fixed event label and issue number go to Discord, via HTTPS to `discord.com/api/webhooks/` with redirects disabled.
 
 ## Sessions and names
 
-- `POST /api/auth/guest` starts an eight-hour session with a fresh UUID and server-assigned name. `?guest=1` opens one-click play. The old public demo query still opens guest play. The client strips `token` and `access` before making API requests and never exchanges URL values for credentials. Retire old links and rotate any credentials distributed through them.
+- There is no separate guest mode. Old demo and credential query parameters are stripped by the client before making API requests. Retire old links and rotate any credentials distributed through them.
 - `POST /api/auth/player` accepts only `username` and issues a 24-hour session. Enter a name of 2–20 ASCII letters, digits, spaces, underscores or hyphens, including a letter or digit. Capitalization and repeated spaces do not create a second identity. The first spelling is preserved. Concurrent first visits share the same ID.
 - Anyone can play under an existing name and improve its records. This is a trust decision for a small group of friends. The server verifies scores independently and refuses client-supplied roles, IDs and credit. Switching names leaves all previous scores in place. A competitive hold follows the shared name.
-- `GET /api/auth/me` returns the actor. `POST /api/auth/login` is for administrators and evaluators only. Guest, administrator, evaluator and system names are reserved. `god` is the noncompetitive 1×1 system record. `computer` credits generated subgraphs. AlphaWolf versions are separate AI identities.
-- The [client](../frontend/src/api/session.ts) holds the opaque token only in memory. Refreshing or closing a tab loses the token. Sign out explicitly with `POST /api/auth/logout` to revoke it immediately. Otherwise the server session lasts until its absolute expiry. A new guest session has a new identity and cannot claim earlier guest scores. The database holds only token digests and cleans expired rows at session issuance.
+- `GET /api/auth/me` returns the actor. `POST /api/auth/login` is for administrators and evaluators only. Administrator, evaluator and system names are reserved. `god` is the noncompetitive 1×1 system record. `computer` credits generated subgraphs. AlphaWolf versions are separate AI identities.
+- The [client](../frontend/src/api/session.ts) holds the opaque token only in memory. Refreshing or closing a tab loses the token. Sign out explicitly with `POST /api/auth/logout` to revoke it immediately. Otherwise the server session lasts until its absolute expiry. Player credit is independent of session lifetime. The database holds only token digests and cleans expired rows at session issuance.
 - Admin and evaluator sessions last one hour. Use separate credentials for the reserved `admin` and `evaluator` logins. Use a player name for persistent play. A session identifies a name. Multiple people may play under one name and a person can use several names. Review suspicious activity before awarding anything of value.
 
 ## Which results count
 
 Both writers use [the same run fields](../backend/run_record.py). Each `verified_runs` row pins the rules, canonical board, score, action log with embedded proofs, actor, role, submission name and optional parent. Grid and shape improvements commit in the same transaction. The first verified replay at a given best rank wins ties for that actor. Independently checked subgraph improvements survive a losing or tied attempt.
 
-1. **Matrix** includes all verified bests, including AI, forks, expired guests and disputed credit. Filters use recorded roles. The matrix shows the earliest personal best among tied solvers, then the lowest run ID for equal timestamps. The tooltip counts additional ties. The grid view shows up to 50 personal bests with shared positions. Replay links use `?run=ID` in the browser and `?run_id=ID` on the API. Both `run_id` and `solution` identify the retained personal best. A tie or loss returns `updated: false`.
-2. **Top Solvers** considers original player and active guest submissions. All in-game shortcuts are legal. The stored shortcut flag describes actions visible in the saved replay. It makes no claim about outside help, so the UI does not distinguish shortcut users. AI, administrative runs, declared forks and accounts under review are excluded before computing the best. Each tied actor earns one first place per grid. A rectangle and its transpose count once. Square-only mode filters both wins and total grids. Equal first-place and solved-grid counts share a position. Alphabetical ordering only stabilizes display. Guest expiry or logout recomputes eligibility on the next query, preserving the underlying replay.
+1. **Matrix** includes all verified bests, including AI, forks and disputed credit. Filters use recorded roles. The matrix shows the earliest personal best among tied solvers, then the lowest run ID for equal timestamps. The tooltip counts additional ties. The grid view shows up to 50 personal bests with shared positions. Replay links use `?run=ID` in the browser and `?run_id=ID` on the API. Both `run_id` and `solution` identify the retained personal best. A tie or loss returns `updated: false`.
+2. **Top Solvers** considers original player submissions. All in-game shortcuts are legal. The stored shortcut flag describes actions visible in the saved replay. It makes no claim about outside help, so the UI does not distinguish shortcut users. AI, administrative runs, declared forks and accounts under review are excluded before computing the best. Each tied actor earns one first place per grid. A rectangle and its transpose count once. Square-only mode filters both wins and total grids. Equal first-place and solved-grid counts share a position. Alphabetical ordering only stabilizes display. Signing out or session expiry never affects competitive credit.
 3. **Forks** carry `fork` with `parent_id` and `prefix_steps`. An intermediate step of an existing verified replay must match the canonical action prefix on the same board. The continuation must differ and the full result must verify. When a parent is superseded, its link expires. Existing forks keep the original parent alias and prefix length, so they remain ineligible for competition. An improved fork can replace the same actor’s competitive run. That actor then has no eligible run on the board until an original improves on the fork. New rows can only point backwards to existing runs. Exact retries for the same actor and canonical action log reuse the run ID. Conflicting parent metadata is rejected. Two people may independently play identical moves, especially on small boards. Undisclosed copying can still occur.
-4. **Appeals** go privately to the maintainer with the replay link, reason and supporting evidence. Review the submitted log, any parent, timing and player explanation. An administrator can post `{"held":true,"reason":"case reference"}` to `/api/leaderboard/review/{run_id}`. This suspends the **entire actor's** competitive credit, including future runs. Record the outcome with a new decision using `held: false` to release. Only the latest decision applies. Preserve the private audit trail, use case references without personal details and communicate the outcome to the appellant. A release cannot renew an expired guest session. No evidence is deleted.
+4. **Appeals** go privately to the maintainer with the replay link, reason and supporting evidence. Review the submitted log, any parent, timing and player explanation. An administrator can post `{"held":true,"reason":"case reference"}` to `/api/leaderboard/review/{run_id}`. This suspends the **entire actor's** competitive credit, including future runs. Record the outcome with a new decision using `held: false` to release. Only the latest decision applies. Preserve the private audit trail, use case references without personal details and communicate the outcome to the appellant. No evidence is deleted.
 
 ## Returning players
 

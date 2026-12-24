@@ -8,7 +8,7 @@ from backend.schemas import IssueCreate, IssueResponse, IssueUpdate
 from backend.services.identity import Actor, require
 from backend.services.notification_service import send_discord_notification
 
-reporter = require("player", "guest", "admin")
+reporter = require("player", "admin")
 moderator = require("admin")
 router = APIRouter()
 

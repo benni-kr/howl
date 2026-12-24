@@ -16,7 +16,7 @@ from backend.database import get_db
 from backend.models import LoginSession, Player
 
 PRIVILEGED = {"admin": "AUTH_SECRET", "evaluator": "EVALUATOR_SECRET"}
-SESSION_SECONDS = {"admin": 3600, "evaluator": 3600, "player": 86400, "guest": 28800}
+SESSION_SECONDS = {"admin": 3600, "evaluator": 3600, "player": 86400}
 bearer = HTTPBearer(auto_error=False)
 
 
@@ -73,8 +73,6 @@ def verify_token(
         if not player:
             raise HTTPException(401, "Unknown account")
         alias = player.alias
-    elif role == "guest":
-        alias = "Guest-" + session.actor_id.split(":")[-1][:12]
     else:
         if not privileged_secret(role):
             raise HTTPException(401, "Account disabled")

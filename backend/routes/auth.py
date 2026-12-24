@@ -49,12 +49,6 @@ def play(req: PlayerRequest, response: Response, db: Session = Depends(get_db)):
     return issue(db, response, Actor(player.id, "player", player.alias))
 
 
-@router.post("/guest")
-def guest(response: Response, db: Session = Depends(get_db)):
-    identifier = uuid4().hex
-    return issue(db, response, Actor("guest:" + identifier, "guest", "Guest-" + identifier[:12]))
-
-
 @router.post("/login")
 def login(req: LoginRequest, response: Response, db: Session = Depends(get_db)):
     name = req.username.lower()
