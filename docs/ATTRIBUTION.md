@@ -37,6 +37,23 @@ Both writers use [the same run fields](../backend/run_record.py). Each `verified
 3. **Forks** carry `fork` with `parent_id` and `prefix_steps`. An intermediate step of an existing verified replay must match the canonical action prefix on the same board. The continuation must differ and the full result must verify. When a parent is superseded, its link expires. Existing forks keep the original parent alias and prefix length, so they remain ineligible for competition. An improved fork can replace the same actor’s competitive run. That actor then has no eligible run on the board until an original improves on the fork. New rows can only point backwards to existing runs. Exact retries for the same actor and canonical action log reuse the run ID. Conflicting parent metadata is rejected. Two people may independently play identical moves, especially on small boards. Undisclosed copying can still occur.
 4. **Appeals** go privately to the maintainer with the replay link, reason and supporting evidence. Review the submitted log, any parent, timing and player explanation. An administrator can post `{"held":true,"reason":"case reference"}` to `/api/leaderboard/review/{run_id}`. This suspends the **entire actor's** competitive credit, including future runs. Record the outcome with a new decision using `held: false` to release. Only the latest decision applies. Preserve the private audit trail, use case references without personal details and communicate the outcome to the appellant. No evidence is deleted.
 
+## Victory result
+
+The API returns an `outcome` for the submitted, verified rank, even if an existing personal best is retained. The [shared publisher](../backend/run_record.py) compares the rank with the previous grid minimum across all current-rule verified runs and the previous personal best inside the same transaction. SQLite uses its write transaction; PostgreSQL serializes publication by canonical board, including an empty board. The response is returned only after commit. This does not claim a mathematical optimum or an exclusive competitive first place.
+
+| Outcome              | Message                                 |
+| -------------------- | --------------------------------------- |
+| First solution       | First to solve this grid!               |
+| Better grid record   | New grid record!                        |
+| Better own record    | You beat your own record!               |
+| Equal grid record    | You tied the record!                    |
+| Equal own record     | You matched your own record!            |
+| Personal improvement | New personal best!                      |
+| Equal personal best  | You matched your personal best!         |
+| Worse personal best  | Well played! Your personal best stands. |
+
+The grid record takes precedence over personal-best messages. A newly saved fork also says that it was saved for research. Repeating a submission after it was saved can return a tie instead of the original record announcement. This is intentional: no duplicate result or new achievement is awarded. A later submission can improve the grid record before the UI refreshes.
+
 ## Returning players
 
 The [reviewed launch set](CONSOLIDATION.md) uses ordinary player records. Enter the same name to see existing standings and improve a personal best. A recovered proof establishes feasibility. It may show a different route than the original play. Only the private comparison retains that distinction. No unsupported score enters the application. Test names are excluded.

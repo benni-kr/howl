@@ -7,6 +7,8 @@ from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from backend.run_record import RecordOutcome
+
 Coordinate = Tuple[int, int]
 Edge = Tuple[Coordinate, Coordinate]
 
@@ -65,6 +67,7 @@ class SolutionResponse(BaseModel):
 class SubmitResponse(BaseModel):
     run_id: int
     updated: bool
+    outcome: RecordOutcome
     solution: SolutionResponse
 
 

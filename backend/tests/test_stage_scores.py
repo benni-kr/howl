@@ -126,13 +126,13 @@ def test_stage_postgres(snapshot, monkeypatch):
             db.add(new_report)
             db.flush()
             assert new_report.id > saved.id
-            assert not add_score(db)[1]
+            assert not add_score(db).updated
             player = player_for_name(db, "Blue Fox")
             result = verify_submission(1, 1, [], claimed_score=1)
-            run, _ = publish_run(
+            publication = publish_run(
                 db, result, record_fields(result, player.id, "player", player.alias), player.alias
             )
-            assert run.id > 1
+            assert publication.run.id > 1
             assert db.scalars(select(VerifiedRun)).all()
     finally:
         with pg.begin() as conn:

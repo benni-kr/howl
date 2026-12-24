@@ -21,7 +21,12 @@ window.fetch = async (input) => {
   if (url.endsWith("/check_shapes")) return Response.json({ results: [] });
   if (url.endsWith("/submit_solution")) {
     submissions++;
-    return Response.json({ run_id: 1, updated: true, solution: singleton });
+    return Response.json({
+      run_id: 1,
+      updated: true,
+      outcome: "first_solution",
+      solution: singleton,
+    });
   }
   return Response.json(submissions && url.endsWith("/solution/1/1") ? singleton : null);
 };
@@ -92,6 +97,10 @@ async function checkSingleton() {
   await waitFor(
     () => dialog()?.textContent?.includes("by Fixture") === true,
     "record refresh after submission",
+  );
+  await waitFor(
+    () => dialog()?.textContent?.includes("First to solve this grid!") === true,
+    "server-confirmed victory message",
   );
   press("New Game");
   await waitFor(() => !!document.querySelector(".modal-actions"), "new game");

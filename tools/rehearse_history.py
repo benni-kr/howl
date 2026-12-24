@@ -105,8 +105,8 @@ def _publish(db: Session, row: dict, args: tuple, cuts: list, source: str, libra
     name = f"{role.capitalize()} #{row['player']}"
     fields = record_fields(result, source + f"player:{row['player']}", role, name)
     fields["assisted"] = any(a.get("t") != "c" for a in moves)
-    run, _ = publish_run(db, result, fields, name)
-    row["run_id"] = run.id
+    publication = publish_run(db, result, fields, name)
+    row["run_id"] = publication.run.id
     # Only independently checked, already published discoveries can unblock
     # another record. An unresolved row cannot support itself or form a cycle.
     for key, data in result.discoveries.items():

@@ -68,16 +68,20 @@ def submit_solution(
         fork.prefix_steps if fork else 0,
     )
 
-    # Shape insertion reconciles concurrent discoveries inside the transaction.
-    # Concurrent first grid bests can still meet the personal best constraint,
-    # so retry the entire transaction once.
+    # Shape and board publication are serialized inside the transaction.
+    # Retry a constraint conflict once; never return a receipt before commit.
     for attempt in range(2):
         try:
             begin_write(db)
-            run, updated = publish_run(
+            publication = publish_run(
                 db, result, fields, "computer" if actor.role == "evaluator" else actor.alias
             )
-            response = SubmitResponse(updated=updated, run_id=run.id, solution=present(run))
+            response = SubmitResponse(
+                updated=publication.updated,
+                outcome=publication.outcome,
+                run_id=publication.run.id,
+                solution=present(publication.run),
+            )
             db.commit()
             return response
         except IntegrityError:

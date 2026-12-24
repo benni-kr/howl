@@ -103,8 +103,8 @@ def exchange(source: Session, target: Session, *, publishing: bool, apply: bool)
         if fields["fingerprint"] != row.fingerprint:
             raise ValueError("Worker replay fingerprint mismatch")
         if apply:
-            _, updated = publish_run(target, result, fields, "computer")
-            if not updated:
+            publication = publish_run(target, result, fields, "computer")
+            if not publication.updated:
                 continue
         counts["grids"] += 1
     return dict(counts)

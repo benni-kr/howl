@@ -2,9 +2,8 @@ import { useMemo, useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import confetti from "canvas-confetti";
 
-import { submitScore } from "../../api/api";
+import { submitScore, type SubmitResponse } from "../../api/api";
 import type { Palette } from "../../state/settingsSlice";
-import { useSession } from "../../api/session";
 import type { Fork, CutHistoryAction } from "../../state/gameSlice";
 
 type VictoryModalProps = {
@@ -19,6 +18,17 @@ type VictoryModalProps = {
   onScoreSubmitted?: () => void;
 };
 
+const outcomeMessages: Record<SubmitResponse["outcome"], string> = {
+  first_solution: "First to solve this grid!",
+  grid_record: "New grid record!",
+  own_record_improved: "You beat your own record!",
+  grid_record_tied: "You tied the record!",
+  own_record_tied: "You matched your own record!",
+  personal_best: "New personal best!",
+  personal_best_tied: "You matched your personal best!",
+  personal_best_kept: "Well played! Your personal best stands.",
+};
+
 const VictoryModal = ({
   rank,
   gridSize,
@@ -30,7 +40,6 @@ const VictoryModal = ({
   onReviewBoard,
   onScoreSubmitted,
 }: VictoryModalProps) => {
-  const role = useSession()?.actor.role;
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
 
@@ -47,19 +56,13 @@ const VictoryModal = ({
           submitPromiseRef.current = submitScore(gridSize.m, gridSize.n, rank, cutsApplied, fork);
         }
 
-        const { solution, updated } = await submitPromiseRef.current;
+        const { outcome, updated } = await submitPromiseRef.current;
         if (!mounted) return;
 
         onScoreSubmitted?.();
 
-        const credit = !updated
-          ? "Existing personal best kept."
-          : fork
-            ? "Fork saved for research."
-            : role === "player"
-              ? "Personal bests stay with this name."
-              : "Saved for research.";
-        setMessage(`Verified for ${solution.solver_name}. ${credit}`);
+        const credit = updated && fork ? " Fork saved for research." : "";
+        setMessage(outcomeMessages[outcome] + credit);
         setStatus("success");
       } catch (error) {
         if (!mounted) return;
@@ -73,7 +76,7 @@ const VictoryModal = ({
     return () => {
       mounted = false;
     };
-  }, [gridSize.m, gridSize.n, rank, role, fork, cutsApplied, onScoreSubmitted]);
+  }, [gridSize.m, gridSize.n, rank, fork, cutsApplied, onScoreSubmitted]);
 
   const rankColorHex = "#" + palette.highlight.toString(16).padStart(6, "0");
 

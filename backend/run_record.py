@@ -2,8 +2,10 @@
 
 import hashlib
 import json
+from dataclasses import dataclass
+from typing import Literal
 
-from sqlalchemy import delete, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from backend.models import VerifiedRun
@@ -50,12 +52,56 @@ def begin_write(db: Session) -> None:
         db.execute(text("BEGIN IMMEDIATE"))
 
 
+RecordOutcome = Literal[
+    "first_solution",
+    "grid_record",
+    "own_record_improved",
+    "grid_record_tied",
+    "own_record_tied",
+    "personal_best",
+    "personal_best_tied",
+    "personal_best_kept",
+]
+
+
+@dataclass(frozen=True)
+class Publication:
+    run: VerifiedRun
+    updated: bool
+    outcome: RecordOutcome
+
+
+def record_outcome(rank: int, grid_best: int | None, personal_best: int | None) -> RecordOutcome:
+    """Compare the verified submission with the records just before publication."""
+    if grid_best is None:
+        return "first_solution"
+    if rank < grid_best:
+        return "own_record_improved" if personal_best == grid_best else "grid_record"
+    if rank == grid_best:
+        return "own_record_tied" if personal_best == rank else "grid_record_tied"
+    if personal_best is None or rank < personal_best:
+        return "personal_best"
+    if rank == personal_best:
+        return "personal_best_tied"
+    return "personal_best_kept"
+
+
+def _lock_board(db: Session, m: int, n: int) -> None:
+    """Serialize record comparisons for the canonical board, including empty boards."""
+    if db.get_bind().dialect.name == "postgresql":
+        # Namespace "HOWL", and a unique key for each supported pair (1..100).
+        # Like the shape/row locks, this lock is released at transaction end.
+        db.execute(select(func.pg_advisory_xact_lock(0x484F574C, m * 101 + n)))
+    # On SQLite, the caller already acquired the database write lock.
+
+
 def publish_run(
     db: Session, result: VerifiedSubmission, fields: dict, contributor: str
-) -> tuple[VerifiedRun, bool]:
+) -> Publication:
     """Save discoveries even on a tie or loss. Replace only on strict improvement."""
     # Lock shared shapes in hash order before the grid. Even losing plays can improve a shape.
     store_shapes(db, result.discoveries, contributor)
+    _lock_board(db, result.m, result.n)
     current = (
         db.query(VerifiedRun)
         .filter_by(m=result.m, n=result.n, actor_id=fields["actor_id"])
@@ -72,8 +118,14 @@ def publish_run(
             != (fields["parent_id"], fields["prefix_steps"])
         ):
             raise ValueError("Conflicting attribution or rank")
+    grid_best = db.scalar(
+        select(func.min(VerifiedRun.rank)).where(
+            VerifiedRun.m == result.m, VerifiedRun.n == result.n, VerifiedRun.rules == RULES
+        )
+    )
+    outcome = record_outcome(result.score, grid_best, current.rank if current is not None else None)
     if current is not None and current.rank <= result.score:
-        return current, False
+        return Publication(current, False, outcome)
 
     fields = fields.copy()
     if fields["parent_id"] is not None:
@@ -95,4 +147,4 @@ def publish_run(
     run = VerifiedRun(**fields)
     db.add(run)
     db.flush()
-    return run, True
+    return Publication(run, True, outcome)

@@ -55,9 +55,18 @@ export const checkShapes = async (graphs: Graph[]): Promise<ShapeResult[]> => {
   }
 };
 
-type SubmitResponse = {
+export type SubmitResponse = {
   run_id: number;
   updated: boolean;
+  outcome:
+    | "first_solution"
+    | "grid_record"
+    | "own_record_improved"
+    | "grid_record_tied"
+    | "own_record_tied"
+    | "personal_best"
+    | "personal_best_tied"
+    | "personal_best_kept";
   solution: {
     id: number;
     m: number;

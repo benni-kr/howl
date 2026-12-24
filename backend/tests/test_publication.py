@@ -172,3 +172,55 @@ def test_concurrent_first_visit_reuses_one_player(database):
     with ThreadPoolExecutor(max_workers=4) as pool:
         identities = set(pool.map(visit, range(4)))
     assert len(identities) == 1
+
+
+def test_verified_record_outcomes(database):
+    """Report the actual attempted rank, not the retained personal best."""
+    actors = [Actor(f"player:{i}", "player", f"Player{i}") for i in range(3)]
+    moves = {
+        3: [2, 0, 3],
+        4: [0, 2, 3],
+        5: [0, 1, 2, 3],
+    }
+    for i, rank, outcome, updated in (
+        (0, 5, "first_solution", True),
+        (0, 4, "own_record_improved", True),
+        (1, 3, "grid_record", True),
+        (2, 5, "personal_best", True),
+        (2, 4, "personal_best", True),
+        (2, 4, "personal_best_tied", False),
+        (2, 5, "personal_best_kept", False),
+        (2, 3, "grid_record_tied", True),
+        (2, 3, "own_record_tied", False),
+    ):
+        with Session(database) as db:
+            response = submit_solution(
+                SolutionCreate(
+                    m=5,
+                    n=1,
+                    achieved_rank=rank,
+                    cut_sequence=[{"t": "c", "v": [[x, 0]]} for x in moves[rank]],
+                ),
+                actors[i],
+                db,
+            )
+        assert (response.outcome, response.updated) == (outcome, updated)
+
+
+@pytest.mark.parametrize("singleton", [False, True])
+def test_concurrent_first_records_report_one_first_solution(database, singleton):
+    start = Barrier(6)
+
+    def race(i):
+        actor = Actor(f"player:{i}", "player", f"Player{i}")
+        start.wait(timeout=15)
+        if not singleton:
+            return publish(database, 2, actor).outcome
+        with Session(database) as db:
+            return submit_solution(
+                SolutionCreate(m=1, n=1, achieved_rank=1, cut_sequence=[]), actor, db
+            ).outcome
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        outcomes = list(pool.map(race, range(6)))
+    assert sorted(outcomes) == ["first_solution"] + ["grid_record_tied"] * 5

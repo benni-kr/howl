@@ -84,6 +84,21 @@ The maintainer approved retaining unresolved reports. The one open feature reque
 - On 24 December the reusable device preview built and served the real UI. Local HTTP checks covered static assets, SPA navigation, guest entry, tied standings, the synthetic report, rejected privileged login and invalid score, and an accepted verified score. Guest play also loaded in the local browser. Physical-phone reachability and interaction still require the maintainer's device.
 - A subsequent [CI run](https://github.com/benni-kr/howl/actions/runs/51601133351) passed Chromium and exposed a separate race when six PostgreSQL writers discovered overlapping missing shapes. A row lock cannot protect the absence of a row. One retry could encounter a second unique-key conflict. The shared writer now checks candidates, inserts missing shapes in hash order with conflict handling, and locks and compares the resulting proofs in the same transaction. The new synchronized regression fails against the old implementation with a duplicate-key error and passes with the fix. All 32 PostgreSQL tests and 16 further repetitions of the three simultaneous-write tests passed locally. The independent seed 20261224 checked 1,793 generated games and rejected 8,833 invalid attempts with both writers.
 
+### Phase 1 feedback and scope review
+
+The maintainer accepted name-only play without a distinct guest mode, clearer record messages and removal of redundant leaderboard labels after testing the local preview. The retired guest endpoint and temporary credit path are removed. A player's verified standings survive logout and expiry. The fresh reviewed launch file contains no guest accounts.
+
+The victory response now compares the verified attempted score against the saved records at publication time. It does not derive record claims from the client's previously loaded record or from the retained best after a losing attempt. The concurrency tests include simultaneous first solutions of a fresh path and a singleton, where only one submission can receive the first-solution outcome.
+
+In addition to scoring fixes, the Phase 1 branch changes application behavior. The following policies are distinct from mathematical correctness and should be reviewed before merging:
+
+- Public name-only sessions replace the former shared credential and arbitrary client-supplied aliases. The token stays in memory; a page refresh requires entering the name again. Normal names are case-insensitive and restricted to a short character set. Reserved names protect AI, system and administrator attribution.
+- Top Solvers is currently player-only and excludes declared forks and accounts under review. AI versions, forks and all other verified results still appear in the Matrix. Equal bests share credit. The previous all/human/AI filter on Top Solvers is removed. An administrative credit-review endpoint was added, without an administrative UI. These choices concern credit, not proof validity, and can be simplified if the maintainer prefers.
+- The issue board now permits named players to report issues, while administrative credentials are required to edit, close or delete them. The author is assigned by the server.
+- Superseded personal-best replay links expire rather than silently redirect to different moves. The launch import creates new replay IDs. Unverified results, SQLite-only test players and closed issues are excluded according to the agreed retention rules.
+- The API now limits request frequency and size, removes credentials from URLs, restricts notification destinations and rejects untrusted role and author fields. Service credentials must be configured separately at deployment.
+- The local preview fixes the singleton victory loop, stale record display and Pixi animation retirement crashes. The matrix uses the reviewed lower bounds and shows tied records. There is no general visual redesign in this phase.
+
 ## Deferred checks before rollout
 
 1. Exercise the same build on a physical phone. Desktop emulation cannot confirm touch gestures, device WebGL or the mobile browser chrome.

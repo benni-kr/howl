@@ -31,7 +31,7 @@ python -m tools.tablebase publish .howl/alphawolf.db --apply
 
 Pull copies checked shape proofs, their display credits and versioned AI grid bests. No player grid records, sessions, issues or moderation data cross into the worker. Keep the file private because shape credits can include names. Publish accepts verified AI improvements and credits computer-generated subgraphs to `computer`. Use a trusted worker. Replay verification establishes the rank, while the operator vouches for which model ran.
 
-Both directions preserve better destination records. Each transfer checks candidate proofs and commits the destination transaction together. A failed transfer can leave an initialized empty file. Investigate failure, preview again and retry. A concurrent improvement can change the preview count. Check that the next preview is empty. There is no background mirroring or deletion propagation. Back up unpublished worker discoveries before replacing a file.
+Both directions preserve better destination records. Each transfer checks candidate proofs and commits the destination transaction together. A failed transfer can leave an initialized empty file. Investigate failure, preview again and retry. A concurrent improvement can change the preview count. Check that the next preview is empty. There is no background mirroring or deletion propagation. For a large publish, pause website score writes during the transfer to avoid competing locks across many boards. Back up unpublished worker discoveries before replacing a file.
 
 ## One-time launch
 
