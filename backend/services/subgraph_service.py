@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import select
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from backend.models import SubgraphDictionary
@@ -42,34 +43,56 @@ def store_shapes(db: Session, discoveries: dict[str, dict], name: str) -> None:
     """Check all submitted discoveries. Keep the first verified proof at the lowest rank."""
     if not discoveries:
         return
+    candidates = {}
+    for key in sorted(discoveries):
+        data = discoveries[key]
+        geometry, rank, cuts = data["shape_str"], data["rank"], data["sequence"]
+        candidates[key] = dict(
+            hash=key,
+            shape_str=geometry,
+            best_rank=rank,
+            best_cut_sequence=cuts,
+            is_optimal=checked_shape(key, geometry, rank, cuts),
+            discovered_by=data.get("contributor", name),
+        )
+
+    # A row lock cannot lock a shape that does not exist yet. Insert candidate
+    # proofs in hash order and let the unique key arbitrate concurrent first
+    # discoveries. Then lock the resulting rows and compare verified evidence.
+    # PostgreSQL waits for competing inserts here without aborting the transaction.
+    known = set(
+        db.scalars(select(SubgraphDictionary.hash).where(SubgraphDictionary.hash.in_(candidates)))
+    )
+    missing = [row for key, row in candidates.items() if key not in known]
+    inserted = set()
+    if missing:
+        dialect = sqlite if db.get_bind().dialect.name == "sqlite" else postgresql
+        statement = (
+            dialect.insert(SubgraphDictionary)
+            .on_conflict_do_nothing(index_elements=[SubgraphDictionary.hash])
+            .returning(SubgraphDictionary.hash)
+        )
+        inserted = set(db.scalars(statement, missing, execution_options={"render_nulls": True}))
+
     current = {
         r.hash: r
         for r in db.scalars(
             select(SubgraphDictionary)
-            .where(SubgraphDictionary.hash.in_(discoveries.keys()))
+            .where(SubgraphDictionary.hash.in_(candidates))
             .order_by(SubgraphDictionary.hash)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
     }
-    for key in sorted(discoveries):
-        data = discoveries[key]
-        geometry, rank, cuts = data["shape_str"], data["rank"], data["sequence"]
-        contributor = data.get("contributor", name)
-        optimal = checked_shape(key, geometry, rank, cuts)
-        row = current.get(key)
-        if row is None:
-            db.add(
-                SubgraphDictionary(
-                    hash=key,
-                    shape_str=geometry,
-                    best_rank=rank,
-                    best_cut_sequence=cuts,
-                    is_optimal=optimal,
-                    discovered_by=contributor,
-                )
-            )
+    for key, candidate in candidates.items():
+        if key in inserted:
             continue
+        row = current[key]
+        geometry, rank, cuts = (
+            candidate["shape_str"],
+            candidate["best_rank"],
+            candidate["best_cut_sequence"],
+        )
         if row.shape_str not in (None, geometry):
             raise ValueError("Stored geometry does not match the requested shape")
         if row.best_rank <= rank:
@@ -78,10 +101,10 @@ def store_shapes(db: Session, discoveries: dict[str, dict], name: str) -> None:
                 row.is_optimal = stored.proves_optimum
                 continue
         if rank != row.best_rank:
-            row.discovered_by = contributor
+            row.discovered_by = candidate["discovered_by"]
         row.shape_str = geometry
         row.best_rank = rank
-        row.is_optimal = optimal
+        row.is_optimal = candidate["is_optimal"]
         row.best_cut_sequence = cuts
         row.last_updated = datetime.now(timezone.utc)
     db.flush()

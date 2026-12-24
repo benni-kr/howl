@@ -1,7 +1,7 @@
 """Race real writer sessions against a disposable database, never the configured app DB."""
 
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, local
 
 import pytest
 from sqlalchemy import select
@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from backend.models import SubgraphDictionary, VerifiedRun
 from backend.routes.game import submit_solution
+from backend.run_record import begin_write
 from backend.schemas import SolutionCreate
 from backend.services.identity import Actor
 from backend.services.subgraph_service import checked_shape, store_shapes
@@ -48,6 +49,43 @@ def test_simultaneous_first_writes_and_retries(database, separate):
         assert checked_shape(KEY, row.shape_str, row.best_rank, row.best_cut_sequence)
         for run in runs:
             verify_submission(run.m, run.n, run.cut_sequence, claimed_score=run.rank)
+
+
+def test_concurrent_first_shape_discoveries_need_no_retry(database, monkeypatch):
+    """Competing valid proofs reconcile inside the caller's original transaction."""
+    start = Barrier(6)
+    if database.dialect.name == "postgresql":
+        from backend.services import subgraph_service
+
+        validation = Barrier(6)
+        thread = local()
+
+        def synchronized_check(*args):
+            if not getattr(thread, "ready", False):
+                thread.ready = True
+                validation.wait(timeout=15)
+            return checked_shape(*args)
+
+        # Force every writer to reach its first proof check before any can insert.
+        # The old select-then-insert path had already read the same missing rows.
+        monkeypatch.setattr(subgraph_service, "checked_shape", synchronized_check)
+
+    def discover(i):
+        rank = 2 + i % 2
+        result = verify_submission(3, 1, MOVES[rank], claimed_score=rank)
+        with Session(database) as db, db.begin():
+            start.wait(timeout=15)
+            begin_write(db)
+            store_shapes(db, result.discoveries, f"Player{i}")
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(discover, range(6)))
+    with Session(database) as db:
+        row = db.get_one(SubgraphDictionary, KEY)
+        assert row.best_rank == 2 and row.is_optimal
+        assert row.discovered_by in {"Player0", "Player2", "Player4"}
+        assert sorted(db.scalars(select(SubgraphDictionary.best_rank))) == [2, 2]
+        assert checked_shape(KEY, row.shape_str, row.best_rank, row.best_cut_sequence)
 
 
 def test_unproven_lower_number_is_replaced_by_a_checked_witness(database):

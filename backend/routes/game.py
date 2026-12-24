@@ -68,8 +68,9 @@ def submit_solution(
         fork.prefix_steps if fork else 0,
     )
 
-    # Lock before comparing scores. Concurrent inserts on PostgreSQL can
-    # still meet a unique constraint, so retry the entire transaction once.
+    # Shape insertion reconciles concurrent discoveries inside the transaction.
+    # Concurrent first grid bests can still meet the personal best constraint,
+    # so retry the entire transaction once.
     for attempt in range(2):
         try:
             begin_write(db)
