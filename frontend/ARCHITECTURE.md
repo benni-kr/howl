@@ -158,6 +158,8 @@ During development, React 18's Strict Mode intentionally double-fires `useEffect
 
 ### Decomposing GamePage
 
+The [Phase 2 lifecycle notes](../docs/PHASE_2.md#cut-lifecycle) define which code owns a pending cut animation and how it settles or cancels on navigation and board replacement. The leaderboard keeps loading, error and result state scoped to each current request (matrix, top solvers or individual grid); a completed older request cannot replace the data for a new view.
+
 The top-level `GamePage` layout was flattened by extracting heavy logic into sub-components:
 
 - **`useCutExecution`**: A custom React Hook that abstracts the complex `executeCutLocal` logic and dispatches the resulting board fragments into Redux.

@@ -149,6 +149,8 @@ See the [integrity report](INTEGRITY.md) for reproduction commands, results and 
 
 ### Make the game reliable and the code easier to change
 
+Track concrete fixes, regression cases and remaining work in the [Phase 2 log](PHASE_2.md).
+
 Use the same cycle for each journey. Observe it, reduce a failure to a repeatable case, write the failing test, fix the smallest responsible unit and replay the entire journey. Prioritize lost work and incorrect results, then blocked interactions, confusing behavior and cosmetic issues. Allow urgent fixes in any phase.
 
 #### 2.1 · Exercise full player journeys
