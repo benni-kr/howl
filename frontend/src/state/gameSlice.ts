@@ -132,25 +132,41 @@ const pullNextGraph = (state: GameState) => {
   }
 };
 
-/** Shared helper to safely extract a graph from its array/slot. */
-const removeGraphFromLocation = (
-  state: GameState,
-  location: "active" | "banked" | "recent",
-  index?: number,
-): Graph | null => {
-  let targetGraph: Graph | null = null;
-  if (location === "active" && state.activeGraph) {
-    targetGraph = state.activeGraph;
-    state.activeGraph = null;
-  } else if (location === "banked" && index !== undefined) {
-    targetGraph = state.bankedGraphs[index];
-    state.bankedGraphs.splice(index, 1);
-  } else if (location === "recent" && index !== undefined) {
-    targetGraph = state.recentCutGraphs[index];
-    state.recentCutGraphs.splice(index, 1);
+export type PieceTarget =
+  | { location: "active"; index?: never }
+  | { location: "banked" | "recent"; index: number };
+export type SolveTarget = PieceTarget & { optimalRank: number; proof: SavedCuts };
+export type CopyTarget = PieceTarget & { image: ImageCells };
+
+function graphAt(state: GameState, target: PieceTarget): Graph | null {
+  if (target.location === "active") return target.index === undefined ? state.activeGraph : null;
+  if (!Number.isInteger(target.index) || target.index < 0) return null;
+  if (target.location === "recent") return state.recentCutGraphs[target.index] ?? null;
+  if (target.location === "banked") return state.bankedGraphs[target.index] ?? null;
+  return null;
+}
+
+/** Resolve the complete batch against the original board, before any mutation. */
+function resolveTargets<T extends PieceTarget>(state: GameState, targets: T[]) {
+  if (!targets.length) return null;
+  const seen = new Set<Graph>();
+  const resolved: { target: T; graph: Graph }[] = [];
+  for (const target of targets) {
+    const graph = graphAt(state, target);
+    if (!graph || seen.has(graph)) return null;
+    seen.add(graph);
+    resolved.push({ target, graph });
   }
-  return targetGraph;
-};
+  return resolved;
+}
+
+function removeGraphs(state: GameState, graphs: Graph[]) {
+  const removed = new Set(graphs);
+  if (state.activeGraph && removed.has(state.activeGraph)) state.activeGraph = null;
+  state.recentCutGraphs = state.recentCutGraphs.filter((graph) => !removed.has(graph));
+  state.bankedGraphs = state.bankedGraphs.filter((graph) => !removed.has(graph));
+  pullNextGraph(state);
+}
 
 const initialState: GameState = {
   activeGraph: buildGridGraph(5, 5),
@@ -236,47 +252,36 @@ const gameSlice = createSlice({
         ? [state.activeGraph, ...state.recentCutGraphs]
         : [...state.recentCutGraphs];
 
-      if (index >= 0 && index < allOptions.length) {
-        state.activeGraph = allOptions[index];
-        allOptions.forEach((g, i) => {
-          if (i !== index) {
-            state.bankedGraphs.push(g);
-          }
-        });
-      }
+      if (
+        !state.recentCutGraphs.length ||
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= allOptions.length
+      )
+        return;
+
+      state.activeGraph = allOptions[index];
+      state.bankedGraphs.push(...allOptions.filter((_, i) => i !== index));
       state.recentCutGraphs = [];
     },
-    /**
-     * Swap the active graph with a banked or recent graph.
-     *
-     * Used by the sidebar to let the player switch which piece they're cutting.
-     * The old active goes to banked; the target is removed from its source.
-     */
+    /** Swap only with a banked piece after split-view selection is settled. */
     switchActiveGraph(state, action: PayloadAction<number>) {
       const index = action.payload;
-      let targetGraph: Graph | null = null;
+      if (
+        state.recentCutGraphs.length ||
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= state.bankedGraphs.length
+      )
+        return;
 
-      if (index < state.recentCutGraphs.length) {
-        targetGraph = state.recentCutGraphs[index];
-        if (state.activeGraph) {
-          state.bankedGraphs.push(state.activeGraph);
-        }
-        state.recentCutGraphs.splice(index, 1);
+      const target = state.bankedGraphs[index];
+      if (state.activeGraph) {
+        state.bankedGraphs[index] = state.activeGraph;
       } else {
-        const bankedIndex = index - state.recentCutGraphs.length;
-        if (bankedIndex >= 0 && bankedIndex < state.bankedGraphs.length) {
-          targetGraph = state.bankedGraphs[bankedIndex];
-          if (state.activeGraph) {
-            state.bankedGraphs[bankedIndex] = state.activeGraph;
-          } else {
-            state.bankedGraphs.splice(bankedIndex, 1);
-          }
-        }
+        state.bankedGraphs.splice(index, 1);
       }
-
-      if (targetGraph) {
-        state.activeGraph = targetGraph;
-      }
+      state.activeGraph = target;
     },
     /**
      * Undo the most recent action (cut or vaporize).
@@ -362,87 +367,68 @@ const gameSlice = createSlice({
     pullFromBankIfNeeded(state) {
       pullNextGraph(state);
     },
-    /**
-     * Vaporize multiple graphs simultaneously.
-     *
-     * Gathers all provided targets, removes them from active/recent/banked,
-     * adds individual vaporize events to cutsApplied, and updates maxRank.
-     * Processes indices in descending order to prevent shifting issues.
-     */
-    autoSolveMultipleGraphs(
-      state,
-      action: PayloadAction<{
-        targets: {
-          location: "active" | "banked" | "recent";
-          index?: number;
-          optimalRank: number;
-          proof: SavedCuts;
-        }[];
-      }>,
-    ) {
-      const { targets } = action.payload;
-      if (targets.length === 0) return;
+    /** Vaporize a complete batch as one undoable action. */
+    autoSolveMultipleGraphs(state, action: PayloadAction<{ targets: SolveTarget[] }>) {
+      const resolved = resolveTargets(state, action.payload.targets);
+      if (
+        !resolved ||
+        resolved.some(
+          ({ graph, target }) =>
+            !Number.isInteger(target.optimalRank) ||
+            target.optimalRank < 1 ||
+            target.optimalRank > graph.vertices.length ||
+            !Array.isArray(target.proof) ||
+            (graph.vertices.length > 1 && target.proof.length === 0),
+        )
+      )
+        return;
 
       pushHistory(state);
-
-      // Sort targets: we must process removals from arrays in descending index order
-      // to avoid index shifting.
-      const sortedTargets = [...targets].sort((a, b) => {
-        const indexA = a.index ?? -1;
-        const indexB = b.index ?? -1;
-        return indexB - indexA;
-      });
-
-      for (const target of sortedTargets) {
-        const targetGraph = removeGraphFromLocation(state, target.location, target.index);
-
-        if (targetGraph) {
-          state.maxRank = Math.max(state.maxRank, targetGraph.baseRank + target.optimalRank);
-          state.cutsApplied.push({
-            type: "vaporize",
-            vertices: [...targetGraph.vertices],
-            optimal_rank: target.optimalRank,
-            proof: target.proof,
-          });
-        }
+      for (const { graph, target } of resolved) {
+        state.maxRank = Math.max(state.maxRank, graph.baseRank + target.optimalRank);
+        state.cutsApplied.push({
+          type: "vaporize",
+          vertices: [...graph.vertices],
+          optimal_rank: target.optimalRank,
+          proof: target.proof,
+        });
       }
-
-      pullNextGraph(state);
+      removeGraphs(
+        state,
+        resolved.map(({ graph }) => graph),
+      );
     },
     ignoreMultipleGraphs(
       state,
-      action: PayloadAction<{
-        targets: { location: "active" | "banked" | "recent"; index?: number; image: ImageCells }[];
-        actionType?: "ignore" | "subgraph";
-      }>,
+      action: PayloadAction<{ targets: CopyTarget[]; actionType?: "ignore" | "subgraph" }>,
     ) {
       const { targets, actionType = "ignore" } = action.payload;
-      if (targets.length === 0) return;
+      const resolved = resolveTargets(state, targets);
+      if (
+        !resolved ||
+        resolved.some(
+          ({ graph, target }) =>
+            !Array.isArray(target.image) || target.image.length !== graph.vertices.length,
+        )
+      )
+        return;
 
       pushHistory(state);
-
-      const sortedTargets = [...targets].sort((a, b) => {
-        const indexA = a.index ?? -1;
-        const indexB = b.index ?? -1;
-        return indexB - indexA;
-      });
-
-      // Remove by index, then record subsets smallest first. Their larger
-      // representatives are still live when the verifier sees each step.
-      const copies: CutHistoryAction[] = [];
-      for (const target of sortedTargets) {
-        const targetGraph = removeGraphFromLocation(state, target.location, target.index);
-        if (targetGraph) {
-          copies.push({
-            type: actionType,
-            vertices: [...targetGraph.vertices],
-            image: target.image,
-          });
-        }
+      // Record subsets smallest first. Their larger representatives are still
+      // live when the verifier sees each step.
+      for (const { graph, target } of resolved.sort(
+        (a, b) => a.graph.vertices.length - b.graph.vertices.length,
+      )) {
+        state.cutsApplied.push({
+          type: actionType,
+          vertices: [...graph.vertices],
+          image: target.image,
+        });
       }
-      state.cutsApplied.push(...copies.sort((a, b) => a.vertices.length - b.vertices.length));
-
-      pullNextGraph(state);
+      removeGraphs(
+        state,
+        resolved.map(({ graph }) => graph),
+      );
     },
     /**
      * Completely overwrite the game state. Used for forking a replay.

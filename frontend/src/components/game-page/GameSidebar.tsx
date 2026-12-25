@@ -1,9 +1,8 @@
 import React from "react";
 import "./GameSidebar.css";
 import { Link } from "react-router-dom";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { RootState } from "../../state/store";
-import { switchActiveGraph } from "../../state/gameSlice";
 import { selectActivePalette } from "../../state/settingsSlice";
 import { MiniGraphPreview } from "./MiniGraphPreview";
 import { GameStats } from "./GameStats";
@@ -15,6 +14,7 @@ interface GameSidebarProps {
   topScore: { rank: number } | null;
   isExecuting: boolean;
   splitView: boolean;
+  onSwitchGraph: (index: number) => void;
 }
 
 export const GameSidebar: React.FC<GameSidebarProps> = ({
@@ -22,9 +22,9 @@ export const GameSidebar: React.FC<GameSidebarProps> = ({
   topScore,
   isExecuting,
   splitView,
+  onSwitchGraph,
 }) => {
-  const dispatch = useDispatch();
-  const { gridSize, bankedGraphs, recentCutGraphs } = useSelector((state: RootState) => state.game);
+  const { gridSize, bankedGraphs } = useSelector((state: RootState) => state.game);
   const settings = useSelector((state: RootState) => state.settings);
   const activePalette = selectActivePalette({ settings });
 
@@ -85,9 +85,7 @@ export const GameSidebar: React.FC<GameSidebarProps> = ({
                 key={`banked-${index}`}
                 graph={graph}
                 palette={activePalette}
-                onClick={() => {
-                  dispatch(switchActiveGraph(index + recentCutGraphs.length));
-                }}
+                onClick={() => onSwitchGraph(index)}
                 disabled={isExecuting || splitView}
               />
             ))}
