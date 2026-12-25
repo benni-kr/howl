@@ -33,13 +33,38 @@ import PixiVisualizer from "../src/components/game-page/PixiVisualizer";
 import "../src/styles/styles.css";
 
 let submissions = 0;
+type ShapeQuery = { index: number; vertices: Vertex[] };
+type ShapeRequest = { graphs: ShapeQuery[]; resolve: (response: Response) => void };
+const shapeRequests: ShapeRequest[] = [];
+let holdShapes = false;
+function shapeResponse(graphs: ShapeQuery[], proven: (graph: ShapeQuery) => boolean) {
+  // Path fixtures only. A middle cut on a three-cell path is rank 2;
+  // endpoint cuts are a valid (not necessarily optimal) proof for longer paths.
+  return Response.json({
+    results: graphs
+      .map((graph) => {
+        const found = proven(graph);
+        const short = graph.vertices.length === 3;
+        const cuts = short ? [graph.vertices[1]] : graph.vertices.slice(0, -1);
+        return {
+          index: graph.index,
+          hash: "path-" + graph.vertices.length,
+          found,
+          best_rank: found ? (short ? 2 : graph.vertices.length) : null,
+          is_optimal: found && short,
+          proof: found ? cuts.map(({ x, y }) => ({ t: "c", v: [[x, y]] })) : null,
+        };
+      })
+      .reverse(),
+  });
+}
 const leaderboardRequests: {
   url: string;
   resolve: (response: Response) => void;
   reject: (error: Error) => void;
 }[] = [];
 const singleton = { m: 1, n: 1, rank: 1, solver_name: "Fixture", cut_sequence: [] };
-window.fetch = async (input) => {
+window.fetch = async (input, init) => {
   const url = String(input);
   if (url.includes("/leaderboard/")) {
     return new Promise((resolve, reject) => leaderboardRequests.push({ url, resolve, reject }));
@@ -56,7 +81,11 @@ window.fetch = async (input) => {
       cut_sequence: [{ t: "c", v: [[0, 1]] }],
     });
   }
-  if (url.endsWith("/check_shapes")) return Response.json({ results: [] });
+  if (url.endsWith("/check_shapes")) {
+    if (!holdShapes) return Response.json({ results: [] });
+    const graphs: ShapeQuery[] = JSON.parse(String(init?.body)).subgraphs;
+    return new Promise((resolve) => shapeRequests.push({ graphs, resolve }));
+  }
   if (url.endsWith("/submit_solution")) {
     submissions++;
     return Response.json({
@@ -68,7 +97,16 @@ window.fetch = async (input) => {
   }
   return Response.json(submissions && url.endsWith("/solution/1/1") ? singleton : null);
 };
-for (const key of ["hasSeenShiftClick", "hasSeenZoomPan"]) store.dispatch(markAsSeen(key));
+for (const key of [
+  "hasSeenShiftClick",
+  "hasSeenZoomPan",
+  "hasSeenCanvasSelect",
+  "hasSeenBankedGraph",
+  "hasSeenVaporize",
+  "hasSeenAbacus",
+  "hasSeenSubgraph",
+])
+  store.dispatch(markAsSeen(key));
 const result = document.querySelector("output")!;
 result.style.cssText =
   "position:fixed;bottom:0;left:0;background:#111;color:white;z-index:3000;font:14px monospace";
@@ -494,6 +532,231 @@ async function checkCutReset() {
   store.dispatch(initializeGame({ m: 5, n: 5 }));
 }
 
+// Exercise the real game page and its native renderer handlers, without
+// depending on the camera's animation progress to locate a particular tile.
+function tapGameTile(key: string) {
+  const engine = observed.current!;
+  const pointer = new FederatedPointerEvent(new EventBoundary(engine.stage));
+  pointer.pointerId = 19;
+  pointer.global.set(10, 10);
+  pointer.metaKey = false;
+  pointer.ctrlKey = false;
+  pointer.shiftKey = false;
+  engine.nodes.get(key)!.graphics.emit("pointerdown", pointer);
+  window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 19 }));
+}
+
+const batchButton = (text: string) =>
+  Array.from(document.querySelectorAll<HTMLButtonElement>(".batch-action-bar button")).find(
+    (button) => button.textContent?.includes(text),
+  );
+
+async function checkGameplayHints() {
+  const board = () => store.getState().game;
+  const wands = () => observed.current?.wandContainer.children.length ?? 0;
+  holdShapes = true;
+
+  // Return all pending requests for a settled board. The cut may request
+  // before and after the animation's singleton retirement.
+  async function takeSplitRequests() {
+    await waitFor(
+      () =>
+        shapeRequests.some(
+          ({ graphs }) => graphs.length === 2 && graphs.every((g) => g.vertices.length === 3),
+        ),
+      "fresh split-hint request",
+    );
+    await delay(120);
+    const requests = shapeRequests.splice(0);
+    const matching: ShapeRequest[] = [];
+    for (const request of requests) {
+      if (request.graphs.length === 2 && request.graphs.every((g) => g.vertices.length === 3))
+        matching.push(request);
+      else request.resolve(Response.json({ results: [] }));
+    }
+    return matching;
+  }
+
+  async function startSplit(beforeCut?: () => Promise<void>) {
+    store.dispatch(initializeGame({ m: 1, n: 7 }));
+    await waitFor(
+      () => observed.current?.nodes.size === 7 && observed.current.nodes.has("0,6"),
+      "fresh seven-cell board",
+    );
+    // A hit on an untouched root must not enable an auto-solve.
+    await waitFor(
+      () => shapeRequests.some((r) => r.graphs[0]?.vertices.length === 7),
+      "root lookup",
+    );
+    for (const request of shapeRequests.splice(0)) {
+      request.resolve(shapeResponse(request.graphs, (g) => g.vertices.length === 7));
+    }
+    await beforeCut?.();
+    await delay(100);
+    if (wands() || batchButton("Auto-Solve All")) throw Error("shortcut on untouched root");
+    tapGameTile("0,3");
+    await waitFor(
+      () => !!actionButton("Cut") && !actionButton("Cut").disabled,
+      "path cut selection",
+    );
+    actionButton("Cut").click();
+    await waitFor(
+      () => !!actionButton("Select") && board().recentCutGraphs.length === 1,
+      "settled two-piece split",
+    );
+    return takeSplitRequests();
+  }
+
+  const retired = await startSplit();
+  const replacement = await startSplit(async () => {
+    // Deliver the newest retired response while the replacement root is live.
+    // The following split must actually request its pieces, not reuse that proof.
+    const request = retired.pop()!;
+    request.resolve(shapeResponse(request.graphs, () => true));
+    await delay(100);
+  });
+  // Other retired responses may arrive after the new split has requested hints.
+  for (const request of retired) request.resolve(shapeResponse(request.graphs, () => true));
+  await delay(150);
+  if (wands() || batchButton("Delete Duplicates"))
+    throw Error("retired response affected new board");
+
+  // A dictionary miss still identifies a duplicate. Return the right-hand
+  // proof only, in reverse response order, then swap through the bank.
+  for (const request of replacement) {
+    request.resolve(shapeResponse(request.graphs, (g) => g.vertices[0].y === 4));
+  }
+  await waitFor(
+    () => wands() === 1 && !!batchButton("Delete Duplicates"),
+    "one indexed proof and a duplicate miss",
+  );
+  tapGameTile("0,0");
+  await waitFor(() => !actionButton("Select").disabled, "selected left piece");
+  actionButton("Select").click();
+  await waitFor(
+    () => board().bankedGraphs.length === 1 && !!actionButton("Cut"),
+    "bank other piece",
+  );
+  await waitFor(() => wands() === 0, "miss has no wand");
+  tapGameTile("0,1");
+  await waitFor(() => !actionButton("Cut").disabled, "select cell before swapping");
+  document.querySelector<HTMLButtonElement>(".banked-graph-btn")!.click();
+  await waitFor(
+    () => board().activeGraph?.vertices[0].y === 4 && actionButton("Cut").disabled && wands() === 1,
+    "bank swap clears old selection and restores coordinate-specific proof",
+  );
+  // Duplicate batch must preserve the equal-rank active representative.
+  batchButton("Delete Duplicates")!.click();
+  await waitFor(
+    () => board().cutsApplied.length === 2 && board().bankedGraphs.length === 0,
+    "delete banked duplicate",
+  );
+  if (board().activeGraph?.vertices[0].y !== 4) throw Error("wrong duplicate representative");
+  actionButton("Undo").click();
+  await waitFor(
+    () => board().bankedGraphs.length === 1 && board().cutsApplied.length === 1,
+    "undo duplicate",
+  );
+  actionButton("Redo").click();
+  await waitFor(
+    () => board().bankedGraphs.length === 0 && board().cutsApplied.length === 2,
+    "redo duplicate",
+  );
+
+  // Redo changes the cache scope. Restore the right-hand proof, click the
+  // actual Pixi wand and check the recorded proof coordinates.
+  await waitFor(
+    () => shapeRequests.some(({ graphs }) => graphs.length === 1 && graphs[0].vertices[0].y === 4),
+    "fresh proof lookup after redo",
+  );
+  for (const request of shapeRequests.splice(0)) {
+    request.resolve(
+      shapeResponse(request.graphs, (g) => g.vertices.length === 3 && g.vertices[0].y === 4),
+    );
+  }
+  await waitFor(() => wands() === 1, "single-piece wand after redo");
+  const engine = observed.current!;
+  const pointer = new FederatedPointerEvent(new EventBoundary(engine.stage));
+  pointer.pointerId = 20;
+  engine.wandContainer.children[0].emit("pointerdown", pointer);
+  await waitFor(() => !board().activeGraph && board().maxRank === 3, "single-piece auto-solve");
+  const move = board().cutsApplied[board().cutsApplied.length - 1];
+  if (move?.type !== "vaporize" || move.proof?.[0].v[0][1] !== 5) throw Error("wrong wand proof");
+  actionButton("Undo").click();
+  await waitFor(() => board().activeGraph?.vertices[0].y === 4, "undo single-piece wand");
+
+  // Fresh split: old selection must not survive undo and redo. Both pieces
+  // have verified scores, so Auto-Solve All should actually consume both.
+  const second = await startSplit();
+  for (const request of second) request.resolve(shapeResponse(request.graphs, () => true));
+  await waitFor(() => wands() === 2 && !!batchButton("Auto-Solve All"), "both proofs available");
+  tapGameTile("0,4");
+  await waitFor(() => !actionButton("Select").disabled, "selected right piece");
+  actionButton("Undo").click();
+  await waitFor(
+    () => !!actionButton("Cut") && board().activeGraph?.vertices.length === 7,
+    "undo split",
+  );
+  actionButton("Redo").click();
+  await waitFor(
+    () => !!actionButton("Select") && board().recentCutGraphs.length === 1,
+    "redo split",
+  );
+  if (!actionButton("Select").disabled) throw Error("undo/redo restored stale split selection");
+  for (const request of await takeSplitRequests()) {
+    request.resolve(shapeResponse(request.graphs, () => true));
+  }
+  await waitFor(() => !!batchButton("Auto-Solve All"), "proofs after redo");
+  batchButton("Auto-Solve All")!.click();
+  await waitFor(
+    () => !board().activeGraph && !board().recentCutGraphs.length && board().maxRank === 3,
+    "auto-solve all pieces",
+  );
+  // Undo the batch before the victory submission timer; then reset the game
+  // so this synthetic case cannot modify the singleton submission test.
+  actionButton("Undo").click();
+  await waitFor(
+    () => board().recentCutGraphs.length === 1 && board().cutsApplied.length === 1,
+    "undo complete batch",
+  );
+
+  holdShapes = false;
+  for (const request of shapeRequests.splice(0)) request.resolve(Response.json({ results: [] }));
+  // An unequal path split offers a subset action even without a dictionary
+  // lookup. Verify the actual button consumes just the smaller piece.
+  store.dispatch(initializeGame({ m: 1, n: 6 }));
+  await waitFor(
+    () => observed.current?.nodes.size === 6 && observed.current.nodes.has("0,5"),
+    "six-cell path",
+  );
+  tapGameTile("0,2");
+  await waitFor(
+    () => !!actionButton("Cut") && !actionButton("Cut").disabled,
+    "subset cut selection",
+  );
+  actionButton("Cut").click();
+  await waitFor(
+    () => !!actionButton("Select") && !!batchButton("Delete Subgraphs"),
+    "subset action available",
+  );
+  batchButton("Delete Subgraphs")!.click();
+  await waitFor(
+    () => board().activeGraph?.vertices.length === 3 && board().recentCutGraphs.length === 0,
+    "only smaller subset removed",
+  );
+  actionButton("Undo").click();
+  await waitFor(() => board().recentCutGraphs.length === 1, "undo subset batch");
+  actionButton("Redo").click();
+  await waitFor(
+    () => board().activeGraph?.vertices.length === 3 && board().recentCutGraphs.length === 0,
+    "redo subset batch",
+  );
+  if (submissions !== 1) throw Error("gameplay fixture unexpectedly submitted a run");
+
+  store.dispatch(initializeGame({ m: 5, n: 5 }));
+  assertDocumentFits();
+}
+
 async function play() {
   // Reproduce retirement before the first render of a delayed position tween.
   // A partial kill of a larger set of targets used to leave this tween queued.
@@ -517,6 +780,7 @@ async function play() {
   await checkLeaderboard();
   await checkReplaySizing();
   await checkRenderer();
+  await checkGameplayHints();
   await delay(1100);
   assertDocumentFits();
   const canvas = document.querySelector(".stage-shell canvas")!;
