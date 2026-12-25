@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { store } from "../state/store";
 import {
@@ -14,57 +14,86 @@ export function useCutExecution() {
   const dispatch = useDispatch();
   const [isExecuting, setIsExecuting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const finishOnUnmount = useRef<(() => void) | null>(null);
 
-  const handleCut = async (
+  // Leaving the page must settle an already committed cut. Do not leave an
+  // intermediate board in Redux, and do not update the unmounted component.
+  useEffect(() => () => finishOnUnmount.current?.(), []);
+
+  const handleCut = (
     activeGraph: Graph | null,
     pendingCutSet: Vertex[],
     setPendingCutSet: (set: Vertex[]) => void,
     setSelectedGraphIndex: (val: number | null) => void,
     setResetToken: React.Dispatch<React.SetStateAction<number>>,
   ) => {
-    if (!activeGraph || pendingCutSet.length === 0) return;
+    if (finishOnUnmount.current || !activeGraph || pendingCutSet.length === 0) return;
 
-    setIsExecuting(true);
     setErrorMessage(null);
     try {
       const subgraphs = executeCutLocal(activeGraph, pendingCutSet);
-
-      // PHASE 1: Cut Explosion
-      setPendingCutSet([]);
+      const before = store.getState().game;
       dispatch(applyCutResult({ subgraphs, cutSet: pendingCutSet }));
+      if (before === store.getState().game) return;
 
-      setTimeout(() => {
-        // PHASE 2: 1x1 Subgraph Explosion
-        const stateBeforeRemove = store.getState().game;
-        const has1x1s =
-          stateBeforeRemove.recentCutGraphs.some((g: Graph) => g.vertices.length <= 1) ||
-          (stateBeforeRemove.activeGraph && stateBeforeRemove.activeGraph.vertices.length <= 1);
-        const willReplaceFromBank =
-          stateBeforeRemove.activeGraph &&
-          stateBeforeRemove.activeGraph.vertices.length <= 1 &&
-          stateBeforeRemove.recentCutGraphs.length === 0 &&
-          stateBeforeRemove.bankedGraphs.length > 0;
+      setPendingCutSet([]);
+      setIsExecuting(true);
+      let timer: ReturnType<typeof setTimeout>;
+      let unsubscribe = () => {};
+      let removedSingletons = false;
 
-        dispatch(removeSolvedSubgraphs());
+      const stop = () => {
+        clearTimeout(timer);
+        unsubscribe();
+        finishOnUnmount.current = null;
+      };
 
-        const afterPhase2 = () => {
-          // PHASE 3: Layout Shift & Bank Replacement
-          dispatch(pullFromBankIfNeeded());
-
-          const stateAfter = store.getState().game;
-          if (stateAfter.recentCutGraphs.length > 0) {
+      // Redux replaces the game object on a restart, undo or other board change.
+      // Invalidate this animation immediately, not when its next timer fires.
+      const watchBoard = () => {
+        const expected = store.getState().game;
+        unsubscribe = store.subscribe(() => {
+          if (store.getState().game !== expected) {
+            stop();
             setSelectedGraphIndex(null);
+            setResetToken((value) => value + 1);
+            setIsExecuting(false);
           }
+        });
+      };
 
+      const finish = (mounted: boolean) => {
+        stop();
+        if (!removedSingletons) dispatch(removeSolvedSubgraphs());
+        dispatch(pullFromBankIfNeeded());
+        if (mounted) {
+          setSelectedGraphIndex(null);
           setResetToken((value) => value + 1);
           setIsExecuting(false);
-        };
+        }
+      };
+      finishOnUnmount.current = () => finish(false);
 
-        if (has1x1s) {
-          const delay = willReplaceFromBank ? 1200 : 600;
-          setTimeout(afterPhase2, delay);
+      watchBoard();
+      timer = setTimeout(() => {
+        // Only our own transitions may change the intermediate board.
+        unsubscribe();
+        const { activeGraph, recentCutGraphs, bankedGraphs } = store.getState().game;
+        const hasSingletons =
+          recentCutGraphs.some((graph) => graph.vertices.length === 1) ||
+          activeGraph?.vertices.length === 1;
+        const willReplaceFromBank =
+          activeGraph?.vertices.length === 1 &&
+          recentCutGraphs.length === 0 &&
+          bankedGraphs.length > 0;
+        dispatch(removeSolvedSubgraphs());
+        removedSingletons = true;
+
+        if (hasSingletons) {
+          watchBoard();
+          timer = setTimeout(() => finish(true), willReplaceFromBank ? 1200 : 600);
         } else {
-          afterPhase2();
+          finish(true);
         }
       }, 600);
     } catch (err) {

@@ -246,6 +246,39 @@ async function selectCenterAndCut() {
   await waitFor(() => store.getState().game.cutsApplied.length === 1, "cut applied");
 }
 
+async function checkCutReset() {
+  const game = () => store.getState().game;
+  async function startPath() {
+    store.dispatch(initializeGame({ m: 1, n: 3 }));
+    await delay(1100);
+    await selectCenterAndCut();
+  }
+  // Restart during both animation stages. Neither old timer may write to
+  // the replacement game. Check reference identity, not just the score.
+  for (const afterSingletons of [false, true]) {
+    await startPath();
+    if (afterSingletons) {
+      await waitFor(() => game().activeGraph === null, "singleton removal");
+    }
+    store.dispatch(initializeGame({ m: 5, n: 5 }));
+    const replacement = game();
+    await delay(1300);
+    if (game() !== replacement) throw Error("old cut timer modified a replacement game");
+  }
+
+  // Navigating away during a committed cut must settle it immediately.
+  await startPath();
+  navigate("/leaderboard?view=solvers&solver=humans&square=false");
+  await waitFor(() => !!document.querySelector(".page-content"), "left game");
+  if (game().activeGraph || game().recentCutGraphs.length || game().maxRank !== 2) {
+    throw Error("leaving during a cut did not settle the board");
+  }
+  const finished = game();
+  await delay(700);
+  if (game() !== finished) throw Error("cut timer survived unmount");
+  store.dispatch(initializeGame({ m: 5, n: 5 }));
+}
+
 async function play() {
   // Reproduce retirement before the first render of a delayed position tween.
   // A partial kill of a larger set of targets used to leave this tween queued.
@@ -264,6 +297,7 @@ async function play() {
     "canvas or replay",
   );
   await checkSingleton();
+  await checkCutReset();
   await checkLeaderboard();
   await delay(1100);
   const canvas = document.querySelector(".stage-shell canvas")!;

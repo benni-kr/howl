@@ -155,7 +155,7 @@ const GamePage: React.FC = () => {
     }
   }, [isGameWon, victoryDismissed, isExecuting, isNewGameModalOpen]);
 
-  const handleCut = async () => {
+  const handleCut = () => {
     execCut(activeGraph, pendingCutSet, setPendingCutSet, setSelectedGraphIndex, setResetToken);
   };
 
