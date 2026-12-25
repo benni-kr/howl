@@ -16,8 +16,11 @@ function setSession(session: Session | null) {
   current = session;
   listeners.forEach((listener) => listener());
 }
+export function getSession() {
+  return current;
+}
 export function useSession() {
-  return useSyncExternalStore(subscribe, () => current);
+  return useSyncExternalStore(subscribe, getSession);
 }
 
 export async function apiFetch(input: string, init?: RequestInit) {
