@@ -3,6 +3,7 @@ import type { Graph, CutHistoryAction, SavedCuts, Fork, ShapeHint } from "../sta
 import { API_BASE_URL, apiFetch } from "./session";
 
 export type ShapeResult = {
+  index: number;
   hash: string;
   found: boolean;
   best_rank: number | null;
@@ -16,8 +17,17 @@ export type ShapeResult = {
 export function shapeHint(result: ShapeResult): ShapeHint {
   const { hash, proof, best_rank, is_optimal, discovered_by } = result;
   if (
-    !result.found ||
+    result.found !== true ||
     !Array.isArray(proof) ||
+    !proof.every(
+      (cut) =>
+        cut?.t === "c" &&
+        Array.isArray(cut.v) &&
+        cut.v.length > 0 &&
+        cut.v.every(
+          (cell) => Array.isArray(cell) && cell.length === 2 && cell.every(Number.isInteger),
+        ),
+    ) ||
     best_rank == null ||
     !Number.isInteger(best_rank) ||
     best_rank < 1 ||
@@ -28,7 +38,9 @@ export function shapeHint(result: ShapeResult): ShapeHint {
   return { hash, proof, best_rank, is_optimal: is_optimal === true, discovered_by };
 }
 
-export const checkShapes = async (graphs: Graph[]): Promise<ShapeResult[]> => {
+// Match the API's explicit request indexes, never its response order. An
+// absent, repeated or malformed index is not evidence for any other piece.
+export const checkShapes = async (graphs: Graph[]): Promise<Map<number, ShapeHint>> => {
   try {
     const response = await apiFetch(`${API_BASE_URL}/check_shapes`, {
       method: "POST",
@@ -48,10 +60,31 @@ export const checkShapes = async (graphs: Graph[]): Promise<ShapeResult[]> => {
     }
 
     const data = await response.json();
-    return data.results || [];
+    const hints = new Map<number, ShapeHint>();
+    const seen = new Set<number>();
+    if (!Array.isArray(data?.results)) return hints;
+    for (const result of data.results as ShapeResult[]) {
+      if (!result || !Number.isInteger(result.index) || !graphs[result.index]) continue;
+      const { index, hash } = result;
+      if (seen.has(index)) {
+        hints.delete(index);
+        continue;
+      }
+      seen.add(index);
+      if (typeof hash !== "string" || !hash) continue;
+      const hint = shapeHint(result);
+      const size = graphs[index].vertices.length;
+      hints.set(
+        index,
+        hint.proof && (hint.best_rank > size || (size > 1 && hint.proof.length === 0))
+          ? { hash, is_optimal: false }
+          : hint,
+      );
+    }
+    return hints;
   } catch (error) {
     console.error("checkShapes failed:", error);
-    return [];
+    return new Map();
   }
 };
 

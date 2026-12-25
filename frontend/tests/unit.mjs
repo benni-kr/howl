@@ -6,6 +6,7 @@ import examples from "../../fixtures/replays.json";
 import { signIn, signOut, cleanLink } from "../src/api/session";
 import {
   shapeHint,
+  checkShapes,
   compactSequence,
   decompactSequence,
   submitScore,
@@ -297,12 +298,55 @@ test("a missing shape proof keeps the duplicate key without offering a score", (
   for (const change of [
     { found: false },
     { proof: null },
+    { proof: [{ t: "v", v: [[1, 0]] }] },
+    { proof: [{ t: "c", v: [[1.5, 0]] }] },
     { best_rank: null },
     { best_rank: 999999 },
     { best_rank: 1.2 },
   ]) {
     assert.deepEqual(shapeHint({ ...hit, ...change }), { hash: "path", is_optimal: false });
   }
+});
+
+test("shape lookup matches explicit indexes and rejects ambiguous or unusable rows", async (t) => {
+  const graphs = [3, 4, 5, 6, 7, 8, 9].map((n) => buildGridGraph(n, 1));
+  const result = (index, extra = {}) => ({
+    index,
+    hash: "shape-" + index,
+    found: true,
+    best_rank: 3,
+    is_optimal: true,
+    proof: [{ t: "c", v: [[1, 0]] }],
+    ...extra,
+  });
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "/api/check_shapes");
+    assert.deepEqual(
+      JSON.parse(init.body).subgraphs.map((row) => row.index),
+      [0, 1, 2, 3, 4, 5, 6],
+    );
+    return Response.json({
+      results: [
+        result(6, { proof: [] }),
+        result(3, { found: false }),
+        result(2),
+        result(4, { best_rank: 8 }),
+        result(0),
+        result(2),
+        result(-1),
+        result(8),
+        result(1.5),
+        result(5, { hash: "" }),
+        null,
+      ],
+    });
+  });
+  const hints = await checkShapes(graphs);
+  assert.deepEqual([...hints.keys()].sort(), [0, 3, 4, 6]);
+  assert.equal(hints.get(0).best_rank, 3);
+  assert.deepEqual(hints.get(3), { hash: "shape-3", is_optimal: false });
+  assert.equal(hints.get(4).proof, undefined);
+  assert.equal(hints.get(6).proof, undefined);
 });
 
 test("returning players send just a name to the player endpoint", async (t) => {

@@ -6,10 +6,10 @@ import { store } from "../state/store";
 
 import PixiVisualizer from "../components/game-page/PixiVisualizer";
 import VictoryModal from "../components/game-page/VictoryModal";
-import { shapeHint, fetchTopScore } from "../api/api";
+import { fetchTopScore } from "../api/api";
 
 import { isSubgraphOf } from "../utils/subgraphUtils";
-import { useShapeCache } from "../hooks/useShapeCache";
+import { useShapeHints } from "../hooks/useShapeHints";
 import { useCutExecution } from "../hooks/useCutExecution";
 import { RankPanel } from "../components/game-page/RankPanel";
 import { BatchActionBar } from "../components/game-page/BatchActionBar";
@@ -24,7 +24,7 @@ import {
 } from "../state/gameSlice";
 import { useStageSize } from "../hooks/useStageSize";
 
-import type { Vertex, Graph, ShapeHint } from "../state/gameSlice";
+import type { Vertex, Graph } from "../state/gameSlice";
 import { selectActivePalette } from "../state/settingsSlice";
 import NewGameModal from "../components/game-page/NewGameModal";
 
@@ -65,38 +65,17 @@ const GamePage: React.FC = () => {
     setResetTokenRaw(value);
   }, []);
 
-  const [optimalRanks, setOptimalRanks] = useState<Map<string, ShapeHint>>(new Map());
-
-  const { checkShapesCached, clearCache } = useShapeCache();
-
-  // Poll for optimal ranks when graphs change
-  useEffect(() => {
-    let isMounted = true;
-    const graphsToCheck = [
-      ...(activeGraph ? [activeGraph] : []),
-      ...recentCutGraphs,
-      ...bankedGraphs,
-    ];
-
-    if (graphsToCheck.length > 0) {
-      checkShapesCached(graphsToCheck).then((results) => {
-        if (!isMounted) return;
-        const newRanks = new Map<string, ShapeHint>();
-        results.forEach((res, index) => {
-          if (res.hash) {
-            newRanks.set(getLocalGraphFingerprint(graphsToCheck[index]), shapeHint(res));
-          }
-        });
-        setOptimalRanks(newRanks);
-      });
-    } else {
-      setOptimalRanks(new Map());
-    }
-
-    return () => {
-      isMounted = false;
-    };
-  }, [activeGraph, recentCutGraphs, bankedGraphs, checkShapesCached]);
+  const [recordRevision, setRecordRevision] = useState(0);
+  const refreshRecords = useCallback(() => {
+    setRecordRevision((revision) => revision + 1);
+  }, []);
+  const optimalRanks = useShapeHints(
+    activeGraph,
+    recentCutGraphs,
+    bankedGraphs,
+    gridSize,
+    recordRevision,
+  );
 
   const { isExecuting, errorMessage, handleCut: execCut } = useCutExecution();
   const splitView = recentCutGraphs.length > 0 && !isExecuting;
@@ -129,12 +108,6 @@ const GamePage: React.FC = () => {
     }
     return false;
   }, [activeGraph, recentCutGraphs, cutsApplied.length]);
-
-  const [recordRevision, setRecordRevision] = useState(0);
-  const refreshRecords = useCallback(() => {
-    clearCache();
-    setRecordRevision((revision) => revision + 1);
-  }, [clearCache]);
 
   useEffect(() => {
     let current = true;
