@@ -11,6 +11,7 @@ import {
   TopSolverData,
   GridLeaderboardEntry,
 } from "../api/api";
+import { MAX_GRID_SIDE } from "../utils/gridBoundLookup";
 import { OnboardingTooltip } from "../components/ui/OnboardingTooltip";
 
 // ─── Valid URL values ────────────────────────────────────────────────
@@ -45,6 +46,52 @@ const SOLVER_LABELS: Record<SolverFilter, string> = {
   ai: "Only AI",
 };
 
+// A request belongs to exactly one set of view parameters. The drawer and
+// the background have independent loading/error states.
+function useLeaderboardRequest<T>(load: (() => Promise<T>) | null) {
+  const [result, setResult] = useState<{ load: () => Promise<T>; data: T | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!load) return;
+    let active = true;
+    setResult(null);
+    load().then(
+      (data) => {
+        if (active) setResult({ load, data });
+      },
+      () => {
+        if (active) setResult({ load, data: null });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [load, attempt]);
+
+  const current = load && result?.load === load ? result : null;
+  return {
+    data: current?.data ?? null,
+    loading: load !== null && current === null,
+    error: current !== null && current.data === null,
+    retry: () => {
+      setResult(null);
+      setAttempt((value) => value + 1);
+    },
+  };
+}
+
+function LeaderboardError({ retry }: { retry: () => void }) {
+  return (
+    <div role="alert" style={{ padding: "16px" }}>
+      <p className="muted">Could not load the leaderboard.</p>
+      <button className="btn secondary" onClick={retry}>
+        Retry
+      </button>
+    </div>
+  );
+}
+
 const LeaderboardPage: React.FC = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
@@ -53,8 +100,11 @@ const LeaderboardPage: React.FC = () => {
 
   // ── Derive state from URL ──────────────────────────────────────────
   const isDrillDown = !!(mParam && nParam);
-  const drillM = isDrillDown ? parseInt(mParam, 10) : null;
-  const drillN = isDrillDown ? parseInt(nParam, 10) : null;
+  const drillM = Number(mParam);
+  const drillN = Number(nParam);
+  const validGrid = [drillM, drillN].every(
+    (size) => Number.isInteger(size) && size >= 1 && size <= MAX_GRID_SIDE,
+  );
 
   const rawView = searchParams.get("view");
   const storedView = localStorage.getItem("howl_leaderboard_view") as ViewTab | null;
@@ -95,41 +145,30 @@ const LeaderboardPage: React.FC = () => {
     localStorage.setItem("howl_square_only", String(squareOnly));
   }, [activeTab, matrixMode, solverFilter, squareOnly]);
 
-  // ── Data state (still local — it's server data, not UI state) ─────
-  const [matrixData, setMatrixData] = useState<MatrixCellData[]>([]);
   const [customFormula, setCustomFormula] = useState<string>("rank - m - n");
   const [showDescriptions, setShowDescriptions] = useState(false);
-  const [topSolvers, setTopSolvers] = useState<TopSolverData[]>([]);
-  const [gridData, setGridData] = useState<GridLeaderboardEntry[]>([]);
-  const [loading, setLoading] = useState(true);
   const [playPopup, setPlayPopup] = useState<{ m: number; n: number } | null>(null);
 
-  // ── Data fetching based on URL ────────────────────────────────────
-  useEffect(() => {
-    if (isDrillDown && drillM && drillN) {
-      setLoading(true);
-      fetchGridLeaderboard(drillM, drillN, solverFilter).then((data) => {
-        setGridData(data);
-        setLoading(false);
-      });
-    }
-  }, [isDrillDown, drillM, drillN, solverFilter]);
+  const loadMatrix = useCallback(() => fetchMatrixLeaderboard(solverFilter), [solverFilter]);
+  const loadSolvers = useCallback(
+    () => fetchTopSolvers(squareOnly, solverFilter),
+    [squareOnly, solverFilter],
+  );
+  const loadGrid = useCallback(
+    () => fetchGridLeaderboard(drillM, drillN, solverFilter),
+    [drillM, drillN, solverFilter],
+  );
 
-  useEffect(() => {
-    if (activeTab === "matrix") {
-      setLoading(true);
-      fetchMatrixLeaderboard(solverFilter).then((data) => {
-        setMatrixData(data);
-        setLoading(false);
-      });
-    } else {
-      setLoading(true);
-      fetchTopSolvers(squareOnly, solverFilter).then((data) => {
-        setTopSolvers(data);
-        setLoading(false);
-      });
-    }
-  }, [activeTab, squareOnly, solverFilter]);
+  const matrix = useLeaderboardRequest<MatrixCellData[]>(
+    activeTab === "matrix" ? loadMatrix : null,
+  );
+  const solvers = useLeaderboardRequest<TopSolverData[]>(
+    activeTab === "solvers" ? loadSolvers : null,
+  );
+  const grid = useLeaderboardRequest<GridLeaderboardEntry[]>(validGrid ? loadGrid : null);
+  const matrixData = matrix.data ?? [];
+  const topSolvers = solvers.data ?? [];
+  const gridData = grid.data ?? [];
 
   // ── Navigation helpers ────────────────────────────────────────────
   const setView = useCallback(
@@ -516,7 +555,9 @@ const LeaderboardPage: React.FC = () => {
           <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column" }}>
             {activeTab === "matrix" ? (
               /* ─── Matrix View ─── */
-              loading && matrixData.length === 0 ? (
+              matrix.error ? (
+                <LeaderboardError retry={matrix.retry} />
+              ) : matrix.loading ? (
                 <div style={{ padding: "16px", overflow: "hidden", height: "100%" }}>
                   <table style={{ borderCollapse: "separate", borderSpacing: "2px" }}>
                     <tbody>
@@ -568,7 +609,9 @@ const LeaderboardPage: React.FC = () => {
             ) : (
               /* ─── Top Solvers View ─── */
               <div style={{ padding: "16px", height: "100%", overflowY: "auto" }}>
-                {loading && topSolvers.length === 0 ? (
+                {solvers.error ? (
+                  <LeaderboardError retry={solvers.retry} />
+                ) : solvers.loading ? (
                   <div style={{ display: "grid", gap: "12px" }}>
                     {[...Array(8)].map((_, i) => (
                       <div
@@ -789,7 +832,15 @@ const LeaderboardPage: React.FC = () => {
               boxShadow: isDrillDown ? "-8px 0 32px rgba(0,0,0,0.5)" : "none",
             }}
           >
-            {drillM && drillN && (
+            {isDrillDown && !validGrid && (
+              <div role="alert" style={{ padding: "24px" }}>
+                <p>Invalid grid size.</p>
+                <button className="btn secondary" onClick={handleBack}>
+                  Back to leaderboard
+                </button>
+              </div>
+            )}
+            {validGrid && (
               <div
                 style={{
                   padding: "24px",
@@ -853,7 +904,9 @@ const LeaderboardPage: React.FC = () => {
                     content="⏪ Tip: Click on any run to watch a step-by-step replay of how this score was achieved!"
                   />
 
-                  {loading ? (
+                  {grid.error ? (
+                    <LeaderboardError retry={grid.retry} />
+                  ) : grid.loading ? (
                     <div style={{ width: "100%", overflowX: "auto" }}>
                       <table
                         style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}
