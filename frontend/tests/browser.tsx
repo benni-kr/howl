@@ -1,5 +1,5 @@
 // Self-contained smoke test. All responses are synthetic, even on a connected device.
-import { useEffect } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
 import {
@@ -10,9 +10,17 @@ import {
   useNavigate,
   type NavigateFunction,
 } from "react-router-dom";
-import { Graphics } from "pixi.js";
+import { EventBoundary, FederatedPointerEvent, Graphics } from "pixi.js";
 import gsap from "gsap";
-import { initializeGame } from "../src/state/gameSlice";
+import {
+  initializeGame,
+  getLocalGraphFingerprint,
+  type Graph,
+  type ShapeHint,
+  type Vertex,
+} from "../src/state/gameSlice";
+import { type SettingsState, THEMES } from "../src/state/settingsSlice";
+import { buildGridGraph } from "../src/utils/graphUtils";
 import { store } from "../src/state/store";
 import { markAsSeen } from "../src/state/userPreferencesSlice";
 import { useReplayEngine } from "../src/hooks/useReplayEngine";
@@ -20,7 +28,8 @@ import GamePage from "../src/pages/GamePage";
 import LeaderboardPage from "../src/pages/LeaderboardPage";
 import ReplayPage from "../src/pages/ReplayPage";
 import TopNavBar from "../src/components/layout/TopNavBar";
-import { cancelTileTweens } from "../src/components/game-page/PixiEngine";
+import { cancelTileTweens, PixiEngine } from "../src/components/game-page/PixiEngine";
+import PixiVisualizer from "../src/components/game-page/PixiVisualizer";
 import "../src/styles/styles.css";
 
 let submissions = 0;
@@ -89,6 +98,69 @@ function ReplayProbe() {
   return null;
 }
 
+// Observe the actual renderer without adding test-only fields to production.
+const observed: { current?: PixiEngine } = {};
+let holdNextInit = false;
+let releaseInit: (() => void) | undefined;
+const realInit = PixiEngine.prototype.init;
+PixiEngine.prototype.init = async function (width, height) {
+  const gate = holdNextInit
+    ? new Promise<void>((resolve) => {
+        releaseInit = resolve;
+      })
+    : null;
+  holdNextInit = false;
+  await realInit.call(this, width, height);
+  if (gate) await gate;
+};
+const realSync = PixiEngine.prototype.syncState;
+PixiEngine.prototype.syncState = function (...args) {
+  realSync.apply(this, args);
+  observed.current = this;
+};
+
+type ProbeState = {
+  graph: Graph;
+  settings: SettingsState;
+  hints: Map<string, ShapeHint>;
+  readOnly: boolean;
+};
+const vertical = buildGridGraph(1, 3);
+const horizontal = buildGridGraph(3, 1);
+const initialProbe: ProbeState = {
+  graph: vertical,
+  settings: { ...store.getState().settings, colorId: "green", mode: "dark" },
+  hints: new Map(),
+  readOnly: false,
+};
+let changeProbe: Dispatch<SetStateAction<ProbeState>>;
+let probeSelection: Vertex[] = [];
+const noBank: Graph[] = [];
+
+function RendererProbe() {
+  const [probe, setProbe] = useState(initialProbe);
+  changeProbe = setProbe;
+  return (
+    <div className="renderer-probe">
+      <PixiVisualizer
+        width={Math.min(innerWidth, 400)}
+        height={320}
+        splitView={false}
+        resetToken={0}
+        bankedGraphs={noBank}
+        onPendingCutSetChange={(selection) => {
+          probeSelection = selection;
+        }}
+        settings={probe.settings}
+        overrideState={{ activeGraph: probe.graph, recentCutGraphs: noBank }}
+        optimalRanks={probe.hints}
+        hasCutsApplied={true}
+        readOnly={probe.readOnly}
+      />
+    </div>
+  );
+}
+
 let navigate: NavigateFunction;
 function FixtureApp() {
   const location = useLocation();
@@ -101,6 +173,7 @@ function FixtureApp() {
         <Route path="/leaderboard" element={<LeaderboardPage />} />
         <Route path="/leaderboard/:m/:n" element={<LeaderboardPage />} />
         <Route path="/replay/:m/:n/:solverName" element={<ReplayPage />} />
+        <Route path="/renderer-probe" element={<RendererProbe />} />
       </Routes>
     </div>
   );
@@ -154,6 +227,102 @@ async function checkReplaySizing() {
   assertDocumentFits();
   navigate("/");
   await waitFor(() => !!document.querySelector(".stage-shell canvas"), "return from replay");
+}
+
+async function checkRenderer() {
+  holdNextInit = true;
+  navigate("/renderer-probe");
+  await waitFor(
+    () => !!releaseInit && !!document.querySelector(".renderer-probe canvas"),
+    "paused renderer initialization",
+  );
+  changeProbe((previous) => ({ ...previous, graph: horizontal }));
+  await delay(100);
+  releaseInit!();
+  const isGraph = (graph: Graph) => {
+    const engine = observed.current;
+    return (
+      engine?.container.closest(".renderer-probe") &&
+      engine.nodes.size === graph.vertices.length &&
+      graph.vertices.every(({ x, y }) => engine.nodes.has(`${x},${y}`))
+    );
+  };
+  await waitFor(() => !!isGraph(horizontal), "latest graph after async initialization");
+  const engine = observed.current!;
+  // Same vertex count and different coordinates must not be deduplicated.
+  for (const graph of [vertical, horizontal, vertical]) {
+    changeProbe((previous) => ({ ...previous, graph }));
+    await waitFor(() => !!isGraph(graph), "same-size graph replacement");
+  }
+
+  const green = THEMES.find((theme) => theme.id === "green")!;
+  if (green.dark.tileA !== green.light.tileA) throw Error("palette fixture needs equal tile A");
+  const oddTile = () => engine.nodes.get("0,1")!.color;
+  await waitFor(() => oddTile() === green.dark.tileB, "dark tile");
+  changeProbe((previous) => ({ ...previous, settings: { ...previous.settings, mode: "light" } }));
+  await waitFor(() => oddTile() === green.light.tileB, "same tile-A palette refresh");
+
+  // A dictionary miss and a proven score can have the same number of entries.
+  const key = getLocalGraphFingerprint(vertical);
+  changeProbe((previous) => ({
+    ...previous,
+    hints: new Map([[key, { hash: "path", is_optimal: false }]]),
+  }));
+  await delay(100);
+  if (engine.wandContainer.children.length) throw Error("miss displayed a wand");
+  changeProbe((previous) => ({
+    ...previous,
+    hints: new Map([
+      [
+        key,
+        {
+          hash: "path",
+          is_optimal: true,
+          best_rank: 2,
+          proof: [{ t: "c", v: [[0, 1]] }],
+        },
+      ],
+    ]),
+  }));
+  await waitFor(() => engine.wandContainer.children.length === 1, "same-count proof refresh");
+
+  // Exercise the real Pixi handlers and the native cancellation listener.
+  const centerTile = engine.nodes.get("0,1")!;
+  const pointer = new FederatedPointerEvent(new EventBoundary(engine.stage));
+  pointer.pointerId = 7;
+  pointer.global.set(10, 10);
+  pointer.metaKey = false;
+  pointer.ctrlKey = false;
+  pointer.shiftKey = false;
+  centerTile.graphics.emit("pointerdown", pointer);
+  await waitFor(() => probeSelection.length === 1, "pointer selection");
+  window.dispatchEvent(new PointerEvent("pointercancel", { pointerId: 7 }));
+  engine.nodes.get("0,0")!.graphics.emit("pointerenter", pointer);
+  await delay(100);
+  if (engine._activePointers.size || probeSelection.length !== 1)
+    throw Error("cancelled gesture selected another tile");
+
+  // A new read-only mode must update handlers on existing graphics.
+  changeProbe((previous) => ({ ...previous, readOnly: true }));
+  await delay(100);
+  engine.nodes.get("0,0")!.graphics.emit("pointerdown", pointer);
+  await delay(100);
+  if (probeSelection.length !== 1) throw Error("read-only board accepted selection");
+  window.dispatchEvent(new Event("blur"));
+  if (engine._activePointers.size) throw Error("blur left pointer state behind");
+
+  // Destroying one renderer must not cancel an unrelated GSAP animation.
+  const other = { x: 0 };
+  const tween = gsap.to(other, { x: 1, delay: 10 });
+  navigate("/");
+  await waitFor(() => engine.isDestroyed, "renderer unmount");
+  if (!gsap.getTweensOf(other).includes(tween))
+    throw Error("renderer destroyed unrelated animation");
+  tween.kill();
+  await waitFor(
+    () => !!document.querySelector(".stage-shell canvas"),
+    "return from renderer probe",
+  );
 }
 
 async function checkSingleton() {
@@ -347,6 +516,7 @@ async function play() {
   await checkCutReset();
   await checkLeaderboard();
   await checkReplaySizing();
+  await checkRenderer();
   await delay(1100);
   assertDocumentFits();
   const canvas = document.querySelector(".stage-shell canvas")!;

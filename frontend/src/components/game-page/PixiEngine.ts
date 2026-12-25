@@ -23,6 +23,41 @@ export function cancelTileTweens(graphics: PIXI.Graphics, glowGraphics: PIXI.Gra
   }
 }
 
+type RenderState = {
+  graphs: Graph[];
+  pendingCutSet: Vertex[];
+  splitView: boolean;
+  selectedGraphIndex: number | null;
+  width: number;
+  height: number;
+  bankedGraphs: Graph[];
+  palette: Palette;
+  optimalRanks: Map<string, ShapeHint>;
+  isExecuting: boolean;
+  hasCutsApplied: boolean;
+  readOnly: boolean;
+  vaporizeActionType: "vaporize" | "ignore" | "subgraph" | null;
+  mode: "light" | "dark";
+  showGridIndices: boolean;
+  showCoordinateSystem: boolean;
+  showGridLines: boolean;
+};
+
+function killTweens(targets: object[]) {
+  for (const tween of gsap.getTweensOf(targets)) tween.kill();
+}
+
+function destroyOverlayChildren(container: PIXI.Container) {
+  function stopTree(child: PIXI.Container) {
+    killTweens([child, child.scale]);
+    child.children.forEach(stopTree);
+  }
+  for (const child of container.removeChildren()) {
+    stopTree(child);
+    child.destroy({ children: true });
+  }
+}
+
 export class PixiEngine {
   app: PIXI.Application;
   container: HTMLDivElement;
@@ -50,7 +85,7 @@ export class PixiEngine {
       _drawnSelected: boolean;
       _drawnVaporizeType: string | null;
       _drawnCellSize: number;
-      _drawnPaletteId: number;
+      _drawnPalette: Palette | null;
     }
   >;
   activeEdges: Set<string>;
@@ -71,6 +106,10 @@ export class PixiEngine {
   splitView: boolean = false;
   selectedGraphIndex: number | null = null;
   isDestroyed: boolean = false;
+  private initialized = false;
+  private readonly eventListeners = new AbortController();
+  private readOnly = false;
+  private isExecuting = false;
   palette: Palette | null = null;
   _activeExplosions: number = 0;
   _edgesDirty: boolean = true;
@@ -131,7 +170,9 @@ export class PixiEngine {
       autoDensity: true,
       antialias: true,
     });
+    this.initialized = true;
     if (this.isDestroyed) {
+      this.app.destroy(true, { children: true });
       return;
     }
     this.container.appendChild(this.app.canvas);
@@ -146,6 +187,7 @@ export class PixiEngine {
 
       // Two-finger touch for mobile pan/zoom
       if (this._activePointers.size === 2) {
+        this.onPointerUp?.();
         this._isPanning = true;
         const pts = Array.from(this._activePointers.values());
         this._initialPinchDistance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -155,6 +197,7 @@ export class PixiEngine {
       }
       // Initiate pan on desktop only if cmd/ctrl is held
       else if (e.metaKey || e.ctrlKey) {
+        this.onPointerUp?.();
         this._isPanning = true;
         this._panStart = { x: e.global.x, y: e.global.y };
         this._stageStart = { x: this.stage.position.x, y: this.stage.position.y };
@@ -162,9 +205,8 @@ export class PixiEngine {
     });
 
     this.stage.on("globalpointermove", (e) => {
-      if (this._activePointers.has(e.pointerId)) {
-        this._activePointers.set(e.pointerId, { x: e.global.x, y: e.global.y });
-      }
+      if (!this._activePointers.has(e.pointerId)) return;
+      this._activePointers.set(e.pointerId, { x: e.global.x, y: e.global.y });
 
       if (this._isPanning) {
         if (!this._isManualCamera) {
@@ -214,8 +256,8 @@ export class PixiEngine {
       }
     });
 
-    const pointerUpHandler = (e: PIXI.FederatedPointerEvent) => {
-      this._activePointers.delete(e.pointerId);
+    const pointerUpHandler = (e: { pointerId: number }) => {
+      if (!this._activePointers.delete(e.pointerId)) return;
       if (this._activePointers.size < 2) {
         if (this._isPanning && this._activePointers.size === 1) {
           // If we lift one finger during a pinch, reset pan anchor to the remaining finger to avoid jumping
@@ -231,6 +273,24 @@ export class PixiEngine {
 
     this.stage.on("pointerup", pointerUpHandler);
     this.stage.on("pointerupoutside", pointerUpHandler);
+    const signal = this.eventListeners.signal;
+    // A pointer can be released or cancelled outside Pixi's event tree.
+    window.addEventListener("pointerup", pointerUpHandler, { signal });
+    window.addEventListener(
+      "pointercancel",
+      (event) => {
+        if (this._activePointers.has(event.pointerId)) this.cancelGesture();
+      },
+      { signal },
+    );
+    window.addEventListener("blur", () => this.cancelGesture(), { signal });
+    this.app.canvas.addEventListener(
+      "lostpointercapture",
+      (event) => {
+        if (this._activePointers.has(event.pointerId)) this.cancelGesture();
+      },
+      { signal },
+    );
 
     this.app.canvas.addEventListener(
       "wheel",
@@ -264,15 +324,19 @@ export class PixiEngine {
         this.stage.position.x += point.x - newLocalPoint.x;
         this.stage.position.y += point.y - newLocalPoint.y;
       },
-      { passive: false },
+      { passive: false, signal },
     );
+  }
+
+  cancelGesture() {
+    this._activePointers.clear();
+    this._isPanning = false;
+    this.onPointerUp?.();
   }
 
   resetCamera() {
     this._isManualCamera = false;
     this.onCameraManualOverride?.(false);
-    // Returning true tells the caller we successfully reset state, they should re-sync
-    return true;
   }
 
   resize(width: number, height: number) {
@@ -317,41 +381,30 @@ export class PixiEngine {
     this._edgesDirty = true;
   }
 
-  syncState(
-    graphs: Graph[],
-    pendingCutSet: Vertex[],
-    splitView: boolean,
-    selectedGraphIndex: number | null,
-    width: number,
-    height: number,
-    bankedGraphs: Graph[],
-    palette: Palette,
-    optimalRanks: Map<string, ShapeHint>,
-    onNodePointerDown?: (vertex: Vertex, graphIndex: number, shiftKey: boolean) => void,
-    onNodePointerEnter?: (vertex: Vertex, graphIndex: number) => void,
-    onPointerUp?: () => void,
-    onGraphClick?: (graphIndex: number) => void,
-    onAutoSolve?: (graphIndex: number) => void,
-    onIgnoreDuplicate?: (graphIndex: number) => void,
-    isExecuting: boolean = false,
-    hasCutsApplied: boolean = false,
-    readOnly: boolean = false,
-    onDeepDiveRequest?: (graphIndex: number) => void,
-    vaporizeActionType: "vaporize" | "ignore" | "subgraph" | null = null,
-    showGridIndices: boolean = false,
-    showCoordinateSystem: boolean = false,
-    showGridLines: boolean = false,
-  ) {
+  syncState({
+    graphs,
+    pendingCutSet,
+    splitView,
+    selectedGraphIndex,
+    width,
+    height,
+    bankedGraphs,
+    palette,
+    optimalRanks,
+    isExecuting,
+    hasCutsApplied,
+    readOnly,
+    vaporizeActionType,
+    mode,
+    showGridIndices,
+    showCoordinateSystem,
+    showGridLines,
+  }: RenderState) {
     this.palette = palette;
     this.splitView = splitView;
     this.selectedGraphIndex = selectedGraphIndex;
-    this.onNodePointerDown = onNodePointerDown;
-    this.onNodePointerEnter = onNodePointerEnter;
-    this.onPointerUp = onPointerUp;
-    this.onGraphClick = onGraphClick;
-    this.onAutoSolve = onAutoSolve;
-    this.onIgnoreDuplicate = onIgnoreDuplicate;
-    this.onDeepDiveRequest = onDeepDiveRequest;
+    this.readOnly = readOnly;
+    this.isExecuting = isExecuting;
 
     let totalVertexCount = 0;
     graphs.forEach((g) => (totalVertexCount += g.vertices.length));
@@ -526,6 +579,7 @@ export class PixiEngine {
 
       if (!isExecuting) {
         if (!this._isManualCamera) {
+          killTweens([this.stage.position, this.stage.scale]);
           gsap.to(this.stage.position, {
             x: offsetX,
             y: offsetY,
@@ -544,9 +598,9 @@ export class PixiEngine {
       }
     }
 
-    this.wandContainer.removeChildren();
+    destroyOverlayChildren(this.wandContainer);
     // We pool text objects now, so don't clear textContainer here.
-    this.gridLinesContainer.removeChildren();
+    destroyOverlayChildren(this.gridLinesContainer);
 
     const seenHashes = new Set<string>();
     const usedTextKeys = new Set<string>();
@@ -571,7 +625,7 @@ export class PixiEngine {
       const optRank = optimalRanks.get(meta.graphFingerprint);
 
       if ((showCoordinateSystem || showGridLines) && graphs.length === 1) {
-        const gridColor = document.documentElement.dataset.theme === "light" ? 0x1f2937 : 0xffffff;
+        const gridColor = mode === "light" ? 0x1f2937 : 0xffffff;
         const textScale = Math.max(8, this.cellSize * 0.4) / 32;
         const minXPixel = layout.offsetX;
         const maxXPixel = layout.offsetX + meta.widthCells * this.cellSize;
@@ -817,7 +871,7 @@ export class PixiEngine {
       }
 
       if (showGridIndices && graphs.length === 1 && totalVertexCount <= 2500) {
-        const gridColor = document.documentElement.dataset.theme === "light" ? 0x1f2937 : 0xffffff;
+        const gridColor = mode === "light" ? 0x1f2937 : 0xffffff;
         const textScale = Math.max(5, this.cellSize * 0.25) / 32;
         graph.vertices.forEach((vertex) => {
           const key = `${vertex.x},${vertex.y}`;
@@ -988,7 +1042,7 @@ export class PixiEngine {
             _drawnSelected: !isSelected,
             _drawnVaporizeType: "none",
             _drawnCellSize: -1,
-            _drawnPaletteId: -1,
+            _drawnPalette: null,
           };
           node.graphics.x = targetX;
           node.graphics.y = targetY;
@@ -1019,7 +1073,8 @@ export class PixiEngine {
 
             if (this.isDestroyed) return;
             const currentGraphIndex = node!.graphIndex;
-            if (readOnly) {
+            if (this.isExecuting) return;
+            if (this.readOnly) {
               if (node!.isPendingCut && this.onDeepDiveRequest) {
                 this.onDeepDiveRequest(currentGraphIndex);
               }
@@ -1034,7 +1089,14 @@ export class PixiEngine {
           });
 
           node!.graphics.on("pointerenter", () => {
-            if (readOnly || this.splitView || this.isDestroyed || this._isPanning) return;
+            if (
+              this.readOnly ||
+              this.isExecuting ||
+              this.splitView ||
+              this.isDestroyed ||
+              this._isPanning
+            )
+              return;
             this.onNodePointerEnter?.(vertex, node!.graphIndex);
           });
           this.nodeContainer.addChild(node.graphics);
@@ -1054,6 +1116,7 @@ export class PixiEngine {
         } else {
           node.graphIndex = graphIndex;
           if (!isExecuting) {
+            killTweens([node.graphics, node.glowGraphics]);
             gsap.to([node.graphics, node.glowGraphics], {
               x: targetX,
               y: targetY,
@@ -1066,13 +1129,12 @@ export class PixiEngine {
 
         node.isPendingCut = isPendingCut;
 
-        const paletteId = this.palette?.tileA ?? 0;
         const needsRedraw =
           node._drawnPendingCut !== isPendingCut ||
           node._drawnSelected !== isSelected ||
           node._drawnVaporizeType !== vaporizeActionType ||
           node._drawnCellSize !== this.cellSize ||
-          node._drawnPaletteId !== paletteId;
+          node._drawnPalette !== palette;
 
         if (needsRedraw) {
           drawNode(node, this.cellSize, this.palette, isSelected, vaporizeActionType);
@@ -1080,7 +1142,7 @@ export class PixiEngine {
           node._drawnSelected = isSelected;
           node._drawnVaporizeType = vaporizeActionType;
           node._drawnCellSize = this.cellSize;
-          node._drawnPaletteId = paletteId;
+          node._drawnPalette = palette;
         }
       });
     });
@@ -1099,12 +1161,23 @@ export class PixiEngine {
   }
 
   destroy() {
+    if (this.isDestroyed) return;
     this.isDestroyed = true;
-    gsap.globalTimeline.clear();
-    try {
-      this.app.destroy(true, true);
-    } catch (e) {
-      console.warn("PixiJS destroy error", e);
+    this.eventListeners.abort();
+    this._activePointers.clear();
+    // Only retire resources and animations owned by this renderer.
+    killTweens([this.stage.position, this.stage.scale]);
+    for (const { graphics, glowGraphics } of this.nodes.values()) {
+      cancelTileTweens(graphics, glowGraphics);
+    }
+    for (const graphics of this.dyingGraphics) killTweens([graphics, graphics.scale]);
+    destroyOverlayChildren(this.wandContainer);
+    destroyOverlayChildren(this.gridLinesContainer);
+    if (this.initialized) {
+      this.app.destroy(true, { children: true });
+    } else {
+      // If init is still pending, it will dispose of its application on completion.
+      this.stage.destroy({ children: true });
     }
   }
 }
