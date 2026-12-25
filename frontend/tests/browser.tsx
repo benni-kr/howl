@@ -2,7 +2,14 @@
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
-import { MemoryRouter } from "react-router-dom";
+import {
+  MemoryRouter,
+  Routes,
+  Route,
+  useLocation,
+  useNavigate,
+  type NavigateFunction,
+} from "react-router-dom";
 import { Graphics } from "pixi.js";
 import gsap from "gsap";
 import { initializeGame } from "../src/state/gameSlice";
@@ -10,14 +17,23 @@ import { store } from "../src/state/store";
 import { markAsSeen } from "../src/state/userPreferencesSlice";
 import { useReplayEngine } from "../src/hooks/useReplayEngine";
 import GamePage from "../src/pages/GamePage";
+import LeaderboardPage from "../src/pages/LeaderboardPage";
 import TopNavBar from "../src/components/layout/TopNavBar";
 import { cancelTileTweens } from "../src/components/game-page/PixiEngine";
 import "../src/styles/styles.css";
 
 let submissions = 0;
+const leaderboardRequests: {
+  url: string;
+  resolve: (response: Response) => void;
+  reject: (error: Error) => void;
+}[] = [];
 const singleton = { m: 1, n: 1, rank: 1, solver_name: "Fixture", cut_sequence: [] };
 window.fetch = async (input) => {
   const url = String(input);
+  if (url.includes("/leaderboard/")) {
+    return new Promise((resolve, reject) => leaderboardRequests.push({ url, resolve, reject }));
+  }
   if (url.endsWith("/check_shapes")) return Response.json({ results: [] });
   if (url.endsWith("/submit_solution")) {
     submissions++;
@@ -60,14 +76,27 @@ function ReplayProbe() {
   return null;
 }
 
+let navigate: NavigateFunction;
+function FixtureApp() {
+  const location = useLocation();
+  navigate = useNavigate();
+  return (
+    <div className={location.pathname === "/" ? "app-shell" : "app-shell no-sidebar"}>
+      <TopNavBar alias="Fixture" onEditAlias={() => {}} />
+      <Routes>
+        <Route path="/" element={<GamePage />} />
+        <Route path="/leaderboard" element={<LeaderboardPage />} />
+        <Route path="/leaderboard/:m/:n" element={<LeaderboardPage />} />
+      </Routes>
+    </div>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <Provider store={store}>
     <MemoryRouter>
       <ReplayProbe />
-      <div className="app-shell">
-        <TopNavBar alias="Fixture" onEditAlias={() => {}} />
-        <GamePage />
-      </div>
+      <FixtureApp />
     </MemoryRouter>
   </Provider>,
 );
@@ -112,6 +141,111 @@ async function checkSingleton() {
   store.dispatch(initializeGame({ m: 5, n: 5 }));
 }
 
+async function takeLeaderboardRequest(suffix: string) {
+  await waitFor(() => leaderboardRequests.some((request) => request.url.endsWith(suffix)), suffix);
+  const index = leaderboardRequests.findIndex((request) => request.url.endsWith(suffix));
+  return leaderboardRequests.splice(index, 1)[0];
+}
+
+async function checkLeaderboard() {
+  const text = () => document.querySelector(".page-content")?.textContent ?? "";
+  const drawer = () => document.querySelector(".drawer-overlay")?.textContent ?? "";
+  const solver = (solver_name: string, is_ai: boolean) => ({
+    solver_name,
+    is_ai,
+    first_places: 1,
+    total_grids: 1,
+    position: 1,
+  });
+
+  // Let the older request arrive last, as it can on a slow connection.
+  navigate("/leaderboard?view=solvers&solver=humans&square=false");
+  const humans = await takeLeaderboardRequest("/leaderboard/top_solvers?solver_type=humans");
+  const filter = document.querySelector<HTMLSelectElement>("#solver-filter-select")!;
+  filter.value = "ai";
+  filter.dispatchEvent(new Event("change", { bubbles: true }));
+  const ai = await takeLeaderboardRequest("/leaderboard/top_solvers?solver_type=ai");
+  ai.resolve(Response.json([solver("Fixture AI", true)]));
+  await waitFor(() => text().includes("Fixture AI"), "new filter");
+  humans.resolve(Response.json([solver("Old human result", false)]));
+  await delay(300);
+  if (!text().includes("Fixture AI") || text().includes("Old human result")) {
+    throw Error("stale leaderboard response replaced the current filter");
+  }
+
+  navigate("/leaderboard/2/3?view=matrix&solver=all&mode=min_rank");
+  const matrix = await takeLeaderboardRequest("/leaderboard/matrix");
+  const grid23 = await takeLeaderboardRequest("/leaderboard/grid/2/3?solver_type=all");
+  matrix.resolve(Response.json([]));
+  await delay(300);
+  if (drawer().includes("No records found")) {
+    throw Error("background request ended the drawer's loading state");
+  }
+
+  navigate("/leaderboard/2/4?view=matrix&solver=all&mode=min_rank");
+  const grid24 = await takeLeaderboardRequest("/leaderboard/grid/2/4?solver_type=all");
+  grid24.reject(new Error("Fixture offline"));
+  await waitFor(() => drawer().includes("Could not load the leaderboard"), "drawer error");
+  const retry = Array.from(
+    document.querySelectorAll<HTMLButtonElement>(".drawer-overlay button"),
+  ).find((button) => button.textContent === "Retry")!;
+  retry.click();
+  const retried = await takeLeaderboardRequest("/leaderboard/grid/2/4?solver_type=all");
+  const entry = {
+    run_id: 1,
+    rank_position: 1,
+    solver_name: "Current grid record",
+    achieved_rank: 4,
+    source: "player",
+    created_at: "2026-01-01T00:00:00Z",
+  };
+  retried.resolve(Response.json([entry]));
+  await waitFor(() => drawer().includes(entry.solver_name), "retry result");
+  grid23.resolve(Response.json([{ ...entry, solver_name: "Wrong grid record" }]));
+  await delay(300);
+  if (!drawer().includes(entry.solver_name) || drawer().includes("Wrong grid record")) {
+    throw Error("previous grid response replaced the current records");
+  }
+
+  navigate("/leaderboard/1000000/3?view=matrix&solver=all");
+  await waitFor(() => drawer().includes("Invalid grid size"), "invalid grid route");
+  if (
+    drawer().includes("Play Now") ||
+    leaderboardRequests.some((r) => r.url.includes("/grid/1000000/"))
+  ) {
+    throw Error("invalid grid route can start a game or fetch records");
+  }
+
+  navigate("/");
+  await waitFor(() => !!document.querySelector(".stage-shell canvas"), "return to game");
+}
+
+const actionButton = (name: string) =>
+  Array.from(document.querySelectorAll<HTMLButtonElement>(".action-bar button")).find(
+    (button) => button.textContent?.trim() === name,
+  )!;
+
+async function selectCenterAndCut() {
+  const canvas = document.querySelector(".stage-shell canvas")!;
+  const rect = canvas.getBoundingClientRect();
+  for (const type of ["pointerdown", "pointerup"]) {
+    canvas.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        buttons: type === "pointerdown" ? 1 : 0,
+        clientX: rect.x + rect.width / 2,
+        clientY: rect.y + rect.height / 2,
+      }),
+    );
+  }
+  await waitFor(() => !actionButton("Cut").disabled, "selection");
+  actionButton("Cut").click();
+  await waitFor(() => store.getState().game.cutsApplied.length === 1, "cut applied");
+}
+
 async function play() {
   // Reproduce retirement before the first render of a delayed position tween.
   // A partial kill of a larger set of targets used to leave this tween queued.
@@ -130,38 +264,21 @@ async function play() {
     "canvas or replay",
   );
   await checkSingleton();
+  await checkLeaderboard();
   await delay(1100);
   const canvas = document.querySelector(".stage-shell canvas")!;
   const rect = canvas.getBoundingClientRect();
   if (rect.width < 250 || rect.height < 250) throw Error("board dimensions");
-  const button = (name: string) =>
-    Array.from(document.querySelectorAll<HTMLButtonElement>(".action-bar button")).find(
-      (b) => b.textContent?.trim() === name,
-    )!;
-  // Select the center tile on a fresh 5×5 board.
-  for (const type of ["pointerdown", "pointerup"]) {
-    canvas.dispatchEvent(
-      new PointerEvent(type, {
-        bubbles: true,
-        pointerId: 1,
-        pointerType: "mouse",
-        isPrimary: true,
-        buttons: type === "pointerdown" ? 1 : 0,
-        clientX: rect.x + rect.width / 2,
-        clientY: rect.y + rect.height / 2,
-      }),
-    );
-  }
-  await waitFor(() => !button("Cut").disabled, "selection");
-  button("Cut").click();
-  await waitFor(() => !button("Undo").disabled, "cut");
+  await selectCenterAndCut();
+  await waitFor(() => !actionButton("Undo").disabled, "cut");
   const size = () => store.getState().game.activeGraph?.vertices.length;
   if (size() !== 24) throw Error("cut count");
-  button("Undo").click();
-  await waitFor(() => size() === 25 && !button("Redo").disabled, "undo");
-  button("Redo").click();
+  actionButton("Undo").click();
+  await waitFor(() => size() === 25 && !actionButton("Redo").disabled, "undo");
+  actionButton("Redo").click();
   await waitFor(() => size() === 24, "redo");
   await delay(1200);
+
   if (!result.dataset.status) report("PASS");
 }
 
