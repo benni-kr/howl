@@ -3,15 +3,33 @@ import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
+import { Graphics } from "pixi.js";
+import gsap from "gsap";
+import { initializeGame } from "../src/state/gameSlice";
 import { store } from "../src/state/store";
 import { markAsSeen } from "../src/state/userPreferencesSlice";
 import { useReplayEngine } from "../src/hooks/useReplayEngine";
 import GamePage from "../src/pages/GamePage";
 import TopNavBar from "../src/components/layout/TopNavBar";
+import { cancelTileTweens } from "../src/components/game-page/PixiEngine";
 import "../src/styles/styles.css";
 
-window.fetch = async (input) =>
-  Response.json(String(input).endsWith("/check_shapes") ? { results: [] } : null);
+let submissions = 0;
+const singleton = { m: 1, n: 1, rank: 1, solver_name: "Fixture", cut_sequence: [] };
+window.fetch = async (input) => {
+  const url = String(input);
+  if (url.endsWith("/check_shapes")) return Response.json({ results: [] });
+  if (url.endsWith("/submit_solution")) {
+    submissions++;
+    return Response.json({
+      run_id: 1,
+      updated: true,
+      outcome: "first_solution",
+      solution: singleton,
+    });
+  }
+  return Response.json(submissions && url.endsWith("/solution/1/1") ? singleton : null);
+};
 for (const key of ["hasSeenShiftClick", "hasSeenZoomPan"]) store.dispatch(markAsSeen(key));
 const result = document.querySelector("output")!;
 result.style.cssText =
@@ -26,7 +44,9 @@ function report(status: string) {
   result.dataset.status = status;
   result.textContent = status + " · " + innerWidth + "px · replay " + result.dataset.replay + " ms";
 }
-window.addEventListener("error", (event) => report("Failure " + event.message));
+window.addEventListener("error", (event) =>
+  report("Failure " + (event.error?.stack || event.message)),
+);
 window.addEventListener("unhandledrejection", (event) => report("Failure " + event.reason));
 
 function ReplayProbe() {
@@ -61,11 +81,55 @@ async function waitFor(condition: () => boolean, description: string) {
   throw Error(description);
 }
 
+async function checkSingleton() {
+  const dialog = () => document.querySelector<HTMLElement>(".victory-overlay");
+  const press = (label: string) => {
+    const button = Array.from(document.querySelectorAll("button")).find(
+      (b) =>
+        b.textContent?.trim() === label &&
+        !b.closest("[hidden]") &&
+        (label !== "New Game" || dialog()?.contains(b)),
+    );
+    if (!button) throw Error("missing " + label);
+    button.click();
+  };
+  store.dispatch(initializeGame({ m: 1, n: 1 }));
+  await waitFor(
+    () => dialog()?.textContent?.includes("by Fixture") === true,
+    "record refresh after submission",
+  );
+  await waitFor(
+    () => dialog()?.textContent?.includes("First to solve this grid!") === true,
+    "server-confirmed victory message",
+  );
+  press("New Game");
+  await waitFor(() => !!document.querySelector(".modal-actions"), "new game");
+  press("Cancel");
+  await waitFor(() => !!dialog() && !dialog()?.closest("[hidden]"), "return to victory");
+  press("Review Run");
+  await delay(700);
+  if (dialog() || submissions !== 1) throw Error("singleton victory or submission repeated");
+  store.dispatch(initializeGame({ m: 5, n: 5 }));
+}
+
 async function play() {
+  // Reproduce retirement before the first render of a delayed position tween.
+  // A partial kill of a larger set of targets used to leave this tween queued.
+  const tile = new Graphics();
+  const glow = new Graphics();
+  gsap.to([tile, glow], { x: 10, y: 10, duration: 0.1, delay: 0.2 });
+  gsap.to([tile.scale, glow.scale], { x: 1, duration: 0.1, delay: 0.2 });
+  cancelTileTweens(tile, glow);
+  if (gsap.getTweensOf([tile, glow, tile.scale, glow.scale]).length) {
+    throw Error("retired tile still has queued tweens");
+  }
+  tile.destroy();
+  glow.destroy();
   await waitFor(
     () => !!document.querySelector(".stage-shell canvas") && !!result.dataset.replay,
     "canvas or replay",
   );
+  await checkSingleton();
   await delay(1100);
   const canvas = document.querySelector(".stage-shell canvas")!;
   const rect = canvas.getBoundingClientRect();

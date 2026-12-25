@@ -10,9 +10,8 @@ from __future__ import annotations
 import random
 from typing import Any
 
-from alphawolf.bounds import get_effective_target
-from alphawolf.db.tablebase import query_tablebase
-from core_engine.hashing import generate_canonical_hash
+from alphawolf.bounds import get_effective_target, plausible_score
+from alphawolf.db.tablebase import lookup_shape
 
 
 class CurriculumManager:
@@ -161,17 +160,14 @@ class CurriculumManager:
             db_rec = db_records.get((canon_m, canon_n))
             if db_rec is None:
                 # Query tablebase for canonical rectangle if available
-                can_hash = generate_canonical_hash(
-                    [{"x": x, "y": y} for x in range(canon_m) for y in range(canon_n)]
-                )
-                hit = query_tablebase([can_hash]).get(can_hash)
+                hit = lookup_shape((x, y) for x in range(canon_m) for y in range(canon_n))
                 if hit:
                     db_rec = hit["best_rank"]
 
             target_info = get_effective_target(canon_m, canon_n, db_record=db_rec)
             target_rank = target_info["target_rank"]
 
-            met = rank <= target_rank
+            met = plausible_score(rank, target_info["lower_bound"], target_rank)
             if met:
                 games_met_target += 1
 
@@ -181,6 +177,8 @@ class CurriculumManager:
                     "n": n,
                     "achieved_rank": rank,
                     "target_rank": target_rank,
+                    "bounds_version": target_info["bounds_version"],
+                    "target_source": target_info["source"],
                     "lower_bound": target_info["lower_bound"],
                     "met_target": met,
                 }

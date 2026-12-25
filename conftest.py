@@ -5,8 +5,7 @@ import os
 # Spawned workers inherit these values as well. Fixtures provide each file-backed DB.
 os.environ.update(
     HOWL_LOAD_DOTENV="0",
-    AUTH_SECRET="test-admin",
-    GUEST_SECRET="test-guest",
+    HOWL_ORIGINS="http://localhost:3000,http://127.0.0.1:3000",
     DISCORD_WEBHOOK_URL="",
     DATABASE_URL="sqlite:///:memory:",
     HOWL_TABLEBASE=":memory:",

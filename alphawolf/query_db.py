@@ -14,6 +14,7 @@ if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from alphawolf.db.tablebase import get_db_path
+from tools.verify_evidence import verify_file
 
 
 def print_header(title: str, width: int = 80):
@@ -32,16 +33,18 @@ def run_query():
         print(f"Error: Database not found at {db_path}")
         sys.exit(1)
 
+    # An offline report must pass the same checks as a release candidate.
+    verify_file(Path(db_path))
     conn = sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
     cursor = conn.cursor()
 
     # 1. Fetch grid solutions (including all solvers tied for the best rank)
     cursor.execute("""
-        SELECT g.m, g.n, g.rank AS best_rank, g.solver_name
-        FROM grid_solutions g
+        SELECT DISTINCT g.m, g.n, g.rank AS best_rank, g.actor_id, g.alias, g.role
+        FROM verified_runs g
         JOIN (
             SELECT m, n, MIN(rank) AS min_rank
-            FROM grid_solutions
+            FROM verified_runs
             GROUP BY m, n
         ) best ON g.m = best.m AND g.n = best.n AND g.rank = best.min_rank
         ORDER BY g.m * g.n ASC, g.m ASC, g.n ASC
@@ -65,13 +68,19 @@ def run_query():
     # Map (m, n) -> rank, set(solvers)
     grid_map = {}
     solver_counts = Counter()
-    for m, n, rank, solver in solutions_raw:
+    aliases = {}
+    agents = set()
+    for m, n, rank, solver, alias, role in solutions_raw:
+        aliases[solver] = alias
+        if role == "evaluator":
+            agents.add(solver)
         if (m, n) not in grid_map:
             grid_map[(m, n)] = (rank, [solver])
         else:
             if solver not in grid_map[(m, n)][1]:
                 grid_map[(m, n)][1].append(solver)
-        solver_counts[solver] += 1
+    for _, holders in grid_map.values():
+        solver_counts.update(holders)
 
     total_grids = len(grid_map)
 
@@ -119,21 +128,21 @@ def run_query():
 
     for idx, (solver, count) in enumerate(solver_counts.most_common(15), 1):
         share = (count / total_grids) * 100
-        print(f"  {idx:>2}. {solver:<22} {count:>8}   {share:>6.1f}%")
+        print(f"  {idx:>2}. {aliases[solver]:<22} {count:>8}   {share:>6.1f}%")
 
     # ------------------------------------------------------------------------
     # ALPHAWOLF DISCOVERY HIGHLIGHTS
     # ------------------------------------------------------------------------
     alphawolf_records = []
     for (m, n), (rank, solvers) in grid_map.items():
-        matched = [s for s in solvers if "alphawolf" in s.lower()]
+        matched = [aliases[s] for s in solvers if s in agents]
         if matched:
             alphawolf_records.append((m, n, rank, ", ".join(matched)))
     alphawolf_records.sort(key=lambda x: (x[0] * x[1], max(x[0], x[1])), reverse=True)
 
-    print_section(f"AlphaWolf Records Held ({len(alphawolf_records)} Grids -- Largest First)")
+    print_section(f"Evaluator Records Held ({len(alphawolf_records)} Grids -- Largest First)")
     if alphawolf_records:
-        print(f"  AlphaWolf agents hold the best-known rank on {len(alphawolf_records)} boards:")
+        print(f"  Evaluators hold the best-known rank on {len(alphawolf_records)} boards:")
         formatted_grids = [
             f"{m}x{n} (r={rank} by {solver})" for m, n, rank, solver in alphawolf_records
         ]
@@ -141,7 +150,7 @@ def run_query():
             chunk = formatted_grids[i : i + 3]
             print("    * " + "   ".join(f"{item:<26}" for item in chunk))
     else:
-        print("  No records currently held by AlphaWolf in this database.")
+        print("  No records currently held by evaluators in this database.")
 
 
 if __name__ == "__main__":

@@ -59,16 +59,16 @@ Local checks and the SQLite restore drill passed on 18 December 2026. Browser au
 
 Start with [the problem description](Problem_Description.md), [the replay engine](../core_engine/core_engine/replay_engine.py), [the submission route](../backend/routes/game.py) and [AlphaWolf's tablebase](../alphawolf/db/tablebase.py). Keep the core pure Python. The API and AI can supply evidence and persist results through adapters. Neither needs its own definition of validity.
 
-Review the [proposed scoring rules](SCORING_RULES.md) and [concrete constructions](../tests/test_scoring_rules.py) before changing any write path. The historical replay tests document behavior separately from the proposed acceptance policy.
+Review the [scoring rules](SCORING_RULES.md) and [concrete constructions](../tests/test_scoring_rules.py) before changing a write path. Historical playback tests cover the older policy separately.
 
 #### 1.1 · Write the rules before changing the implementation
 
-- [ ] **One owner for scoring.** Keep replay semantics and evidence validation in the pure Python core. Retire duplicated scoring in `backend/scripts/sanitize_db.py` once the shared verifier supports standalone shapes. API submissions, imports and AlphaWolf writes must agree on valid, incomplete and unsupported histories. Preserve an independent oracle for testing.
+- [x] **One owner for scoring.** The API, AlphaWolf and [history audit](SCORING_RULES.md#whole-snapshot-rehearsal) share the core verifier. The previous duplicate scorer in `sanitize_db.py` has been retired. Keep independent test oracles.
 
-- [ ] Define grid orientation, orthogonal adjacency, connected components, inherited cost, legal cut sets, terminal cases, simultaneous actions and completion. Resolve contradictions in code, documentation and project guidance. For example, cutting every remaining vertex yields a valid but potentially poor ranking if each gets a distinct label. Separately decide whether the game permits that move and how old replays behave.
+- [x] Define grid orientation, orthogonal adjacency, connected components, inherited cost, legal cut sets, terminal cases, simultaneous actions and completion. Resolve contradictions in code, documentation and project guidance. For example, cutting every remaining vertex yields a valid but potentially poor ranking if each gets a distinct label. Separately decide whether the game permits that move and how old replays behave.
 - [x] Distinguish an **achieved score** (constructive upper bound), a **best verified score** (lowest accepted so far), a **proven lower bound**, an **exact rank** and an **AI estimate**. Require a traceable justification for each exact claim. A training target, missing lookup or small numeric value alone cannot prove optimality.
-- [ ] Specify the recurrence for a particular cut tree. An empty remainder contributes 0, a singleton contributes 1, disconnected components combine by maximum, and a cut costs its number of distinct vertices plus the largest child score. For example, a cut of 3 leaving scores 4 and 6 costs 9. Improving 4 to 3 leaves the score at 9. Improving 6 to 5 reduces it to 8. This same example should appear in tests, onboarding and the AlphaWolf benchmark.
-- [ ] Version the rules, action protocol, canonical coordinates and bound sources separately. Define explicit outcomes for incomplete, invalid, valid and unverifiable historical records. Keep compatibility conversion separate from strict validation of new submissions. Replace numeric sentinels such as `999999` at domain boundaries with named results.
+- [x] Specify the recurrence for a particular cut tree. An empty remainder contributes 0, a singleton contributes 1, disconnected components combine by maximum, and a cut costs its number of distinct vertices plus the largest child score. For example, a cut of 3 leaving scores 4 and 6 costs 9. Improving 4 to 3 leaves the score at 9. Improving 6 to 5 reduces it to 8. See the [learner guide](../frontend/src/pages/DocsPage.tsx), [core tests](../tests/test_scoring_rules.py) and [benchmark regression](../alphawolf/tests/test_benchmark_evidence.py).
+- [x] Version the rules, action protocol, canonical coordinates and bound sources separately. Define explicit outcomes for incomplete, invalid, valid and unverifiable historical records. Keep compatibility conversion separate from strict validation of new submissions. Only the offline compatibility scorer retains its historical incomplete sentinel.
 
 #### 1.2 · Build two independent ways to catch mistakes
 
@@ -76,19 +76,17 @@ Review the [proposed scoring rules](SCORING_RULES.md) and [concrete construction
 - [x] Exhaust all 512 subsets of 3×3 and all 65,536 subsets of 4×4 in the regular test run. Compare 3×3 with the independent seed generator.
 - [x] Verify the [tracked seed](SCORING_RULES.md#seed-evidence) for connected rank-2 and rank-3 shapes. Keep runtime lookup evidence separate.
 
-- [ ] **One versioned source for bounds.** Replace the parallel formulas in `alphawolf/bounds.py` and `MatrixView.tsx` with reviewed definitions and generated data for both consumers. Compare all supported rectangles and transposes. Require a reviewed reason for each change.
-- [ ] **Verify the rank-4 prerequisite at runtime.** Require evidence of the loaded seed, exact geometry and singleton treatment before relying on a tablebase miss. Exercise seeded, incomplete and empty tables against the [same witnesses](BACKLOG.md#math-01).
+- [x] **One versioned source for bounds.** Use the [reviewed catalog](GRID_BOUNDS.md) in AlphaWolf and the leaderboard. Check every supported rectangle and transpose and document each change.
+- [x] **Eliminate rank-4 inference from misses.** The [runtime proof](SCORING_RULES.md#small-shape-optimality) checks the construction and rules out ranks 1–3 directly on the same connected cells. Test partial seeds and absent, stale or mismatched records.
 
 1. **Check a proposed ranking at any supported size.** Expand a replay into a certificate, such as a parent for each vertex in an elimination forest. Turn each multi-vertex cut into a deterministic chain above its children. A small independent checker reconstructs the original grid, checks vertex coverage, parents, roots and acyclicity, verifies that each original edge joins an ancestor and descendant, and counts the maximum depth. Compare that depth with the stated score. The checker should have no dependency on replay scoring, the database, or model predictions. See the [PACE treedepth specification](https://pacechallenge.org/2020/td/).
 2. **Check the optimum on small graphs.** Build a deliberately simple exact solver in tests using independent graph representation and exhaustive single-vertex removal with memoization. Review the existing [seed generator](../backend/scripts/seed_generator.py) as a second comparison. Include disconnected and empty shapes. A full 4×4 check including witness replay took about ten seconds locally. Require lower bound ≤ exact rank ≤ verified score. Equality is required for claims of optimality.
 
-**A concrete first regression.** A read-only comparison of [the Python bounds](../alphawolf/bounds.py) and [the matrix formula](../frontend/src/components/leaderboard-page/MatrixView.tsx) found the same weakness in both. Each gives 8 for 4×5 and 7 for 4×6. An independent exhaustive vertex-removal calculation returned 8 for both. A score of 8 on 4×6 would therefore show a gap of 1 despite being optimal.
-
-To reproduce the broader check, enumerate all 5,050 rectangles with `1 ≤ m ≤ n ≤ 100`. For each, compare its raw lower bound with the maximum raw bound of every rectangle contained in it, allowing transposition. **120** have a weaker raw bound in each implementation. This measures missed information. It does not imply 120 incorrect solutions. Check the underlying theorems and their domains before propagating stronger bounds. Record the source, theorem, assumptions and test cases in one versioned catalog. Use the same reviewed data in the UI and training. Start with [Alpert](https://doi.org/10.1016/j.disc.2010.07.022) and [Chen, especially Appendix A](https://arxiv.org/abs/1208.1814).
+**Regression covered.** The previous formula dropped from 8 on 4×5 to 7 on 4×6. The [exact checks](../tests/test_grid_bounds.py) establish 8 for both. [Catalog 1](GRID_BOUNDS.md) raises 120 of the 5,050 rectangle bounds through 100×100 by one level.
 
 #### 1.3 · Enforce the rules on every write path
 
-The current replay code uses the supplied rank for a vaporized component and scores ignored components as zero. The UI makes some eligibility checks. Move the necessary evidence into the shared verifier. Treat the action history as a proposed solution until replay and independent checks succeed.
+The [live action protocol](SCORING_RULES.md#live-action-protocol-v2) requires pinned cuts or a rigid image. Legacy playback alone is insufficient. Every new submission is a proposed construction until the shared verifier checks all cells and edges.
 
 | Operation              | Evidence required before accepting a new result                                                                                                                                                                 |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -98,23 +96,52 @@ The current replay code uses the supplied rank for a vaporized component and sco
 | Subset                 | Check an explicit embedding, restrict the representative's ranking to the target, and account for inherited costs.                                                                                              |
 | Finish, fork or import | Resolve all references, reject circular or missing dependencies, cover every original vertex and reconstruct the final score. Recheck a fork from its original grid.                                            |
 
-- [ ] For the existing ignore shortcut, require the ignored piece's inherited cost to be no higher than its representative's, or compute and charge the actual expanded contribution. Verify the whole dependency chain. A shortcut across banked branches can preserve a root maximum while leaving a local subtree unjustified. Save an intermediate shape only when its own proof stands alone.
-- [ ] Keep local fingerprints for transient client state. For persistence, check canonical geometry as well as the hash. Test all eight symmetries, translations, coordinate ordering, rectangular transposition and inverse replay transforms. Preserve canonical byte compatibility or ship a tested migration.
-- [ ] Expose a single typed verification result to API submissions, AI evaluations, self-play, seed imports and migrations. Validate input structure and resource limits before expensive work. Reject extra, ambiguous, stale and incomplete actions with a step number and useful reason. Keep unverified attempts out of record tables and training targets.
+- [x] For the existing ignore shortcut, require the ignored piece's inherited cost to be no higher than its representative's, or compute and charge the actual expanded contribution. Verify the whole dependency chain. A shortcut across banked branches can preserve a root maximum while leaving a local subtree unjustified. Save an intermediate shape only when its own proof stands alone.
+- [x] Keep local fingerprints for transient client state. For persistence, check canonical geometry as well as the hash. Test all eight symmetries, translations, coordinate ordering, rectangular transposition and inverse replay transforms. Preserve canonical byte compatibility or ship a tested migration.
+- [x] Share typed verification results across API submissions, AI evaluations, self-play, seed imports and offline recovery. Full submissions carry a `VerifiedCuts` certificate and standalone checks return one directly. Validate input structure and resource limits before expensive work. Reject extra, ambiguous, stale and incomplete actions with a step number and useful reason. Keep unverified attempts out of record tables and training targets.
 
 #### 1.4 · Separate mathematical validity from fair attribution
 
-- [ ] Keep guest play easy. Give persistent competitive identities a server-owned ID. Treat aliases as display names. Define permissions for guest, player, evaluator and administrator across submissions, replays, issues, imports, moderation and deletion. Check permissions on the server for each operation. Follow the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
-- [ ] Record provenance independently of display names. Distinguish original runs, assisted runs, forks, AI runs and imported records. Preserve parent and contributor credit. Decide which appear together in research results and competitive standings. A verified decomposition proves score validity. A replay alone cannot establish that a human received no outside assistance.
-- [ ] Define a policy for ties, renamed players, legacy aliases, duplicate submissions and appeals. Keep valuable verified solutions even if competitive attribution is under review. Consider a separate challenge mode with explicit allowed tools only if players want it.
-- [ ] Review session lifetime, guest links, production secret configuration, allowed origins, webhook transport, request limits and safe public errors. Keep diagnostics private and redact sensitive fields. Test allowed and denied operations with isolated fixtures.
+See [identity, credit and historical records](ATTRIBUTION.md) for decisions and rollout checks. The Phase 1.8 candidate carries forward verified player bests under shared names.
+
+- [x] Keep name-only play easy. Give persistent competitive identities a server-owned ID. Use an open name to resume its standings. Define permissions for player, evaluator and administrator across submissions, replays, issues, imports, moderation and deletion. Check permissions on the server for each operation. Follow the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+- [x] Record provenance independently of display names. Distinguish original runs, assisted runs, forks, AI runs and imported records. Preserve parent and contributor credit. Count every verified player and AI best in standings, including forks. A verified decomposition proves score validity. A replay alone cannot establish that a human received no outside assistance.
+- [x] Define a policy for ties, shared player names, legacy aliases and duplicate submissions. Keep standings simple; there is no credit-review mechanism.
+- [x] Review session lifetime, retired demo links, production secret configuration, allowed origins, webhook transport, request limits and safe public errors. Keep diagnostics private and redact sensitive fields. Test allowed and denied operations with isolated fixtures.
 
 #### 1.5 · Preserve discoveries, then recheck history
 
-1. **Make writes reliable.** Store immutable evidence with source, rule version, shape, score, certificate or pinned dependencies, and verification status. Keep a separate view of current bests. Commit a verified run and its eligible derived records atomically. Use conditional updates so concurrent writes cannot worsen a best. Test that a new subgraph discovery survives even when the full-grid personal best stays unchanged.
-2. **Reconcile the two writers.** The backend creates new subgraph entries with `is_optimal=False`. AlphaWolf's upsert derives the flag from `best_rank <= 4`. Review seed coverage, rank-4 induction, and search assumptions about missing entries. Require a reviewed proof or exact computation before certifying a rank. Test incomplete, empty, stale and fully seeded tablebases. Distinguish a failed lookup from a miss.
-3. **Run an offline audit on a snapshot.** Begin with seed shapes and shared dependencies, then intermediate shapes, record-holding grids and remaining submissions. Classify each as verified, recoverable, unresolved or invalid. Record source and dependent records for every discrepancy. An older valid replay must stay reproducible after a better shortcut is discovered. Preserve the original and any reconstructed version separately.
-4. **Rehearse the transition.** Run the new verifier in parallel on a copy, compare old and new results per record, review changed standings, and test restore and rollback. Rebuild derived views and invalidate affected caches. Preserve unresolved history outside trusted rankings and training. Never silently rewrite or purge historical results. Require explicit review before modifying live data.
+See [evidence storage and historical recovery](HISTORY_RECOVERY.md) for reproduction commands, proof requirements and the review queue.
+
+- [x] **Verify both writers.** The API and AlphaWolf share one transactional publication path. Phase 1.7 narrows retention to personal grid bests and global shape bests.
+- [x] **Test SQLite concurrency and rollback.** Race competing submissions and both writers. Verify atomic rollback, retries and useful discoveries from weaker runs.
+- [x] **Audit and rehearse on copies.** Recheck seed proofs, standalone shapes and historical grids. Rebuild a research preview, compare every board and verify restoration. Preserve all originals. Of 568 grid records, 23 verify directly, 488 have checked reconstructions and 57 remain unresolved.
+- [x] **Confirm PostgreSQL parity.** [Rehearsed the full candidate](INTEGRITY.md#release-rehearsal-on-23-december-2026) on local PostgreSQL and ran isolated PostgreSQL 17 tests on GitHub. Hosted role and network checks remain deployment tasks.
+
+#### 1.6 · Automated integrity audit
+
+See the [integrity report](INTEGRITY.md) for reproduction commands, results and deferred checks.
+
+- [x] Compare generated cuts, permutations, saved and copied pieces in both orientations. Check every frame, score, canonical replay and training decision.
+- [x] Reject corrupted candidates and exercise deliberate rule errors on disposable source copies. Schedule larger generated runs alongside concurrency checks.
+- [x] Check benchmark outcomes before model promotion and require verified run IDs for playback.
+- [x] Confirm hosted CI jobs, including PostgreSQL 17 and Chromium on desktop and narrow viewports.
+
+#### 1.7 · Consolidate verified history
+
+- [x] Recheck the [local candidate](CONSOLIDATION.md). Support all 568 current grid scores, 25 additional older attempts and all but one standalone shape in each local source.
+- [x] Capture the deployed Supabase scores and compare them with both local sources. Check all personal bests against the [combined review](CONSOLIDATION.md).
+- [x] Enforce one personal best per canonical board and one best proof per canonical shape. Retire the duplicate grid cache and archive tables in fresh schemas.
+- [x] Rehearse a clean restore on isolated PostgreSQL databases. Confirm race behavior, indexes, public grants and local read performance.
+
+#### 1.8 · Simplify after migration
+
+- [x] Apply [shared player names](ATTRIBUTION.md), separate reserved system identities and exclude SQLite-only test names. Recheck the [final rehearsal](CONSOLIDATION.md), including restored proofs.
+- [x] Separate [PostgreSQL and worker SQLite](DATABASES.md), rehearse repeat transfers and retire obsolete in-place migration scripts. Benchmark caches require proof replay and the current rules.
+- [x] Verify the release on disposable databases, test backup and rollback, and exercise desktop and narrow browser journeys. Fix the 1×1 review loop and stale record display.
+- [x] Carry forward the approved open community report. Verify its attribution, exclude closed reports, and rehearse the import and issue permissions on isolated PostgreSQL.
+- [ ] Before deployment, complete [the remaining device and hosting checks](INTEGRITY.md#deferred-checks-before-rollout). Reconcile late submissions and issue changes and approve the verified-only cutover.
+- [ ] After a successful switch, retire temporary capture, staging and history recovery tools. Keep the independent verifier, current proof regressions and worker exchange.
 
 **Exit check.** Every trusted grid and reusable subgraph can be rechecked from its own evidence. All writes use the same rules. Generated invalid cases leave no trusted writes. Every exact claim has a reviewed basis. Replayed examples agree across Python, TypeScript and AlphaWolf. Nightly tests exercise generated cuts, permutations, shortcut expansion, symmetries, transpositions and concurrency. Periodically introduce deliberate scoring mistakes in a disposable test run and confirm the suite catches them.
 
@@ -128,7 +155,7 @@ Use the same cycle for each journey. Observe it, reduce a failure to a repeatabl
 
 | Journey           | Cases to exercise                                                                                              | Expected behavior                                             |
 | ----------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Enter and start   | Guest entry, expired session, custom sizes, reload, invalid dimensions, new game over a draft                  | Clear recovery, valid sizes, no accidental loss               |
+| Enter and start   | Name-only entry, expired session, custom sizes, reload, invalid dimensions, new game over a draft              | Clear recovery, valid sizes, no accidental loss               |
 | Play and split    | Fast drag, pointer loss, zoom, touch, resize, rapid cut, singleton cleanup, switch bank, undo during animation | Selection stays with its component and one input commits once |
 | Use shortcuts     | Duplicate groups, subsets, stale or failed lookup, updates during play, undo and redo a batch                  | Available actions and score previews agree with the verifier  |
 | Finish and submit | Slow response, offline completion, repeated tap, retry after timeout, concurrent records                       | Preserve the run and report the server's actual outcome       |
@@ -143,7 +170,7 @@ Use the same cycle for each journey. Observe it, reduce a failure to a repeatabl
 - [ ] **One transition per action.** The [cut hook](../frontend/src/hooks/useCutExecution.ts) coordinates game changes with fixed delays. Introduce explicit game phases and cancellable presentation effects. A restart, page change or undo must invalidate old callbacks. Re-enabling input must work with animations disabled.
 - [ ] **One replay step function.** The [replay hook](../frontend/src/hooks/useReplayEngine.ts) applies actions in separate snapshot and seek loops. Extract one deterministic transition. Reuse it for playback, seeks, deep dives and forks. Compare replay from the beginning with direct seek at every step. Cover the last vertex and whole-component cuts.
 - [ ] **One account of each piece.** Use stable component IDs across the active board, recent pieces and bank. Centralize shortcut eligibility and status so hints, buttons and Pixi overlays agree. Model loading, missing, available, proven and failed explicitly. Tie responses to the board revision and discard stale results.
-- [ ] **One account of each record.** The [leaderboard](../backend/routes/leaderboard.py) describes counting all ties but reduces them to one earliest player. Specify both display and credit policy. Derive first place, personal best, tied and unchanged outcomes on the server. Make retries idempotent and preserve an unsent run until acknowledged. Add versioned drafts with clear resume and discard options.
+- [ ] **One account of each record.** The [standings policy](ATTRIBUTION.md) counts verified ties and handles exact retries. Surface server-confirmed first place, personal best, tied and unchanged outcomes after submission. Preserve an unsent run until acknowledged. Add versioned drafts with clear resume and discard options.
 - [ ] **Simpler boundaries.** Keep state changes in pure functions, UI orchestration in hooks and drawing in Pixi. Split the rendering engine by input, camera, layout, drawing and effects as tests cover each part. Generate or check TypeScript contracts against API schemas. Replace loosely typed action arrays, duplicate graph constructors, stray debug paths and repeated inline styles incrementally. Remove old paths after parity tests pass.
 
 **Exit check.** No known unresolved issue loses progress, changes a score or blocks a primary journey on the supported device matrix. Browser tests cover the table above, including offline and slow responses. Review remaining lower-impact issues and assign a next step. Document state transitions, protocol examples, common failures and how to add a new action.
@@ -301,14 +328,14 @@ During these changes, capture the performance traces and 2.3 baseline in phase 0
 
 ## Decisions to make
 
-| Decide by            | Question                                      | Recommended starting position                                                                                                     |
-| -------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Rules specification  | Does removing every remaining vertex count?   | Accept the explicit distinct-label construction if the game permits it. Document any stricter gameplay restriction separately.    |
-| Ranked submissions   | Which contributions receive credit?           | Preserve guest participation. Show assistance, AI and fork ancestry. Reserve persistent competitive credit for a stable identity. |
-| Leaderboard redesign | Who gets first place on a tie?                | Credit every tied best score and label the earliest verified discovery separately.                                                |
-| Historical migration | What happens when proof is missing?           | Archive the original, attempt reconstruction, label the status and publish a correction log.                                      |
-| Design prototype     | How much guidance should the board give?      | Keep explanations available, distinguish forecasts from verified scores and let advanced players hide hints.                      |
-| Performance baseline | What hardware and operating cost matter most? | Choose a real everyday phone, laptop and representative server deployment. Set budgets from repeatable traces.                    |
-| AlphaWolf selection  | What constitutes a worthwhile gain?           | Prioritize lower verified rank at equal time on difficult boards. Track faster play and training cost separately.                 |
+| Decide by            | Question                                      | Recommended starting position                                                                                                  |
+| -------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Rules specification  | Does removing every remaining vertex count?   | Accept the explicit distinct-label construction if the game permits it. Document any stricter gameplay restriction separately. |
+| Ranked submissions   | Which contributions receive credit?           | Players and AI keep verified bests, including forks. Filter by solver type; no temporary credit.                               |
+| Leaderboard redesign | Who gets first place on a tie?                | Credit every tied best score and label the earliest verified discovery separately.                                             |
+| Historical migration | What happens when proof is missing?           | Archive the original, attempt reconstruction, label the status and publish a correction log.                                   |
+| Design prototype     | How much guidance should the board give?      | Keep explanations available, distinguish forecasts from verified scores and let advanced players hide hints.                   |
+| Performance baseline | What hardware and operating cost matter most? | Choose a real everyday phone, laptop and representative server deployment. Set budgets from repeatable traces.                 |
+| AlphaWolf selection  | What constitutes a worthwhile gain?           | Prioritize lower verified rank at equal time on difficult boards. Track faster play and training cost separately.              |
 
 **First milestone demo.** Solve a small board, reuse a mirrored fragment, submit it, open it from the matrix and verify the exported result in isolation. Change the best known solution for that fragment in a disposable database. The old replay should still explain exactly how the original score was earned. That demonstration establishes the contract the rest of the roadmap builds on.

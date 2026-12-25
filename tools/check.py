@@ -43,8 +43,6 @@ def main():
         DATABASE_URL="sqlite:///:memory:",
         HOWL_TABLEBASE=":memory:",
         VITE_API_URL="/api",
-        GUEST_SECRET="test-guest",
-        AUTH_SECRET="test-admin",
         OMP_NUM_THREADS="1",
     )
     command(PYTHON, "-m", "ruff", "check", ".")
@@ -56,6 +54,8 @@ def main():
     for suite in ("backend/tests", "alphawolf/tests", "tests"):
         command(PYTHON, "-m", "pytest", "-q", suite)
 
+    command(PYTHON, "-m", "tools.integrity")
+    command(PYTHON, "-m", "tools.mutation_check")
     frontend = ROOT / "frontend"
     command(npm, "run", "pyright", "--", "--pythonpath", PYTHON, cwd=frontend)
     for script in ("typecheck", "lint", "format:check", "docs:lint", "test", "build:smoke"):

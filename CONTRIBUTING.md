@@ -4,7 +4,11 @@ Start with the [local setup](README.md#set-up-a-checkout), [roadmap](docs/ROADMA
 
 ## Branches until AlphaWolf work begins
 
-Keep `master` releasable. The temporary integration branch is `integration/pre-alphawolf`. It starts at the completed Phase 0 code, `2447ece`, which already includes `master` at `7d79464`. The first topic branch is `chore/phase-0-5-tooling`. Its pull request should target the integration branch. This plan covers Phases 0.5 through 4.
+Keep `master` releasable. The temporary integration branch is `integration/pre-alphawolf`. It starts at the completed Phase 0 code, `2447ece`, which already includes `master` at `7d79464`. Phase 0.5 and the first scoring checks landed through pull requests #44 and #45.
+
+**Phase 1 exception after #45.** Keep the remaining mathematical integrity work local on `phase-1/mathematical-integrity`, based on the merge of #45. Start each topic from that branch and fast-forward it after the topic passes verification. Once the Phase 1 exit checks pass, review the combined diff against the latest integration tip and open **one** pull request into `integration/pre-alphawolf`. Leave merging to the maintainer.
+
+For other phases use the normal topic workflow.
 
 1. Begin each reviewable change on its own branch from the latest tested integration tip. Good branch names describe a result, for example `fix/rank-evidence` or `test/replay-transpose`. Avoid a chain of branches where each phase waits on an unreviewed predecessor.
 2. Keep commits focused. Separate formatting, behavior, dependency updates and documentation when each can stand alone. Write code, commit messages and documentation in English. Stage only the intended files and inspect `git diff --cached --check` and `git diff --cached --stat`.
@@ -24,6 +28,10 @@ git switch -c fix/rank-evidence
 ```
 
 If a branch already contains local work, commit it on the appropriate branch or keep it in a separate worktree before switching. Publishing branches, opening pull requests and merging releases are separate actions.
+
+## Keep the implementation simple
+
+Prefer the smallest understandable implementation that meets the agreed requirements. Avoid extra roles, ranking policies, storage tables and compatibility layers without a concrete need. Discuss user-visible policy changes with the maintainer first. Retire one-time recovery and migration tooling after cutover; keep the verifier and current regression tests.
 
 ## Verification
 

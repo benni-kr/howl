@@ -1,33 +1,6 @@
-import type { Graph, CutHistoryAction } from "../state/gameSlice";
+import type { Graph, CutHistoryAction, SavedCuts, Fork, ShapeHint } from "../state/gameSlice";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
-
-const apiFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-  const token = localStorage.getItem("howl_auth_token");
-  const headers = new Headers(init?.headers || {});
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-  return fetch(input, { ...init, headers });
-};
-
-export const login = async (username: string, password: string): Promise<boolean> => {
-  try {
-    const response = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-    if (response.ok) {
-      const data = await response.json();
-      localStorage.setItem("howl_auth_token", data.token);
-      return true;
-    }
-    return false;
-  } catch {
-    return false;
-  }
-};
+import { API_BASE_URL, apiFetch } from "./session";
 
 export type ShapeResult = {
   hash: string;
@@ -36,8 +9,24 @@ export type ShapeResult = {
   is_optimal: boolean | null;
   discovered_by?: string | null;
   best_cut_sequence?: unknown[];
+  proof?: SavedCuts | null;
   shape_str?: string;
 };
+
+export function shapeHint(result: ShapeResult): ShapeHint {
+  const { hash, proof, best_rank, is_optimal, discovered_by } = result;
+  if (
+    !result.found ||
+    !Array.isArray(proof) ||
+    best_rank == null ||
+    !Number.isInteger(best_rank) ||
+    best_rank < 1 ||
+    best_rank > 10000
+  ) {
+    return { hash, is_optimal: false };
+  }
+  return { hash, proof, best_rank, is_optimal: is_optimal === true, discovered_by };
+}
 
 export const checkShapes = async (graphs: Graph[]): Promise<ShapeResult[]> => {
   try {
@@ -66,8 +55,18 @@ export const checkShapes = async (graphs: Graph[]): Promise<ShapeResult[]> => {
   }
 };
 
-type SubmitResponse = {
+export type SubmitResponse = {
+  run_id: number;
   updated: boolean;
+  outcome:
+    | "first_solution"
+    | "grid_record"
+    | "own_record_improved"
+    | "grid_record_tied"
+    | "own_record_tied"
+    | "personal_best"
+    | "personal_best_tied"
+    | "personal_best_kept";
   solution: {
     id: number;
     m: number;
@@ -78,23 +77,26 @@ type SubmitResponse = {
   };
 };
 
+export const compactSequence = (actions: CutHistoryAction[]) =>
+  actions.map((action) => {
+    const v = action.vertices.map(({ x, y }) => [x, y]);
+    if (action.type === "cut") return { t: "c", v };
+    if (action.type === "vaporize" && action.proof)
+      return { t: "v", v, r: action.optimal_rank, proof: action.proof };
+    if ((action.type === "subgraph" || action.type === "ignore") && action.image)
+      return { t: action.type === "subgraph" ? "s" : "i", v, image: action.image };
+    throw new Error(
+      "This replay lacks shortcut evidence. Fork before the first unsupported shortcut to submit a new score.",
+    );
+  });
+
 export const submitScore = async (
   m: number,
   n: number,
   rank: number,
-  solverName: string,
   cutSequence: CutHistoryAction[],
+  fork?: Fork,
 ): Promise<SubmitResponse> => {
-  // Network/DB Optimization: Compact the sequence before sending to save ~70% payload size
-  // "c" = cut, "v" = vaporize, "i" = ignore, "s" = subgraph. Vertices become flat [x, y] tuples.
-  const compactSequence = cutSequence.map((action) => {
-    const v = action.vertices.map((vtx) => [vtx.x, vtx.y]);
-    if (action.type === "cut") return { t: "c", v };
-    if (action.type === "vaporize") return { t: "v", v, r: action.optimal_rank };
-    if (action.type === "subgraph") return { t: "s", v };
-    return { t: "i", v };
-  });
-
   const response = await apiFetch(`${API_BASE_URL}/submit_solution`, {
     method: "POST",
     headers: {
@@ -104,14 +106,16 @@ export const submitScore = async (
       m,
       n,
       achieved_rank: rank,
-      solver_name: solverName,
-      cut_sequence: compactSequence,
+      fork,
+      cut_sequence: compactSequence(cutSequence),
     }),
   });
 
   if (!response.ok) {
-    const errorBody = await response.text();
-    console.error("FastAPI Validation Error:", errorBody);
+    if (response.status === 409)
+      throw new Error("The stored evidence or attribution conflicts with this run.");
+    if (fork && response.status === 400)
+      throw new Error("A fork needs a verified prefix and a new continuation.");
     throw new Error(`Submit score failed with status ${response.status}`);
   }
 
@@ -122,7 +126,12 @@ export const submitScore = async (
   return data as SubmitResponse;
 };
 
-type TopScoreResponse = {
+export type TopScoreResponse = {
+  source: string;
+  assisted: boolean | null;
+  parent_id: number | null;
+  parent_alias: string | null;
+  prefix_steps: number;
   id: number;
   m: number;
   n: number;
@@ -157,6 +166,7 @@ export const decompactSequence = (sequence: unknown): CutHistoryAction[] => {
         type: "vaporize",
         vertices,
         optimal_rank: action.r !== undefined ? action.r : 0,
+        proof: action.proof,
       } as CutHistoryAction;
     } else if (action.t === "c") {
       return {
@@ -167,11 +177,13 @@ export const decompactSequence = (sequence: unknown): CutHistoryAction[] => {
       return {
         type: "subgraph",
         vertices,
+        image: action.image,
       } as CutHistoryAction;
     } else {
       return {
         type: "ignore",
         vertices,
+        image: action.image,
       } as CutHistoryAction;
     }
   });
@@ -180,11 +192,11 @@ export const decompactSequence = (sequence: unknown): CutHistoryAction[] => {
 export const fetchTopScore = async (
   m: number,
   n: number,
-  solverName?: string,
+  runId?: string,
 ): Promise<TopScoreResponse | null> => {
   try {
-    const url = solverName
-      ? `${API_BASE_URL}/solution/${m}/${n}?solver_name=${encodeURIComponent(solverName)}`
+    const url = runId
+      ? `${API_BASE_URL}/solution/${m}/${n}?run_id=${encodeURIComponent(runId)}`
       : `${API_BASE_URL}/solution/${m}/${n}`;
     const response = await apiFetch(url);
     if (response.status === 404) {
@@ -210,7 +222,9 @@ export type MatrixCellData = {
   min_rank: number;
   solver_name: string;
   is_optimal: boolean;
-  is_ai?: boolean;
+  is_ai: boolean;
+  ties: number;
+  mine: boolean;
 };
 
 export const fetchMatrixLeaderboard = async (
@@ -226,17 +240,20 @@ export const fetchMatrixLeaderboard = async (
 
 export type TopSolverData = {
   solver_name: string;
+  is_ai: boolean;
   first_places: number;
   total_grids: number;
+  position: number;
 };
 
 export const fetchTopSolvers = async (
-  squareOnly: boolean = false,
+  squareOnly = false,
   solverType: "all" | "humans" | "ai" = "all",
 ): Promise<TopSolverData[]> => {
   const params = new URLSearchParams();
-  if (squareOnly) params.append("square_only", "true");
   if (solverType !== "all") params.append("solver_type", solverType);
+  if (squareOnly) params.append("square_only", "true");
+
   const query = params.toString() ? `?${params.toString()}` : "";
   const response = await apiFetch(`${API_BASE_URL}/leaderboard/top_solvers${query}`);
   if (!response.ok) {
@@ -246,14 +263,23 @@ export const fetchTopSolvers = async (
 };
 
 export type GridLeaderboardEntry = {
+  run_id: number;
+  source: string;
+  assisted: boolean;
+  parent_id: number | null;
+  prefix_steps: number;
   rank_position: number;
   solver_name: string;
   achieved_rank: number;
   created_at: string;
 };
 
-export async function fetchGridLeaderboard(m: number, n: number): Promise<GridLeaderboardEntry[]> {
-  const url = `${API_BASE_URL}/leaderboard/grid/${m}/${n}`;
+export async function fetchGridLeaderboard(
+  m: number,
+  n: number,
+  solverType: "all" | "humans" | "ai" = "all",
+): Promise<GridLeaderboardEntry[]> {
+  const url = `${API_BASE_URL}/leaderboard/grid/${m}/${n}?solver_type=${solverType}`;
   const response = await apiFetch(url);
   if (!response.ok) {
     throw new Error("Failed to fetch grid leaderboard");
@@ -286,14 +312,12 @@ export async function submitIssue(
   type: string,
   description: string,
   influenced_runs: string | null,
-  created_by: string,
 ): Promise<Issue> {
   const url = `${API_BASE_URL}/issues/`;
   const payload = {
     type,
     description,
     influenced_runs,
-    created_by,
   };
   const response = await apiFetch(url, {
     method: "POST",

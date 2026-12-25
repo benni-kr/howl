@@ -10,7 +10,7 @@ import {
 
 import { useSelector } from "react-redux";
 
-import type { Graph, Vertex } from "../../state/gameSlice";
+import type { Graph, Vertex, ShapeHint } from "../../state/gameSlice";
 import { SettingsState, selectActivePalette } from "../../state/settingsSlice";
 
 type RootState = {
@@ -36,10 +36,7 @@ type PixiVisualizerProps = {
   bankedGraphs: Graph[];
   settings: SettingsState;
   isExecuting?: boolean;
-  optimalRanks?: Map<
-    string,
-    { best_rank: number; is_optimal: boolean; discovered_by?: string | null; hash: string }
-  >;
+  optimalRanks?: Map<string, ShapeHint>;
   onAutoSolve?: (graphIndex: number) => void;
   onIgnoreDuplicate?: (graphIndex: number) => void;
   hasCutsApplied?: boolean;

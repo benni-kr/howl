@@ -1,6 +1,6 @@
 import * as PIXI from "pixi.js";
 import gsap from "gsap";
-import { Graph, Vertex } from "../../state/gameSlice";
+import type { Graph, Vertex, ShapeHint } from "../../state/gameSlice";
 import { getLocalGraphFingerprint } from "../../state/gameSlice";
 import { Palette } from "../../state/settingsSlice";
 import { calculateBinPackLayout } from "../../utils/layoutUtils";
@@ -9,7 +9,19 @@ import { Particle, spawnExplosion, drawNode } from "./GridDrawer";
 const BASE_CELL_SIZE = 20;
 const MIN_CELL_SIZE = 8;
 
-const isSameVertex = (a: Vertex, b: Vertex) => a.x === b.x && a.y === b.y;
+export function cancelTileTweens(graphics: PIXI.Graphics, glowGraphics: PIXI.Graphics) {
+  // Every tween on these targets belongs to this tile. Kill each whole tween,
+  // including ones whose first render is delayed. A partial target kill can leave
+  // an uninitialized GSAP tween queued to read the destroyed container's position.
+  for (const tween of gsap.getTweensOf([
+    graphics,
+    glowGraphics,
+    graphics.scale,
+    glowGraphics.scale,
+  ])) {
+    tween.kill();
+  }
+}
 
 export class PixiEngine {
   app: PIXI.Application;
@@ -314,10 +326,7 @@ export class PixiEngine {
     height: number,
     bankedGraphs: Graph[],
     palette: Palette,
-    optimalRanks: Map<
-      string,
-      { best_rank: number; is_optimal: boolean; discovered_by?: string | null; hash: string }
-    >,
+    optimalRanks: Map<string, ShapeHint>,
     onNodePointerDown?: (vertex: Vertex, graphIndex: number, shiftKey: boolean) => void,
     onNodePointerEnter?: (vertex: Vertex, graphIndex: number) => void,
     onPointerUp?: () => void,
@@ -426,26 +435,70 @@ export class PixiEngine {
       });
     });
 
-    let hasExplodingNodes = false;
-    for (const key of this.nodes.keys()) {
-      if (!activeKeys.has(key)) {
-        const node = this.nodes.get(key);
-        if (node) {
-          const isBanked = bankedGraphs.some((g) =>
-            g.vertices.some((v) => isSameVertex(v, node.vertex)),
-          );
-          if (!isBanked) {
-            hasExplodingNodes = true;
-            break;
-          }
-        }
-      }
-    }
+    const bankedVertexKeys = new Set<string>();
+    bankedGraphs.forEach((g) => {
+      g.vertices.forEach((v) => bankedVertexKeys.add(`${v.x},${v.y}`));
+    });
 
-    if (hasExplodingNodes) {
+    // Retire tiles before scheduling layout. An entrance tween targets the scale
+    // object itself, so stopping the graphic's position tween alone is insufficient.
+    for (const [key, node] of this.nodes) {
+      if (activeKeys.has(key)) continue;
+      this.nodes.delete(key);
+      const { graphics, glowGraphics } = node;
+      const scales = [graphics.scale, glowGraphics.scale];
+      cancelTileTweens(graphics, glowGraphics);
+      graphics.eventMode = "none";
+      glowGraphics.eventMode = "none";
+      const remove = () => {
+        for (const tile of [graphics, glowGraphics]) {
+          this.dyingGraphics.delete(tile);
+          tile.destroy();
+        }
+      };
+      if (totalVertexCount > 2500) {
+        remove();
+        continue;
+      }
+      this.dyingGraphics.add(graphics);
+      this.dyingGraphics.add(glowGraphics);
+      if (bankedVertexKeys.has(key)) {
+        gsap.to(scales, { x: 0, y: 0, duration: 0.3, ease: "back.in(1.5)", onComplete: remove });
+        continue;
+      }
+
       this._activeExplosions++;
+      const { x, y } = graphics;
+      gsap.to(scales, {
+        x: 1.4,
+        y: 1.4,
+        duration: 0.15,
+        yoyo: true,
+        repeat: 1,
+        ease: "power2.out",
+        onComplete: () => {
+          this._activeExplosions--;
+          if (this.isDestroyed) return;
+          const colors = node.isPendingCut
+            ? [this.palette?.select ?? node.color, this.palette?.selectBorder ?? 0xdcfce7]
+            : this.palette
+              ? [this.palette.tileA, this.palette.tileB]
+              : [0x10b981, 0x34d399, 0xfcd34d];
+          spawnExplosion(
+            this.particleContainer,
+            this.particles,
+            this.dyingGraphics.size / 2,
+            x,
+            y,
+            colors,
+            readOnly,
+            totalVertexCount,
+          );
+          remove();
+        },
+      });
     }
-    const layoutDelay = hasExplodingNodes || this._activeExplosions > 0 ? 0.4 : 0;
+    const layoutDelay = this._activeExplosions > 0 ? 0.4 : 0;
 
     let targetScale = 1;
 
@@ -501,10 +554,6 @@ export class PixiEngine {
     const pendingCutKeys = new Set<string>();
     pendingCutSet.forEach((v) => pendingCutKeys.add(`${v.x},${v.y}`));
 
-    const bankedVertexKeys = new Set<string>();
-    bankedGraphs.forEach((g) => {
-      g.vertices.forEach((v) => bankedVertexKeys.add(`${v.x},${v.y}`));
-    });
     if (splitView && optimalRanks) {
       bankedGraphs.forEach((bg) => {
         const h = optimalRanks.get(getLocalGraphFingerprint(bg))?.hash;
@@ -795,13 +844,7 @@ export class PixiEngine {
         });
       }
 
-      if (
-        optRank &&
-        optRank.best_rank !== 999999 &&
-        !isExecuting &&
-        pendingCutSet.length === 0 &&
-        !isUntouchedFirstGraph
-      ) {
+      if (optRank?.proof && !isExecuting && pendingCutSet.length === 0 && !isUntouchedFirstGraph) {
         const wandScale = 1 / targetScale;
 
         const wandBg = new PIXI.Graphics();
@@ -1051,114 +1094,6 @@ export class PixiEngine {
     }
 
     this.activeEdges = activeEdges;
-
-    for (const [key, node] of this.nodes.entries()) {
-      if (!activeKeys.has(key)) {
-        const isBanked = bankedVertexKeys.has(key);
-
-        this.dyingGraphics.add(node.graphics);
-        this.dyingGraphics.add(node.glowGraphics);
-        gsap.killTweensOf(node.graphics);
-        gsap.killTweensOf(node.glowGraphics);
-
-        if (totalVertexCount > 2500) {
-          this.nodeContainer.removeChild(node.graphics);
-          this.glowContainer.removeChild(node.glowGraphics);
-          this.dyingGraphics.delete(node.graphics);
-          this.dyingGraphics.delete(node.glowGraphics);
-          node.graphics.destroy();
-          node.glowGraphics.destroy();
-        } else if (isBanked) {
-          gsap.to([node.graphics.scale, node.glowGraphics.scale], {
-            x: 0,
-            y: 0,
-            duration: 0.3,
-            ease: "back.in(1.5)",
-            onUpdate: () => this.markEdgesDirty(),
-            onComplete: () => {
-              this.nodeContainer.removeChild(node.graphics);
-              this.glowContainer.removeChild(node.glowGraphics);
-              gsap.killTweensOf(node.graphics);
-              gsap.killTweensOf(node.glowGraphics);
-              this.dyingGraphics.delete(node.graphics);
-              this.dyingGraphics.delete(node.glowGraphics);
-              node.graphics.destroy();
-              node.glowGraphics.destroy();
-            },
-          });
-        } else if (node.isPendingCut) {
-          gsap.to([node.graphics.scale, node.glowGraphics.scale], {
-            x: 1.4,
-            y: 1.4,
-            duration: 0.15,
-            yoyo: true,
-            repeat: 1,
-            ease: "power2.out",
-            onUpdate: () => this.markEdgesDirty(),
-            onComplete: () => {
-              const shardColors = this.palette
-                ? [this.palette.select, this.palette.selectBorder]
-                : [node.color, 0xdcfce7];
-              spawnExplosion(
-                this.particleContainer,
-                this.particles,
-                this.dyingGraphics.size / 2,
-                node.graphics.x,
-                node.graphics.y,
-                shardColors,
-                readOnly,
-                totalVertexCount,
-              );
-              this.nodeContainer.removeChild(node.graphics);
-              this.glowContainer.removeChild(node.glowGraphics);
-              gsap.killTweensOf(node.graphics);
-              gsap.killTweensOf(node.glowGraphics);
-              this.dyingGraphics.delete(node.graphics);
-              this.dyingGraphics.delete(node.glowGraphics);
-              node.graphics.destroy();
-              node.glowGraphics.destroy();
-              this._activeExplosions = Math.max(0, this._activeExplosions - 1);
-            },
-          });
-        } else {
-          gsap.to([node.graphics.scale, node.glowGraphics.scale], {
-            x: 1.4,
-            y: 1.4,
-            duration: 0.15,
-            yoyo: true,
-            repeat: 1,
-            ease: "power2.out",
-            onUpdate: () => this.markEdgesDirty(),
-            onComplete: () => {
-              const shardColors = this.palette
-                ? [this.palette.tileA, this.palette.tileB]
-                : [0x10b981, 0x34d399, 0xfcd34d];
-              spawnExplosion(
-                this.particleContainer,
-                this.particles,
-                this.dyingGraphics.size / 2,
-                node.graphics.x,
-                node.graphics.y,
-                shardColors,
-                readOnly,
-                totalVertexCount,
-              );
-              this.nodeContainer.removeChild(node.graphics);
-              this.glowContainer.removeChild(node.glowGraphics);
-              gsap.killTweensOf(node.graphics);
-              gsap.killTweensOf(node.glowGraphics);
-              this.dyingGraphics.delete(node.graphics);
-              this.dyingGraphics.delete(node.glowGraphics);
-              node.graphics.destroy();
-              node.glowGraphics.destroy();
-              this._activeExplosions = Math.max(0, this._activeExplosions - 1);
-            },
-          });
-        }
-
-        this.nodes.delete(key);
-      }
-    }
 
     this._edgesDirty = true;
   }

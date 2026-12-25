@@ -1,84 +1,40 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState } from "react";
+import { useDispatch } from "react-redux";
+import { initializeGame } from "../state/gameSlice";
 import { WolfLogo } from "../components/ui/WolfLogo";
-import { login } from "../api/api";
+import { signIn } from "../api/session";
 
 const LoginPage: React.FC = () => {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const navigate = useNavigate();
+  const privileged = ["admin", "evaluator"].includes(username.trim().toLowerCase());
+  const dispatch = useDispatch();
 
-  // Auto-login if ?access= or ?token= is provided in the URL
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const accessKey = params.get("access") || params.get("token");
-    if (accessKey) {
-      setIsLoading(true);
-      login("guest", accessKey).then((success) => {
-        if (success) {
-          const url = new URL(window.location.href);
-          url.searchParams.delete("access");
-          url.searchParams.delete("token");
-          window.history.replaceState(
-            {},
-            document.title,
-            url.pathname + (url.search ? url.search : "") + url.hash,
-          );
-          navigate("/");
-        } else {
-          setError("Invalid access token");
-          setIsLoading(false);
-        }
-      });
-    }
-  }, [navigate]);
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  async function enter(mode: "login" | "player") {
     setError("");
     setIsLoading(true);
     try {
-      const success = await login(username, password);
-      if (success) {
-        navigate("/");
-      } else {
-        setError("Invalid username or password");
-      }
-    } catch {
-      setError("An error occurred during login");
+      dispatch(initializeGame({ m: 5, n: 5 }));
+      await signIn(mode, username.trim(), password);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not reach HOWL.");
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleGuestLogin = async () => {
-    setError("");
-    setIsLoading(true);
-    try {
-      const guestSecret = import.meta.env.VITE_GUEST_SECRET || "howl-guest";
-      const success = await login("guest", guestSecret);
-      if (success) {
-        navigate("/");
-      } else {
-        setError("Guest access is currently unavailable");
-      }
-    } catch {
-      setError("An error occurred during guest login");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
+  }
   return (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        justifyContent: "center",
-        height: "100vh",
+        justifyContent: "safe center",
+        minHeight: "100dvh",
+        overflowY: "auto",
+        height: "100dvh",
+        padding: "20px",
         background: "var(--bg-main)",
       }}
     >
@@ -107,7 +63,10 @@ const LoginPage: React.FC = () => {
         </h1>
       </div>
       <form
-        onSubmit={handleLogin}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void enter(privileged ? "login" : "player");
+        }}
         style={{
           display: "flex",
           flexDirection: "column",
@@ -128,7 +87,7 @@ const LoginPage: React.FC = () => {
             color: "var(--text-main)",
           }}
         >
-          Sign In
+          {privileged ? "Service sign-in" : "Choose your name"}
         </h2>
 
         {error && (
@@ -146,11 +105,26 @@ const LoginPage: React.FC = () => {
           </div>
         )}
 
+        {!privileged && (
+          <small>
+            Enter your usual name to continue, or pick a new one. Anyone using the same name shares
+            its scores.
+          </small>
+        )}
         <input
           type="text"
           placeholder="Username"
+          autoComplete="username"
+          aria-label="Username"
+          pattern="[A-Za-z0-9_ \-]{2,20}"
+          title="2–20 letters, digits, spaces, underscores or hyphens"
+          maxLength={20}
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          onChange={(e) => {
+            setUsername(e.target.value);
+            setError("");
+            setPassword("");
+          }}
           required
           style={{
             padding: "12px",
@@ -161,44 +135,34 @@ const LoginPage: React.FC = () => {
             fontSize: "1rem",
           }}
         />
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          style={{
-            padding: "12px",
-            borderRadius: "8px",
-            border: "1px solid var(--border-subtle)",
-            background: "var(--bg-inset)",
-            color: "var(--text-main)",
-            fontSize: "1rem",
-          }}
-        />
+        {privileged && (
+          <input
+            type="password"
+            placeholder="Password"
+            aria-label="Password"
+            minLength={1}
+            maxLength={128}
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            style={{
+              padding: "12px",
+              borderRadius: "8px",
+              border: "1px solid var(--border-subtle)",
+              background: "var(--bg-inset)",
+              color: "var(--text-main)",
+              fontSize: "1rem",
+            }}
+          />
+        )}
         <button
           type="submit"
           disabled={isLoading}
           className="btn primary"
           style={{ marginTop: "4px", padding: "12px" }}
         >
-          {isLoading ? "Signing In..." : "Sign In"}
-        </button>
-
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "4px 0" }}>
-          <div style={{ flex: 1, height: "1px", background: "var(--border-subtle)" }} />
-          <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>or</span>
-          <div style={{ flex: 1, height: "1px", background: "var(--border-subtle)" }} />
-        </div>
-
-        <button
-          type="button"
-          onClick={handleGuestLogin}
-          disabled={isLoading}
-          className="btn secondary"
-          style={{ padding: "12px", fontSize: "0.95rem", fontWeight: 600 }}
-        >
-          Explore as Guest
+          {isLoading ? "Please wait…" : privileged ? "Sign in" : "Play"}
         </button>
       </form>
     </div>

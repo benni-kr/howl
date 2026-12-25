@@ -32,11 +32,13 @@ const normalize = (coords: [number, number][]): [number, number][] => {
  * whether every tile of `small` overlaps with a tile in `large` at some
  * translation offset, for at least one transformation of `small`.
  */
-export const isSubgraphOf = (small: Vertex[], large: Vertex[]): boolean => {
-  if (small.length > large.length) return false;
-  if (small.length === 0) return true;
+export const findImage = (small: Vertex[], large: Vertex[]): [number, number][] | null => {
+  if (small.length > large.length) return null;
+  if (small.length === 0) return [];
 
   // Build a fast lookup set for the large shape (normalized to origin)
+  const originX = Math.min(...large.map((v) => v.x));
+  const originY = Math.min(...large.map((v) => v.y));
   const largeCoords = normalize(large.map((v) => [v.x, v.y]));
   const largeSet = new Set(largeCoords.map(([x, y]) => `${x},${y}`));
   const largeMaxX = Math.max(...largeCoords.map(([x]) => x));
@@ -65,10 +67,13 @@ export const isSubgraphOf = (small: Vertex[], large: Vertex[]): boolean => {
             break;
           }
         }
-        if (allMatch) return true;
+        if (allMatch) return transformedSmall.map(([x, y]) => [x + dx + originX, y + dy + originY]);
       }
     }
   }
 
-  return false;
+  return null;
 };
+
+export const isSubgraphOf = (small: Vertex[], large: Vertex[]): boolean =>
+  findImage(small, large) !== null;

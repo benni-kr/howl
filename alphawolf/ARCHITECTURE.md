@@ -1,6 +1,6 @@
 # AlphaWolf RL Architecture (v2.2)
 
-> For the AlphaWolf 2.3 baseline use the [reproduction instructions](../docs/PHASE_0.md#alphawolf-23-reference). This document describes the earlier 2.2 design. Its historical ranks, flags and timing claims remain provisional. The benchmark currently labels played moves as node expansions. See [the backlog](../docs/BACKLOG.md).
+> For the AlphaWolf 2.3 baseline use the [reproduction instructions](../docs/PHASE_0.md#alphawolf-23-reference). This document describes the earlier 2.2 design. Its historical ranks, flags and timing claims remain provisional. See the [current benchmark verification rules](../docs/INTEGRITY.md#alphawolf-benchmark) for fractured grids, cache checks and promotion. See [the backlog](../docs/BACKLOG.md).
 >
 > **Audience:** Future contributors, researchers, and AI agents working on the HOWL reinforcement learning engine.
 
@@ -19,7 +19,7 @@ Unlike standard game engines, AlphaWolf is integrated with a globally shared, ca
 - **Graph Neural Network**: PyTorch + PyTorch Geometric (`torch_geometric`)
 - **Environment**: Custom gym-like simulation wrapped around `core_engine.GridGraph` (`alphawolf/envs/howl_env.py`)
 - **Core Engine & Hashing**: `core_engine/graph_logic.py`, `core_engine/hashing.py`, `core_engine/replay_engine.py`
-- **Data Persistence**: `db/tablebase.py` for reading/writing discoveries to the backend SQLite database (`backend/howl.db`)
+- **Data Persistence**: `db/tablebase.py` for verified discoveries in a [dedicated SQLite file](../docs/DATABASES.md) (`.howl/alphawolf.db`)
 - **Parallel Computing**: Multi-process worker pool via `multiprocessing` with `spawn` context and PyTorch GPU batching.
 
 ---
@@ -126,8 +126,8 @@ On large grids ($10\times 10 \dots 15\times 15$), choosing cuts inside dense sol
 - **Segmented Leaf Batching**: Concurrently expands up to `mcts_batch_size=8` leaves using virtual loss penalties (`VIRTUAL_LOSS_PENALTY = 3.0`), combining all leaf graphs into a single `Batch.from_data_list()` GPU forward pass.
 - **Value Grounding & Clamping**:
   - Terminal states: $Z = \text{cuts\_made}$.
-  - Subgraph Tablebase hits: if a cut fractures the board into known subgraphs, stored ranks can be substituted during search.
-  - Unseen shapes: clamped to $\max(v(s), 4.0)$ because all subgraphs with rank $\le 3$ exist in the base tablebase.
+  - Tablebase hits stop search only when a [checked construction and matching lower bound](../docs/SCORING_RULES.md#small-shape-optimality) prove the exact rank for the requested geometry.
+  - For a miss, derive the minimum estimate from the current connected cells. A missing row does not imply a rank of at least four. Larger records remain provisional search hints.
 
 ---
 
@@ -159,10 +159,10 @@ Where $R_{\text{bisect}}(m, n) = \min(m, n) + R_{\text{target}}(\lfloor \max(m, 
 
 ### 7. Tablebase Integration & Replay Gatekeeper (`db/tablebase.py`, `train.py`)
 
-- **Replay consistency check**: Every game completed in self-play is re-simulated through `core_engine.replay_engine.replay_and_extract_subgraphs`. If the calculated bottom-up rank does not match the claimed rank, the discovery is rejected with zero database writes.
-- **Base Case & Ghost Operation Prevention**: Single isolated vertices ($1 \times 1$) have an intrinsic rank of 1 and require 0 cuts. In `train.py`, remaining fragments with $\le 1$ vertex are assigned rank 1 directly without issuing redundant tablebase queries or generating explicit vaporize plans (`{"t": "v", "r": 1}`). Duplicate fragments are only emitted as ignore actions (`{"t": "i"}`) if they contain $>1$ vertices. This prevents "ghost operations" in the community replay UI.
-- **Non-Degradation Invariant**: Database entries are updated strictly if $\text{rank}_{\text{new}} < \text{rank}_{\text{db}}$.
-- **Community UI Synchronization**: The writer targets `grid_solutions` and `subgraph_dictionary` in the configured SQLite database. See [run isolation](../docs/PHASE_0.md#run-alphawolf-on-a-copy). Each upsert can commit separately. The [known optimality issue](../docs/BACKLOG.md#math-01) applies even after a successful replay.
+- [The submission verifier](../core_engine/core_engine/submission.py) checks each evaluation and each self-play result before training. Invalid games cannot enter the replay buffer or curriculum. A failed database write is reported separately from a mathematical rejection.
+- Retained fragments use exact canonical geometry. Duplicate actions include an explicit coordinate image, and saved shapes include checked plain cuts. Auto-completed singleton markers from previous workers are checked and omitted from storage.
+- [The tablebase](db/tablebase.py) verifies larger hints as constructions. Exact pruning additionally needs a direct small-rank proof. Both lookup caches refresh after commits on other connections.
+- Each verified game and its reusable shapes share one SQLite transaction through the [same writer as the API](../backend/run_record.py). [Shape revisions](../docs/HISTORY_RECOVERY.md#rules-for-ongoing-writes) preserve earlier proofs. Improvements update the score and solver. Ties may restore evidence while preserving credit. Read-only self-play checks the result without writing.
 
 ---
 

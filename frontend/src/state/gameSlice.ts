@@ -37,11 +37,25 @@ export const getLocalGraphFingerprint = (graph: Graph) => {
   return fp;
 };
 
+export type ImageCells = [number, number][];
+export type SavedCuts = { t: "c"; v: ImageCells }[];
+// A hash can identify a duplicate without offering a reusable score.
+export type ShapeHint =
+  | { hash: string; proof?: never; is_optimal: false }
+  | {
+      hash: string;
+      proof: SavedCuts;
+      best_rank: number;
+      is_optimal: boolean;
+      discovered_by?: string | null;
+    };
+
+// Historical replays may lack the evidence required for a new submission.
 export type CutHistoryAction =
   | { type: "cut"; vertices: Vertex[] }
-  | { type: "vaporize"; vertices: Vertex[]; optimal_rank: number }
-  | { type: "ignore"; vertices: Vertex[] }
-  | { type: "subgraph"; vertices: Vertex[] };
+  | { type: "vaporize"; vertices: Vertex[]; optimal_rank: number; proof?: SavedCuts }
+  | { type: "ignore"; vertices: Vertex[]; image?: ImageCells }
+  | { type: "subgraph"; vertices: Vertex[]; image?: ImageCells };
 
 export interface GameHistoryEntry {
   activeGraph: Graph | null;
@@ -52,7 +66,10 @@ export interface GameHistoryEntry {
   cutsApplied: CutHistoryAction[];
 }
 
+export type Fork = { parent_id: number; prefix_steps: number };
 export interface GameState {
+  victoryDismissed?: boolean;
+  fork?: Fork;
   activeGraph: Graph | null;
   bankedGraphs: Graph[];
   recentCutGraphs: Graph[];
@@ -161,9 +178,15 @@ const gameSlice = createSlice({
       state.recentCutGraphs = [];
       state.history = [];
       state.futureHistory = [];
-      state.maxRank = 0;
+      state.maxRank = m === 1 && n === 1 ? 1 : 0;
       state.gridSize = { m, n };
       state.cutsApplied = [];
+      delete state.fork;
+      delete state.victoryDismissed;
+    },
+    // A board completed without a move (1×1) has no previous state to undo.
+    dismissVictory(state) {
+      state.victoryDismissed = true;
     },
     /**
      * Apply a cut result from the backend to the active graph.
@@ -179,6 +202,7 @@ const gameSlice = createSlice({
      */
     applyCutResult(state, action: PayloadAction<{ subgraphs: Graph[]; cutSet: Vertex[] }>) {
       const { subgraphs, cutSet } = action.payload;
+      if (!subgraphs.length) return;
       if (!state.activeGraph) {
         return;
       }
@@ -190,15 +214,6 @@ const gameSlice = createSlice({
       pushHistory(state);
 
       state.cutsApplied.push({ type: "cut", vertices: cutSet });
-
-      if (subgraphs.length === 0) {
-        // The graph was completely eliminated.
-        const cutSize = state.activeGraph.vertices.length;
-        const finalRank = state.activeGraph.baseRank + cutSize;
-        state.maxRank = Math.max(state.maxRank, finalRank);
-        state.activeGraph = null;
-        return;
-      }
 
       const subgraphsVertexCount = subgraphs.reduce((sum, g) => sum + g.vertices.length, 0);
       const cutSize = state.activeGraph.vertices.length - subgraphsVertexCount;
@@ -361,6 +376,7 @@ const gameSlice = createSlice({
           location: "active" | "banked" | "recent";
           index?: number;
           optimalRank: number;
+          proof: SavedCuts;
         }[];
       }>,
     ) {
@@ -386,6 +402,7 @@ const gameSlice = createSlice({
             type: "vaporize",
             vertices: [...targetGraph.vertices],
             optimal_rank: target.optimalRank,
+            proof: target.proof,
           });
         }
       }
@@ -395,7 +412,7 @@ const gameSlice = createSlice({
     ignoreMultipleGraphs(
       state,
       action: PayloadAction<{
-        targets: { location: "active" | "banked" | "recent"; index?: number }[];
+        targets: { location: "active" | "banked" | "recent"; index?: number; image: ImageCells }[];
         actionType?: "ignore" | "subgraph";
       }>,
     ) {
@@ -410,16 +427,20 @@ const gameSlice = createSlice({
         return indexB - indexA;
       });
 
+      // Remove by index, then record subsets smallest first. Their larger
+      // representatives are still live when the verifier sees each step.
+      const copies: CutHistoryAction[] = [];
       for (const target of sortedTargets) {
         const targetGraph = removeGraphFromLocation(state, target.location, target.index);
-
         if (targetGraph) {
-          state.cutsApplied.push({
+          copies.push({
             type: actionType,
             vertices: [...targetGraph.vertices],
+            image: target.image,
           });
         }
       }
+      state.cutsApplied.push(...copies.sort((a, b) => a.vertices.length - b.vertices.length));
 
       pullNextGraph(state);
     },
@@ -434,6 +455,7 @@ const gameSlice = createSlice({
 
 export const {
   initializeGame,
+  dismissVictory,
   applyCutResult,
   switchActiveGraph,
   confirmGraphSelection,
@@ -455,7 +477,7 @@ const isSolvedGraph = (graph: Graph | null): boolean => {
 
 export const selectIsGameWon = (state: GameState): boolean => {
   if (state.history.length === 0) {
-    return false;
+    return state.gridSize?.m === 1 && state.gridSize.n === 1;
   }
 
   const allGraphs = [

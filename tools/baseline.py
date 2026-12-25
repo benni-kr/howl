@@ -60,8 +60,6 @@ def run(work: Path):
         HOWL_TABLEBASE_READONLY="1",
         HOWL_RUN_DIR=str(work),
         DISCORD_WEBHOOK_URL="",
-        AUTH_SECRET="benchmark-admin",
-        GUEST_SECRET="benchmark-guest",
         OMP_NUM_THREADS="1",
         CUDA_VISIBLE_DEVICES="",
     )
@@ -76,6 +74,7 @@ def run(work: Path):
     from alphawolf.train import play_episode
     from backend.main import app, engine
     from core_engine.replay_engine import replay_and_extract_subgraphs
+    from core_engine.submission import verify_submission
 
     random.seed(SEED_NUMBER)
     np.random.seed(SEED_NUMBER)
@@ -101,7 +100,10 @@ def run(work: Path):
             assert conn.driver_connection is not None
             conn.driver_connection.executescript(SEED.read_text().replace("::json", ""))
         inputs["seed_rows"] = backup(db, snapshot)["rows"]
-        headers = {"Authorization": "Bearer benchmark-guest"}
+        headers = {
+            "Authorization": "Bearer "
+            + client.post("/api/auth/player", json={"username": "Baseline"}).json()["token"]
+        }
         for size in (5, 20, 50, 100):
             vertices = [{"x": x, "y": y} for x in range(size) for y in range(size)]
             payload = {"subgraphs": [{"index": 0, "vertices": vertices}]}
@@ -116,7 +118,6 @@ def run(work: Path):
         payload = {
             "m": 2,
             "n": 2,
-            "solver_name": "fixture",
             "cut_sequence": example["moves"],
             "achieved_rank": example["score"],
         }
@@ -152,7 +153,8 @@ def run(work: Path):
             add_exploration_noise=False,
         )
         timings[f"alphawolf_{m}x{n}"] = round(1000 * (time.perf_counter() - start), 2)
-        assert records and replay_and_extract_subgraphs(m, n, records[0][2])[1] == rank < 999999
+        assert records
+        verify_submission(m, n, records[0][2], claimed_score=rank, legacy_singletons=True)
         scores[f"alphawolf_{m}x{n}"] = {"rank": rank, "moves": len(trajectory)}
     tablebase.reset_cache()
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)

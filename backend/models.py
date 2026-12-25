@@ -2,28 +2,11 @@
 
 from __future__ import annotations
 
-from sqlalchemy import JSON, Boolean, DateTime, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
-from backend.database import Base
-
-
-class GridSolution(Base):
-    """Best-known solution for a specific grid size."""
-
-    __tablename__ = "grid_solutions"
-    __table_args__ = (
-        UniqueConstraint("m", "n", "solver_name", name="uq_grid_solutions_m_n_solver"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    m: Mapped[int] = mapped_column(Integer, nullable=False)
-    n: Mapped[int] = mapped_column(Integer, nullable=False)
-    rank: Mapped[int] = mapped_column(Integer, nullable=False)
-    solver_name: Mapped[str] = mapped_column(String, nullable=False)
-    cut_sequence: Mapped[list] = mapped_column(JSON, nullable=False)
-    created_at = mapped_column(DateTime, server_default=func.now(), nullable=True)
+from backend.base import Base
 
 
 class SubgraphDictionary(Base):
@@ -56,3 +39,55 @@ class Issue(Base):
     created_at = mapped_column(DateTime, server_default=func.now(), nullable=True)
     last_changed_by: Mapped[str] = mapped_column(String, nullable=True)
     updated_at = mapped_column(DateTime, onupdate=func.now(), nullable=True)
+
+
+class Player(Base):
+    __tablename__ = "players"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    login: Mapped[str] = mapped_column(unique=True)
+    alias: Mapped[str]
+
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+    digest: Mapped[str] = mapped_column(primary_key=True)
+    actor_id: Mapped[str]
+    role: Mapped[str]
+    expires_at: Mapped[int] = mapped_column(index=True)
+
+
+class VerifiedRun(Base):
+    """One verified personal best per canonical board. Never recycle a replay ID."""
+
+    __tablename__ = "verified_runs"
+    __table_args__ = (
+        UniqueConstraint("m", "n", "actor_id", name="uq_personal_best"),
+        {"sqlite_autoincrement": True},
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(unique=True)
+    actor_id: Mapped[str] = mapped_column(index=True)
+    role: Mapped[str]
+    alias: Mapped[str]
+    assisted: Mapped[bool]
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("verified_runs.id"), index=True)
+    parent_alias: Mapped[str | None]
+    prefix_steps: Mapped[int]
+    rules: Mapped[str]
+    m: Mapped[int]
+    n: Mapped[int]
+    rank: Mapped[int]
+    cut_sequence: Mapped[list] = mapped_column(JSON)
+    created_at = mapped_column(DateTime, server_default=func.now(), nullable=False)
+
+
+WORKER_TABLES = [
+    Base.metadata.tables[model.__tablename__] for model in (VerifiedRun, SubgraphDictionary)
+]
+
+
+@event.listens_for(VerifiedRun, "before_update")
+@event.listens_for(VerifiedRun, "before_delete")
+def _protect_evidence(mapper, connection, target):
+    """Replacement goes through the verified publication transaction only."""
+    raise ValueError("Use verified publication to replace a personal best.")

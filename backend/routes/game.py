@@ -1,14 +1,13 @@
-from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.models import GridSolution, SubgraphDictionary
-from backend.routes.auth import verify_token
+from backend.models import SubgraphDictionary
+from backend.models import VerifiedRun as Run
+from backend.run_record import begin_write, publish_run, record_fields
 from backend.schemas import (
     CheckShapesRequest,
     CheckShapesResponse,
@@ -17,8 +16,13 @@ from backend.schemas import (
     SolutionResponse,
     SubmitResponse,
 )
-from backend.services.subgraph_service import update_subgraph_dictionary
+from backend.services.identity import Actor, verify_token
+from backend.services.standings import ORDER, present
+from core_engine.cut_verifier import IncompleteReplay, MissingEvidence
 from core_engine.hashing import generate_canonical_data
+from core_engine.optimality import Evidence, assess_stored
+from core_engine.profile import RULES
+from core_engine.submission import saved_proof, verify_submission
 
 router = APIRouter()
 
@@ -26,80 +30,71 @@ router = APIRouter()
 @router.post("/submit_solution", response_model=SubmitResponse)
 def submit_solution(
     payload: SolutionCreate,
-    token: str = Depends(verify_token),
+    actor: Actor = Depends(verify_token),
     db: Session = Depends(get_db),
 ) -> SubmitResponse:
-    name_clean = payload.solver_name.strip().lower()
-    if name_clean in ["computer", "god"] or "alphawolf" in name_clean:
-        raise HTTPException(status_code=403, detail="Reserved system alias")
+    try:
+        result = verify_submission(
+            payload.m, payload.n, payload.cut_sequence, claimed_score=payload.achieved_rank
+        )
+    except IncompleteReplay as exc:
+        raise HTTPException(400, f"Incomplete sequence: {exc}") from exc
+    except MissingEvidence as exc:
+        raise HTTPException(400, f"Missing evidence: {exc}") from exc
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid cut sequence: {exc}") from exc
 
-    from core_engine.replay_engine import canonicalize_grid_solution
-
-    canon_m, canon_n, canon_seq = canonicalize_grid_solution(
-        payload.m, payload.n, payload.cut_sequence
+    fork = payload.fork
+    if fork:
+        parent = db.get(Run, fork.parent_id)
+        count = fork.prefix_steps
+        if (
+            parent is None
+            or parent.rules != RULES
+            or (parent.m, parent.n) != (result.m, result.n)
+            or count >= min(len(result.actions), len(parent.cut_sequence))
+            or result.actions[:count] != parent.cut_sequence[:count]
+            or result.actions == parent.cut_sequence
+        ):
+            raise HTTPException(
+                400, "Fork requires a matching parent prefix and a new continuation"
+            )
+    fields = record_fields(
+        result,
+        actor.id,
+        actor.role,
+        actor.alias,
+        fork.parent_id if fork else None,
+        fork.prefix_steps if fork else 0,
     )
 
-    existing = (
-        db.query(GridSolution)
-        .filter(
-            GridSolution.m == canon_m,
-            GridSolution.n == canon_n,
-            GridSolution.solver_name == payload.solver_name,
-        )
-        .first()
-    )
-
-    # ALWAYS update the subgraph dictionary and compute true rank
-    computed_rank = update_subgraph_dictionary(db, canon_m, canon_n, canon_seq, payload.solver_name)
-
-    if computed_rank != payload.achieved_rank:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Rank mismatch: client claimed {payload.achieved_rank}, but server computed {computed_rank}",
-        )
-
-    if existing is None:
-        solution = GridSolution(
-            m=canon_m,
-            n=canon_n,
-            rank=computed_rank,
-            solver_name=payload.solver_name,
-            cut_sequence=canon_seq,
-        )
-        db.add(solution)
+    # Shape and board publication are serialized inside the transaction.
+    # Retry a constraint conflict once; never return a receipt before commit.
+    for attempt in range(2):
         try:
+            begin_write(db)
+            publication = publish_run(
+                db, result, fields, "computer" if actor.role == "evaluator" else actor.alias
+            )
+            response = SubmitResponse(
+                updated=publication.updated,
+                outcome=publication.outcome,
+                run_id=publication.run.id,
+                solution=present(publication.run),
+            )
             db.commit()
-            db.refresh(solution)
-            return SubmitResponse(updated=True, solution=SolutionResponse.model_validate(solution))
-        except IntegrityError as exc:
+            return response
+        except IntegrityError:
             db.rollback()
-            computed_rank = update_subgraph_dictionary(
-                db, canon_m, canon_n, canon_seq, payload.solver_name
-            )
-            existing = (
-                db.query(GridSolution)
-                .filter(
-                    GridSolution.m == canon_m,
-                    GridSolution.n == canon_n,
-                    GridSolution.solver_name == payload.solver_name,
-                )
-                .first()
-            )
-            if existing is None:
-                raise HTTPException(
-                    status_code=500,
-                    detail="Failed to retrieve solution after IntegrityError",
-                ) from exc
-
-    if computed_rank < existing.rank:
-        existing.rank = computed_rank
-        existing.cut_sequence = canon_seq
-        existing.created_at = datetime.now(timezone.utc)
-        db.commit()
-        db.refresh(existing)
-        return SubmitResponse(updated=True, solution=SolutionResponse.model_validate(existing))
-
-    return SubmitResponse(updated=False, solution=SolutionResponse.model_validate(existing))
+            if attempt:
+                break
+        except SQLAlchemyError:
+            db.rollback()
+            break
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(409, "Stored evidence conflicts with this submission") from exc
+    raise HTTPException(503, "Could not save this solution. Please retry.")
 
 
 @router.get("/solution/{m}/{n}", response_model=Optional[SolutionResponse])
@@ -107,24 +102,25 @@ def get_solution(
     m: int,
     n: int,
     solver_name: str | None = None,
-    token: str = Depends(verify_token),
+    run_id: int | None = None,
+    actor: Actor = Depends(verify_token),
     db: Session = Depends(get_db),
 ):
-    query = db.query(GridSolution).filter(
-        or_(
-            (GridSolution.m == m) & (GridSolution.n == n),
-            (GridSolution.m == n) & (GridSolution.n == m),
-        )
-    )
-    if solver_name:
-        query = query.filter(GridSolution.solver_name == solver_name)
-    return query.order_by(GridSolution.rank.asc(), GridSolution.created_at.asc()).first()
+    query = db.query(Run).filter_by(rules=RULES, m=max(m, n), n=min(m, n))
+    if run_id is not None:
+        run = query.filter_by(id=run_id).first()
+    elif solver_name is not None:
+        # Never resolve an archived name to another person's new account or replay.
+        return None
+    else:
+        run = query.order_by(*ORDER).first()
+    return present(run) if run else None
 
 
 @router.post("/check_shapes", response_model=CheckShapesResponse)
 def check_shapes(
     payload: CheckShapesRequest,
-    token: str = Depends(verify_token),
+    actor: Actor = Depends(verify_token),
     db: Session = Depends(get_db),
 ) -> CheckShapesResponse:
     """
@@ -137,7 +133,7 @@ def check_shapes(
     canonical_results = []
     for subgraph in payload.subgraphs:
         canonical_data = generate_canonical_data(subgraph.vertices)
-        canonical_results.append((subgraph.index, canonical_data))
+        canonical_results.append((subgraph, canonical_data))
 
     # 2. Single batched DB query
     all_hashes = [cd["hash"] for _, cd in canonical_results]
@@ -145,10 +141,20 @@ def check_shapes(
     entry_map = {e.hash: e for e in entries}
 
     # 3. Build results
-    for idx, canonical_data in canonical_results:
+    for subgraph, canonical_data in canonical_results:
+        idx = subgraph.index
         h = canonical_data["hash"]
         entry = entry_map.get(h)
-        if entry:
+        evidence, sequence = Evidence.UNVERIFIED, None
+        if entry and entry.shape_str == canonical_data.get("shape_str"):
+            evidence, sequence = assess_stored(
+                h, entry.shape_str, entry.best_rank, entry.best_cut_sequence
+            )
+        proof = None
+        if entry and evidence is not Evidence.UNVERIFIED:
+            cells = frozenset((v["x"], v["y"]) for v in subgraph.vertices)
+            proof = saved_proof(cells, entry.best_rank, sequence)
+        if entry and proof is not None:
             results.append(
                 ShapeResult(
                     index=idx,
@@ -156,8 +162,9 @@ def check_shapes(
                     shape_str=canonical_data.get("shape_str"),
                     found=True,
                     best_rank=entry.best_rank,
-                    is_optimal=entry.is_optimal,
-                    best_cut_sequence=entry.best_cut_sequence,
+                    is_optimal=evidence.proves_optimum,
+                    best_cut_sequence=sequence,
+                    proof=proof,
                     discovered_by=entry.discovered_by,
                     last_updated=entry.last_updated,
                 )

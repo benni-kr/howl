@@ -2,10 +2,10 @@ import React, { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import TopNavBar from "./TopNavBar";
 import AliasModal from "../ui/AliasModal";
-import { useAlias } from "../../hooks/useAlias";
+import { useSession } from "../../api/session";
 
 const Layout: React.FC = () => {
-  const { alias, setAlias, isLoaded } = useAlias();
+  const alias = useSession()?.actor.alias ?? null;
   const [isAliasModalOpen, setIsAliasModalOpen] = useState(false);
 
   const location = useLocation();
@@ -17,16 +17,7 @@ const Layout: React.FC = () => {
 
       <Outlet />
 
-      <AliasModal
-        isOpen={isAliasModalOpen || (isLoaded && !alias)}
-        initialAlias={alias}
-        onSave={(newAlias) => {
-          setAlias(newAlias);
-          setIsAliasModalOpen(false);
-        }}
-        onCancel={() => setIsAliasModalOpen(false)}
-        forceRequired={!alias}
-      />
+      {isAliasModalOpen && <AliasModal onClose={() => setIsAliasModalOpen(false)} />}
     </div>
   );
 };

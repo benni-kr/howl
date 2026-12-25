@@ -1,5 +1,5 @@
 import React from "react";
-import { EliminationNode } from "../../hooks/useReplayEngine";
+import type { EliminationNode } from "../../utils/replay";
 
 const TreeNode: React.FC<{ node: EliminationNode }> = ({ node }) => {
   // 1. Separate branches with history from empty base-case leaves

@@ -32,7 +32,7 @@ const VALID_SOLVERS: SolverFilter[] = ["all", "humans", "ai"];
 const MODE_LABELS: Record<MatrixMode, string> = {
   min_rank: "Min Rank",
   top_solver: "Top Solver",
-  perfection_gap: "Perfection Gap",
+  perfection_gap: "Bound Gap",
   density_linear: "Lin. Density",
   rank_jump: "Rank Jump",
   diagonal_jump: "Diag. Jump",
@@ -108,12 +108,12 @@ const LeaderboardPage: React.FC = () => {
   useEffect(() => {
     if (isDrillDown && drillM && drillN) {
       setLoading(true);
-      fetchGridLeaderboard(drillM, drillN).then((data) => {
+      fetchGridLeaderboard(drillM, drillN, solverFilter).then((data) => {
         setGridData(data);
         setLoading(false);
       });
     }
-  }, [isDrillDown, drillM, drillN]);
+  }, [isDrillDown, drillM, drillN, solverFilter]);
 
   useEffect(() => {
     if (activeTab === "matrix") {
@@ -199,7 +199,7 @@ const LeaderboardPage: React.FC = () => {
               className={`btn ${activeTab === "matrix" ? "primary" : "secondary"}`}
               onClick={() => setView("matrix")}
             >
-              The Matrix
+              Matrix
             </button>
             <button
               className={`btn ${activeTab === "solvers" ? "primary" : "secondary"}`}
@@ -220,7 +220,6 @@ const LeaderboardPage: React.FC = () => {
               flexWrap: "wrap",
             }}
           >
-            {/* Dropdown 1: Solver Filter (All Players / Only Humans / Only AI) */}
             <div
               style={{
                 position: "relative",
@@ -290,7 +289,6 @@ const LeaderboardPage: React.FC = () => {
                 ▼
               </div>
             </div>
-
             {/* Dropdown 2: Metric / Grid dropdown */}
             <div
               style={{
@@ -479,11 +477,12 @@ const LeaderboardPage: React.FC = () => {
                 × n grid.
               </li>
               <li>
-                <strong>Top Solver:</strong> The alias of the player who holds the optimal rank.
+                <strong>Top Solver:</strong> The alias of the player with the lowest recorded rank.
               </li>
               <li>
-                <strong>Perfection Gap:</strong> <code>Min Rank - Lower Bound</code>. A lower bound
-                is calculated based on known theoretical limits. 0 means optimal.
+                <strong>Bound Gap</strong> subtracts the lower bound from the recorded minimum. A
+                verified solution with a gap of zero is optimal. A positive gap can also mean the
+                bound is weak. An exclamation mark flags a rank outside the possible range.
               </li>
               <li>
                 <strong>Rank Jump:</strong> <code>min(rank - rank_above, rank - rank_left)</code>.
@@ -610,10 +609,10 @@ const LeaderboardPage: React.FC = () => {
                   <div style={{ display: "grid", gap: "12px" }}>
                     {topSolvers
                       .filter((s) => s.first_places > 0)
-                      .map((solver, idx) => {
-                        const isFirst = idx === 0;
-                        const isSecond = idx === 1;
-                        const isThird = idx === 2;
+                      .map((solver) => {
+                        const isFirst = solver.position === 1;
+                        const isSecond = solver.position === 2;
+                        const isThird = solver.position === 3;
 
                         let borderStyle = "1px solid var(--border-subtle)";
                         let boxShadow = "none";
@@ -655,11 +654,12 @@ const LeaderboardPage: React.FC = () => {
                                       : "var(--text-muted)",
                               }}
                             >
-                              #{idx + 1}
+                              #{solver.position}
                             </div>
                             <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
                               <div style={{ fontSize: "1.1rem", fontWeight: 600 }}>
                                 {solver.solver_name}
+                                {solver.is_ai && !solver.solver_name.startsWith("AI · ") && " · AI"}
                               </div>
                               <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
                                 Total Grids Solved: {solver.total_grids}
@@ -754,6 +754,9 @@ const LeaderboardPage: React.FC = () => {
                                     }}
                                   >
                                     {solver.solver_name}
+                                    {solver.is_ai &&
+                                      !solver.solver_name.startsWith("AI · ") &&
+                                      " · AI"}
                                   </span>
                                   <span
                                     style={{
@@ -917,21 +920,27 @@ const LeaderboardPage: React.FC = () => {
                           </tr>
                         </thead>
                         <tbody>
-                          {gridData.map((entry, idx) => (
+                          {gridData.map((entry) => (
                             <tr
-                              key={idx}
+                              key={entry.run_id}
                               style={{
                                 borderBottom: "1px solid var(--border-subtle)",
                                 cursor: "pointer",
                               }}
                               onClick={() =>
-                                navigate(`/replay/${drillM}/${drillN}/${entry.solver_name}`)
+                                navigate(
+                                  `/replay/${drillM}/${drillN}/${encodeURIComponent(entry.solver_name)}?run=${entry.run_id}`,
+                                )
                               }
                               className="hover-row"
                             >
                               <td style={{ padding: "12px" }}>#{entry.rank_position}</td>
                               <td style={{ padding: "12px", fontWeight: 600 }}>
                                 {entry.solver_name}
+                                {entry.source === "evaluator" &&
+                                  !entry.solver_name.startsWith("AI · ") && (
+                                    <small className="muted"> · AI</small>
+                                  )}
                               </td>
                               <td style={{ padding: "12px" }}>{entry.achieved_rank}</td>
                               <td

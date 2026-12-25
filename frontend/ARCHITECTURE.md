@@ -40,7 +40,10 @@ Manages global UI configurations.
 
 - **`theme`**: Toggles between `light` and `dark` modes.
 - **`colorPalette`**: Determines the block coloring scheme (e.g., Default, Neon, Pastel, Monokai) inside the PixiJS canvas.
-- **`alias`**: The player's chosen name for leaderboard submissions.
+
+### Identity and sessions
+
+[Session state](src/api/session.ts) keeps credentials in memory and loads the display name from the server. [Standings rules](../docs/ATTRIBUTION.md) count verified player and AI bests, including forks. Forks carry the immutable parent run ID and prefix length in game state until a fresh grid is initialized.
 
 ### `userPreferencesSlice.ts`
 
@@ -114,10 +117,10 @@ HOWL features a dedicated Replay system to view community solutions.
 
 - **`ReplayPage.tsx`**: Uses a custom `useReplayEngine` hook to step through the decompressed action history block by block.
 - **VCR Controls**: Allows users to step forward, backward, play/pause, or skip to the end of a replay.
-- **Cache Snapshots**: To support $O(1)$ fast-forwarding and jumping through deep replays, `useReplayEngine` periodically snapshots the board state (every 10 steps), avoiding costly $O(N)$ recompilations from step 0.
+- **Seeking** uses the [compiled replay](src/utils/replay.ts). Each piece records its consumption step and children once. Seeking visits visible nodes and shares immutable geometry. [Generated games](../docs/INTEGRITY.md) compare every frame with an independent component calculation.
 - **Ghost Operation Sanitization (`sanitizeCutSequence`)**: Automatically filters loaded sequences (root and dive-in sub-sequences) to strip redundant $1 \times 1$ actions (`type in ("vaporize", "ignore")` where `vertices.length <= 1`). Because single vertices have intrinsic rank 1 and are visually pruned upon creation, this ensures that scrubbing and action logs only display meaningful operations on the canvas.
-- **Elimination Tree (`TreeModal.tsx`)**: A visual diagram that dynamically draws the mathematical Treedepth Decomposition as the replay progresses, illustrating exactly how the score is derived.
-- **Forking**: Players can click "Fork Replay" at any point to clone the current replay board state into their own active Game session.
+- **Elimination tree** shows the actions visible at this step. The [tree component](src/components/replay-page/DynamicEliminationTree.tsx) groups terminal leaves.
+- **Forking** starts at an intermediate step of a verified main run. Embedded proofs open in a separate context where forking is disabled.
 
 ---
 
@@ -131,17 +134,13 @@ When the graph state changes in Redux (e.g., after a cut or an undo), a `useEffe
 
 1. It extracts the raw coordinates of every disconnected subgraph currently on the board.
 2. It sends these coordinates to `POST /api/check_shapes`.
-3. The backend calculates canonical hashes and responds with any known optimal bounds and an `is_optimal` boolean.
-4. The frontend stores these optimal ranks in a local React state (`optimalRanks` Map) mapped by a local, non-canonical fingerprint.
+3. The backend matches canonical geometry and supplies a replayable score, board-coordinate proof and an `is_optimal` indication when supported.
+4. The frontend stores these shape hints in a local React state (`optimalRanks` Map) mapped by a local, non-canonical fingerprint.
 5. `PixiVisualizer` reads this map to overlay the Magic Wand / Abacus icons.
 
-### Payload Compaction (DTO Pattern)
+### Replay evidence
 
-To handle large grids (e.g., $100 \times 100$) efficiently over the network, the application employs a Data Transfer Object (DTO) pattern:
-
-1. **In-Memory (Verbose)**: The frontend stores cut history in Redux using a verbose, human-readable format (`{ type: "cut", vertices: [{x: 0, y: 0}] }`). This ensures React components and Redux logic remain clean.
-2. **Network/Storage (Compact)**: When submitting a score via `submitScore`, `api.ts` compacts the payload into a highly minimal format (`{ t: "c", v: [[0, 0]] }`). This reduces network payload size significantly.
-3. **Rehydration**: When fetching replays via `fetchSolution`, `api.ts` automatically decompacts the payload back into the verbose format, keeping the Replay engine UI completely decoupled from the transport schema.
+The [live action format](../docs/SCORING_RULES.md#live-action-protocol-v2) stores saved plain cuts alongside a vaporized shape. Mirror and Subset keep a positional map into another live piece. `findImage` returns the transformed coordinates in target order. Redux retains them across undo and redo. Compact serialization preserves the evidence on a fork. Public replays require a verified run ID and each shortcut carries its evidence.
 
 ### Preventing Double-Submission (React Strict Mode)
 

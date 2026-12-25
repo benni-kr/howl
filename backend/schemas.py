@@ -3,53 +3,43 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from backend.run_record import RecordOutcome
 
 Coordinate = Tuple[int, int]
 Edge = Tuple[Coordinate, Coordinate]
 
 
-class LoginRequest(BaseModel):
-    username: str
-    password: str
+class RequestBody(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class LoginRequest(RequestBody):
+    username: str = Field(pattern=r"^[a-zA-Z0-9_-]{2,20}$")
+    password: str = Field(min_length=1, max_length=128)
+
+
+class PlayerRequest(RequestBody):
+    username: str = Field(pattern=r"^[a-zA-Z0-9_ -]{2,20}$")
+
+
+class Fork(RequestBody):
+    parent_id: int = Field(ge=1, le=2147483647)
+    prefix_steps: int = Field(ge=1, le=10000)
 
 
 class SolutionCreate(BaseModel):
-    """Payload for POST /api/submit_solution.
+    """Keep action objects uncoerced for the shared verifier."""
 
-    Architecture Note (DTO Pattern):
-    This schema exclusively accepts a highly compact JSON payload to save network bandwidth
-    and PostgreSQL storage space (~70% reduction in size).
-
-    ``cut_sequence`` format:
-      - Cut: ``{"t": "c", "v": [[x,y], ...]}``
-      - Vaporize: ``{"t": "v", "v": [[x,y], ...], "r": <optimal_rank>}``
-      - Ignore: ``{"t": "i", "v": [[x,y], ...]}``
-      - Subgraph: ``{"t": "s", "v": [[x,y], ...]}``
-    """
-
-    m: int
-    n: int
-    achieved_rank: int
-    solver_name: str
-    cut_sequence: list
-
-    @field_validator("cut_sequence")
-    @classmethod
-    def validate_cut_sequence(cls, v: list) -> list:
-        if not isinstance(v, list):
-            raise ValueError("cut_sequence must be a list")
-        for i, action in enumerate(v):
-            if not isinstance(action, dict):
-                raise ValueError(f"cut_sequence[{i}]: expected dict, got {type(action).__name__}")
-            t = action.get("t")
-            if t not in ("c", "v", "i", "s"):
-                raise ValueError(f"cut_sequence[{i}]: 't' must be 'c', 'v', 'i', or 's', got {t!r}")
-            if "v" not in action or not isinstance(action["v"], list):
-                raise ValueError(f"cut_sequence[{i}]: must have 'v' as a list of [x, y] pairs")
-        return v
+    model_config = ConfigDict(strict=True, extra="forbid")
+    m: int = Field(ge=1, le=100)
+    n: int = Field(ge=1, le=100)
+    achieved_rank: int = Field(ge=1, le=10_000)
+    fork: Fork | None = None
+    cut_sequence: list = Field(max_length=10_000)
 
 
 class SolutionResponse(BaseModel):
@@ -61,10 +51,18 @@ class SolutionResponse(BaseModel):
     rank: int
     solver_name: str
     cut_sequence: Any
+    source: str
+    assisted: bool | None = None
+    parent_id: int | None = None
+    parent_alias: str | None = None
+    prefix_steps: int = 0
+    submitted_as: str | None = None
 
 
 class SubmitResponse(BaseModel):
+    run_id: int
     updated: bool
+    outcome: RecordOutcome
     solution: SolutionResponse
 
 
@@ -75,13 +73,32 @@ class SubgraphVertices(BaseModel):
     """A single subgraph identified by an index and its vertex list."""
 
     index: int
-    vertices: List[Dict[str, int]]
+    model_config = ConfigDict(strict=True)
+    vertices: List[Dict[str, int]] = Field(min_length=1, max_length=10_000)
+
+    @field_validator("vertices")
+    @classmethod
+    def validate_vertices(cls, vertices):
+        if any(
+            v.keys() != {"x", "y"} or not all(0 <= i < 100 for i in v.values()) for v in vertices
+        ):
+            raise ValueError("Expected board coordinates")
+        if len({(v["x"], v["y"]) for v in vertices}) != len(vertices):
+            raise ValueError("Duplicate coordinates")
+        return vertices
 
 
 class CheckShapesRequest(BaseModel):
     """Payload for POST /api/check_shapes."""
 
-    subgraphs: List[SubgraphVertices]
+    subgraphs: List[SubgraphVertices] = Field(max_length=10_000)
+
+    @field_validator("subgraphs")
+    @classmethod
+    def validate_cell_count(cls, graphs):
+        if sum(len(g.vertices) for g in graphs) > 10_000:
+            raise ValueError("Too many cells for a single board")
+        return graphs
 
 
 class ShapeResult(BaseModel):
@@ -94,6 +111,7 @@ class ShapeResult(BaseModel):
     best_rank: Optional[int] = None
     is_optimal: Optional[bool] = None
     best_cut_sequence: Optional[list] = None
+    proof: Optional[list] = None
     discovered_by: Optional[str] = None
     last_updated: Optional[Any] = None
 
@@ -104,19 +122,20 @@ class CheckShapesResponse(BaseModel):
     results: List[ShapeResult]
 
 
-class IssueCreate(BaseModel):
-    type: str
-    description: str
-    influenced_runs: Optional[str] = None
-    created_by: str
+IssueType = Literal["Bug", "Feature Request", "UI/UX Issue", "Math Logic Error", "Other"]
 
 
-class IssueUpdate(BaseModel):
-    type: Optional[str] = None
-    description: Optional[str] = None
-    influenced_runs: Optional[str] = None
-    status: Optional[str] = None
-    last_changed_by: str
+class IssueCreate(RequestBody):
+    type: IssueType
+    description: str = Field(min_length=1, max_length=4000, pattern=r"\S")
+    influenced_runs: str | None = Field(default=None, max_length=1000)
+
+
+class IssueUpdate(RequestBody):
+    type: IssueType | None = None
+    description: str | None = Field(default=None, min_length=1, max_length=4000, pattern=r"\S")
+    influenced_runs: str | None = Field(default=None, max_length=1000)
+    status: Literal["open", "in_progress", "closed"] | None = None
 
 
 class IssueResponse(BaseModel):

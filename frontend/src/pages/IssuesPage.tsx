@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { fetchIssues, submitIssue, updateIssue, deleteIssue, Issue } from "../api/api";
-import { useAlias } from "../hooks/useAlias";
+import { useSession } from "../api/session";
 import { IssuesTable } from "../components/issues-page/IssuesTable";
 import { IssueModal } from "../components/issues-page/IssueModal";
 import { EmptyState } from "../components/issues-page/EmptyState";
@@ -17,11 +17,12 @@ const IssuesPage: React.FC = () => {
   const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const { alias } = useAlias();
+  const role = useSession()?.actor.role;
 
   useEffect(() => {
-    loadIssues();
-  }, []);
+    if (role !== "evaluator") loadIssues();
+  }, [role]);
+  if (role === "evaluator") return <p>Issues are unavailable to evaluators.</p>;
 
   const loadIssues = async () => {
     try {
@@ -43,7 +44,6 @@ const IssuesPage: React.FC = () => {
         // Edit mode
         const updatedIssue = await updateIssue(selectedIssue.id, {
           ...data,
-          last_changed_by: alias || "Anonymous",
         });
         setIssues(issues.map((i) => (i.id === updatedIssue.id ? updatedIssue : i)));
       } else {
@@ -52,7 +52,6 @@ const IssuesPage: React.FC = () => {
           data.type as string,
           data.description as string,
           data.influenced_runs as string | null,
-          alias || "Anonymous",
         );
         setIssues([newIssue, ...issues]);
       }
@@ -122,22 +121,6 @@ const IssuesPage: React.FC = () => {
         )}
       </div>
 
-      <div
-        style={{
-          backgroundColor: "rgba(255, 193, 7, 0.1)",
-          color: "#ffc107",
-          padding: "12px",
-          borderRadius: "8px",
-          marginBottom: "16px",
-          border: "1px solid rgba(255, 193, 7, 0.3)",
-          textAlign: "center",
-          fontSize: "0.95rem",
-        }}
-      >
-        🚀 <strong>Notice:</strong> We just migrated our database from Render to Supabase! If you
-        encounter any unexpected errors, please report them here.
-      </div>
-
       {error && <div className="error-message">{error}</div>}
 
       <div className="issues-content">
@@ -154,7 +137,7 @@ const IssuesPage: React.FC = () => {
         isOpen={isModalOpen}
         onClose={closeModal}
         onSubmit={handleModalSubmit}
-        onDelete={handleDelete}
+        onDelete={role === "admin" ? handleDelete : undefined}
         initialData={selectedIssue}
         submitting={submitting}
       />

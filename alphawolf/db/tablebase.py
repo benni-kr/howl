@@ -1,15 +1,27 @@
+import logging
 import os
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
-from core_engine.hashing import generate_canonical_hash
+from sqlalchemy import create_engine
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
-_DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "backend" / "howl.db"
+from backend.models import WORKER_TABLES
+from backend.run_record import begin_write, publish_run, record_fields
+from backend.services.subgraph_service import store_shapes
+from core_engine.hashing import generate_canonical_data
+from core_engine.optimality import Evidence, assess_stored, decode_sequence
+from core_engine.submission import VerifiedSubmission, saved_proof, verify_submission
+
+_DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / ".howl" / "alphawolf.db"
 
 
 def get_db_path():
     """Use a dedicated tablebase when the web API has a separate database."""
-    path = os.getenv("HOWL_TABLEBASE") or os.getenv("DATABASE_URL") or str(_DEFAULT_DB_PATH)
+    path = os.getenv("HOWL_TABLEBASE") or str(_DEFAULT_DB_PATH)
     if path.startswith("sqlite:///"):
         return path.removeprefix("sqlite:///")
     if "://" in path:
@@ -17,11 +29,9 @@ def get_db_path():
     return path
 
 
-# In-process lookup cache. Positive hits are kept permanently (a best-known
-# rank is always a valid upper bound); misses are kept in a bounded set that
-# is cleared whenever this process upserts, so its own discoveries are seen.
-# Discoveries made concurrently by other processes may be missed until then,
-# which only means falling back to NN evaluation (never unsound).
+# SQLite data_version changes when another connection commits. Revalidate
+# hits and misses together, including changes made by other workers or the API.
+_cache_version = None
 _MISS_CACHE_LIMIT = 100_000
 _hit_cache = {}
 _miss_cache = set()
@@ -34,7 +44,8 @@ _read_conn_path = None
 
 def reset_cache():
     """Release the worker's connection before changing databases or snapshots."""
-    global _read_conn, _read_conn_pid, _read_conn_path
+    global _read_conn, _read_conn_pid, _read_conn_path, _cache_version
+    _cache_version = None
     if _read_conn is not None:
         _read_conn.close()
     _read_conn = _read_conn_pid = _read_conn_path = None
@@ -42,10 +53,15 @@ def reset_cache():
     _miss_cache.clear()
 
 
-def get_db_connection():
+def get_db_connection(*, write=False):
     path = get_db_path()
     if os.getenv("HOWL_TABLEBASE_READONLY") == "1":
+        # An upsert can be a no-op. Reject the attempt even without SQL writes.
+        if write:
+            raise sqlite3.OperationalError("attempt to write a readonly database")
         return sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+    if path == str(_DEFAULT_DB_PATH):
+        _DEFAULT_DB_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     return sqlite3.connect(path)
 
 
@@ -67,88 +83,107 @@ def _invalidate_cache(shape_hash: str):
 
 
 def query_tablebase(fragments: list) -> dict:
+    """Return checked small ranks or provisional larger records.
+
+    Pass a graph for a geometry-matched lookup. String keys identify stored
+    records only. Search always supplies the actual cells.
     """
-    Queries the SQLite tablebase for the given fragments (GridGraph objects or string hashes).
-    Returns a dict mapping the fragment's canonical hash to its best known rank
-    and whether it is proven optimal.
-    """
-    results = {}
     if not fragments:
-        return results
+        return {}
 
-    connection = _get_read_connection()
-    hashes = []
-    for frag in fragments:
-        if isinstance(frag, str):
-            hashes.append(frag)
+    requested = {}
+    for fragment in fragments:
+        if isinstance(fragment, str):
+            requested.setdefault(fragment, None)
         else:
-            verts = [{"x": x, "y": y} for x, y in frag.vertices]
-            hashes.append(generate_canonical_hash(verts))
+            data = generate_canonical_data(
+                [{"x": int(x), "y": int(y)} for x, y in fragment.vertices]
+            )
+            requested[data["hash"]] = data.get("shape_str")
+    return _lookup(requested)
 
-    missing = []
-    for h in hashes:
-        cached = _hit_cache.get(h)
-        if cached is not None:
-            results[h] = cached
-        elif h not in _miss_cache:
-            missing.append(h)
 
-    if not missing:
-        return results
+def lookup_shape(vertices, *, with_proof=False):
+    """Match both the canonical key and the full geometry before pruning."""
+    cells = frozenset((int(x), int(y)) for x, y in vertices)
+    data = generate_canonical_data([{"x": x, "y": y} for x, y in cells])
+    key = data["hash"]
+    hit = _lookup({key: data.get("shape_str")}).get(key)
+    if hit and hit["is_optimal"] and with_proof:
+        moves = saved_proof(cells, hit["best_rank"], _hit_cache[key][3])
+        if moves is None:
+            return None
+        hit["proof"] = moves
+    return hit
 
-    cursor = connection.cursor()
 
-    placeholders = ",".join(["?"] * len(missing))
-    query = f"SELECT hash, best_rank, is_optimal FROM subgraph_dictionary WHERE hash IN ({placeholders})"
+def _lookup(requested: dict) -> dict:
+    global _cache_version
+    connection = _get_read_connection()
+    version = connection.execute("PRAGMA data_version").fetchone()[0]
+    if version != _cache_version:
+        _hit_cache.clear()
+        _miss_cache.clear()
+        _cache_version = version
 
-    try:
-        cursor.execute(query, missing)
-        rows = cursor.fetchall()
-        found = set()
-        for r_hash, best_rank, is_optimal in rows:
-            entry = {"best_rank": best_rank, "is_optimal": bool(is_optimal)}
-            results[r_hash] = entry
-            _hit_cache[r_hash] = entry
-            found.add(r_hash)
-        if len(_miss_cache) > _MISS_CACHE_LIMIT:
-            _miss_cache.clear()
-        _miss_cache.update(h for h in missing if h not in found)
-    except sqlite3.OperationalError:
-        if os.getenv("HOWL_TABLEBASE_READONLY") == "1":
+    missing = [key for key in requested if key not in _hit_cache and key not in _miss_cache]
+    if missing:
+        placeholders = ",".join("?" for _ in missing)
+        try:
+            rows = connection.execute(
+                f"""SELECT hash, shape_str, best_rank, best_cut_sequence
+                    FROM subgraph_dictionary WHERE hash IN ({placeholders})""",
+                missing,
+            )
+        except sqlite3.OperationalError as exc:
+            if (
+                str(exc) == "no such table: subgraph_dictionary"
+                and os.getenv("HOWL_TABLEBASE_READONLY") != "1"
+            ):
+                return {}
             raise
-        # Table might not exist yet if DB is fresh
-        pass
 
+        for key, geometry, rank, raw in rows:
+            evidence, sequence = assess_stored(key, geometry, rank, decode_sequence(raw))
+            if evidence is not Evidence.UNVERIFIED:
+                _hit_cache[key] = (
+                    geometry,
+                    rank,
+                    evidence.proves_optimum,
+                    sequence if evidence.proves_optimum else None,
+                )
+        if len(_miss_cache) + len(missing) > _MISS_CACHE_LIMIT:
+            _miss_cache.clear()
+        _miss_cache.update(key for key in missing if key not in _hit_cache)
+
+    results = {}
+    for key, expected in requested.items():
+        hit = _hit_cache.get(key)
+        if hit is not None:
+            geometry, rank, optimal, _ = hit
+            if expected is None or expected == geometry:
+                results[key] = {"best_rank": rank, "is_optimal": optimal}
     return results
 
 
-def insert_or_update_rank4_induction(shape_hash: str, rank: int, sequence: list):
-    """
-    Inserts a newly discovered Rank 4 shape into the tablebase as officially optimal.
-    """
-    if rank != 4:
-        return
-
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
+@contextmanager
+def _write_session():
+    """Open only the configured local tablebase. No web database or .env import."""
+    engine = create_engine(
+        "sqlite://", creator=lambda: get_db_connection(write=True), poolclass=NullPool
+    )
     try:
-        cursor.execute(
-            """
-            INSERT INTO subgraph_dictionary (hash, best_rank, is_optimal, discovered_by)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(hash) DO UPDATE SET
-                best_rank=excluded.best_rank,
-                is_optimal=excluded.is_optimal,
-                discovered_by=excluded.discovered_by
-            WHERE excluded.best_rank < subgraph_dictionary.best_rank
-            """,
-            (shape_hash, rank, True, "alphawolf"),
-        )
-        conn.commit()
-        _invalidate_cache(shape_hash)
+        with Session(engine) as db, db.begin():
+            begin_write(db)
+            for table in WORKER_TABLES:
+                table.create(db.connection(), checkfirst=True)
+            yield db
+    except DBAPIError as exc:
+        if isinstance(exc.orig, sqlite3.Error):
+            raise exc.orig from exc
+        raise
     finally:
-        conn.close()
+        engine.dispose()
 
 
 def upsert_subgraph(
@@ -156,146 +191,56 @@ def upsert_subgraph(
     shape_str: str,
     best_rank: int,
     best_cut_sequence: list,
-    discovered_by="alphawolf",
+    discovered_by="computer",
 ):
-    """
-    Inserts or updates a subgraph ranking discovery.
-    """
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    import json
-
-    is_optimal = bool(best_rank <= 4)
-    sequence_json = json.dumps(best_cut_sequence)
-
-    try:
-        # Check if hash exists
-        cursor.execute("SELECT best_rank FROM subgraph_dictionary WHERE hash = ?", (shape_hash,))
-        row = cursor.fetchone()
-
-        if row is None:
-            # Insert new
-            cursor.execute(
-                """
-                INSERT INTO subgraph_dictionary (hash, shape_str, best_rank, is_optimal, best_cut_sequence, discovered_by, last_updated)
-                VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-                """,
-                (shape_hash, shape_str, best_rank, is_optimal, sequence_json, discovered_by),
-            )
-        else:
-            existing_rank = row[0]
-            if best_rank < existing_rank:
-                # Update better rank and shape_str
-                cursor.execute(
-                    """
-                    UPDATE subgraph_dictionary 
-                    SET shape_str = COALESCE(shape_str, ?), best_rank = ?, is_optimal = ?, best_cut_sequence = ?, discovered_by = ?, last_updated = CURRENT_TIMESTAMP
-                    WHERE hash = ?
-                    """,
-                    (shape_str, best_rank, is_optimal, sequence_json, discovered_by, shape_hash),
-                )
-            else:
-                # Rank is same or worse, but we might still need to backfill shape_str
-                cursor.execute(
-                    """
-                    UPDATE subgraph_dictionary 
-                    SET shape_str = ?
-                    WHERE hash = ? AND shape_str IS NULL
-                    """,
-                    (shape_str, shape_hash),
-                )
-        conn.commit()
-        _invalidate_cache(shape_hash)
-    finally:
-        conn.close()
+    """Check a standalone import before it can enter the dictionary."""
+    data = {"shape_str": shape_str, "rank": best_rank, "sequence": best_cut_sequence}
+    with _write_session() as db:
+        store_shapes(db, {shape_hash: data}, discovered_by)
+    _invalidate_cache(shape_hash)
 
 
 def upsert_grid_solution(
     m: int, n: int, rank: int, cut_sequence: list, solver_name: str = "alphawolf"
 ):
-    """
-    Inserts or updates a full grid solution in the leaderboard table.
-    Enforces canonical orientation (m >= n).
-    """
-    from core_engine.replay_engine import canonicalize_grid_solution
+    """Check all coordinates and evidence before opening one write transaction."""
+    solution = verify_submission(m, n, cut_sequence, claimed_score=rank, legacy_singletons=True)
+    _persist(solution, solver_name)
 
-    m, n, cut_sequence = canonicalize_grid_solution(m, n, cut_sequence)
 
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    import json
-
-    sequence_json = json.dumps(cut_sequence)
-
-    try:
-        cursor.execute(
-            "SELECT rank FROM grid_solutions WHERE m = ? AND n = ? AND solver_name = ?",
-            (m, n, solver_name),
-        )
-        row = cursor.fetchone()
-
-        if row is None:
-            cursor.execute(
-                """
-                INSERT INTO grid_solutions (m, n, rank, solver_name, cut_sequence, created_at)
-                VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-                """,
-                (m, n, rank, solver_name, sequence_json),
-            )
-        else:
-            existing_rank = row[0]
-            if rank < existing_rank:
-                cursor.execute(
-                    """
-                    UPDATE grid_solutions 
-                    SET rank = ?, cut_sequence = ?, created_at = CURRENT_TIMESTAMP
-                    WHERE m = ? AND n = ? AND solver_name = ?
-                    """,
-                    (rank, sequence_json, m, n, solver_name),
-                )
-        conn.commit()
-    finally:
-        conn.close()
+def _persist(solution: VerifiedSubmission, solver_name: str):
+    fields = record_fields(solution, "ai:" + solver_name, "evaluator", "AI · " + solver_name)
+    with _write_session() as db:
+        publish_run(db, solution, fields, "computer")
+    for key in solution.discoveries:
+        _invalidate_cache(key)
 
 
 def validate_and_upsert_solution(
     m: int, n: int, final_rank: int, final_sequence: list, solver_name: str = "alphawolf"
 ) -> bool:
-    """
-    Strict validation gatekeeper: passes final_sequence through the replay engine
-    before writing any data to SQLite. Enforces canonical orientation (m >= n).
-
-    If the replay reconstruction succeeds and root_rank == final_rank, all extracted
-    canonical subgraphs and the full grid solution are persisted.
-    Returns True if valid and saved, False if rejected.
-    """
-    from core_engine.replay_engine import canonicalize_grid_solution, replay_and_extract_subgraphs
-
-    if not final_sequence or final_rank >= 999999:
-        return False
-
-    # Canonicalize to m >= n before validation and insertion
-    m, n, final_sequence = canonicalize_grid_solution(m, n, final_sequence)
-
+    """Return whether verification and persistence succeeded, including ties."""
     try:
-        ranks_dict, root_rank = replay_and_extract_subgraphs(m, n, final_sequence)
-        if root_rank >= 999999 or root_rank != final_rank:
-            print(
-                f"Warning: Replay validation rejected solution for {m}x{n} (computed {final_rank} != replay {root_rank})"
-            )
-            return False
-
-        for can_hash, data in ranks_dict.items():
-            upsert_subgraph(
-                shape_hash=can_hash,
-                shape_str=data["shape_str"],
-                best_rank=data["rank"],
-                best_cut_sequence=data["sequence"],
-                discovered_by=solver_name,
-            )
-
-        upsert_grid_solution(m, n, final_rank, final_sequence, solver_name=solver_name)
-        return True
-    except Exception as e:
-        print(f"Warning: Replay validation failed for {m}x{n}: {e}")
+        upsert_grid_solution(m, n, final_rank, final_sequence, solver_name)
+    except (ValueError, sqlite3.Error) as exc:
+        print(f"Warning: could not save solution for {m}x{n}: {exc}")
         return False
+    return True
+
+
+def verify_training_result(m: int, n: int, rank: int, discoveries: list, solver_name: str) -> bool:
+    """Only verified games may supply model targets, including in read-only training."""
+    if not discoveries:
+        return False
+    try:
+        result = verify_submission(
+            m, n, discoveries[0][2], claimed_score=rank, legacy_singletons=True
+        )
+    except ValueError:
+        return False
+    if os.getenv("HOWL_TABLEBASE_READONLY") != "1":
+        try:
+            _persist(result, solver_name)
+        except (sqlite3.Error, ValueError) as exc:
+            logging.getLogger(__name__).warning("Verified game could not be stored: %s", exc)
+    return True

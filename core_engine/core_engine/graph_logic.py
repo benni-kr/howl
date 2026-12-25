@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import deque
 from typing import Iterable, List, Set, Tuple
 
-from core_engine.hashing import generate_canonical_hash
+from core_engine.hashing import generate_canonical_data
 
 Vertex = Tuple[int, int]
 
@@ -33,19 +33,26 @@ class GridGraph:
         if generate:
             self._generate_grid()
 
+    @classmethod
+    def from_cells(cls, cells: frozenset[Vertex]) -> GridGraph:
+        """Build a nonempty sparse shape without allocating its bounding rectangle."""
+        graph = cls(max(x for x, _ in cells) + 1, max(y for _, y in cells) + 1, generate=False)
+        for cell in cells:
+            graph._add_vertex(cell)
+        graph._connect_neighbors()
+        return graph
+
     def _generate_grid(self) -> None:
-        """Generate vertices and edges for a standard m x n grid."""
         for x in range(self.m):
             for y in range(self.n):
                 self._add_vertex((x, y))
+        self._connect_neighbors()
 
-        for x in range(self.m):
-            for y in range(self.n):
-                current = (x, y)
-                if x + 1 < self.m:
-                    self._add_edge(current, (x + 1, y))
-                if y + 1 < self.n:
-                    self._add_edge(current, (x, y + 1))
+    def _connect_neighbors(self) -> None:
+        for x, y in self.vertices:
+            for neighbor in ((x + 1, y), (x, y + 1)):
+                if neighbor in self.vertices:
+                    self._add_edge((x, y), neighbor)
 
     def _add_vertex(self, vertex: Vertex) -> None:
         """Add a vertex to the graph."""
@@ -135,7 +142,7 @@ def filter_and_deduplicate(fragments: List[GridGraph]) -> Tuple[List[GridGraph],
     max(A, A) = A. Thus, only one unique shape is needed.
     (Subgraph containment checks are explicitly skipped for V1 performance).
     """
-    seen_hashes = set()
+    seen_shapes = set()
     unique_fragments = []
     duplicate_fragments = []
 
@@ -144,10 +151,10 @@ def filter_and_deduplicate(fragments: List[GridGraph]) -> Tuple[List[GridGraph],
             continue
         # Convert vertices (x, y) tuples to list of dicts for the hashing function
         verts = [{"x": x, "y": y} for x, y in frag.vertices]
-        can_hash = generate_canonical_hash(verts)
+        geometry = generate_canonical_data(verts)["shape_str"]
 
-        if can_hash not in seen_hashes:
-            seen_hashes.add(can_hash)
+        if geometry not in seen_shapes:
+            seen_shapes.add(geometry)
             unique_fragments.append(frag)
         else:
             duplicate_fragments.append(frag)

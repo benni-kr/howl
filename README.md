@@ -1,6 +1,6 @@
 # HOWL - Hyper Optimizing Wolf's Logic
 
-> 🎮 **Live Web App:** [https://howl-lovat.vercel.app/?access=howl-guest](https://howl-lovat.vercel.app/?access=howl-guest) _(1-Click Instant Guest Access)_
+> 🎮 **Live Web App:** [https://howl-lovat.vercel.app/](https://howl-lovat.vercel.app/)
 
 A highly responsive, web-based crowdsourcing game designed to solve the vertex $k$-ranking problem on grid graphs. By disguising rigorous mathematical bounding as a spatial puzzle, HOWL lets humans use their innate pattern recognition to contribute to open graph theory research.
 
@@ -13,7 +13,7 @@ A highly responsive, web-based crowdsourcing game designed to solve the vertex $
 - **Interactive Grid Visualizer**: High-performance PixiJS-based WebGL renderer featuring cut selection, split-view pane layouts, and responsive dynamic resizing.
 - **Custom Grid Sizes**: Create or restart any grid up to $100 \times 100$.
 - **Cut Set Management**: Toggle vertices for removal and explore permutations with full undo/redo history.
-- **Batch Actions** let players reuse a solution for identical or contained shapes. The Abacus uses the database's provisional optimality flag. See the [known limitation](docs/BACKLOG.md#math-01).
+- **Batch Actions** let players reuse a solution for identical or contained shapes. The Abacus uses [checked optimality evidence](docs/SCORING_RULES.md#small-shape-optimality). Larger stored records and full-grid submissions still require separate verification.
 - **The Magic Wand**: Encounter a shape the community has already solved? Click the magic wand icon to instantly "vaporize" it using the best known solution from our database.
 - **Game Replays**: A full VCR-style replay engine. Watch community solutions, step through cut-by-cut, and observe the dynamic elimination tree construct the rank. Fork any replay to branch off and find a better score.
 - **Leaderboard Matrix**: A robust matrix view of best scores across all grid sizes, including perfection gap analytics, linear density scaling, and top-solver standings.
@@ -25,7 +25,7 @@ A highly responsive, web-based crowdsourcing game designed to solve the vertex $
 
 ## Working on HOWL
 
-Start with the [contribution and branch guide](CONTRIBUTING.md), [roadmap](docs/ROADMAP.md), [Phase 0 runbook and measurements](docs/PHASE_0.md) and [prioritized backlog](docs/BACKLOG.md). Scores are provisional until the independent verification work in Phase 1.
+Start with the [contribution and branch guide](CONTRIBUTING.md), [roadmap](docs/ROADMAP.md), [Phase 0 runbook and measurements](docs/PHASE_0.md) and [prioritized backlog](docs/BACKLOG.md). New games use [verified shortcut evidence](docs/SCORING_RULES.md#live-action-protocol-v2). Existing standings remain provisional until historical reconciliation in Phase 1.
 
 | Area                                               | Responsibility                                                              |
 | -------------------------------------------------- | --------------------------------------------------------------------------- |
@@ -54,7 +54,7 @@ python -m tools.check
 
 On Windows use `py -3.14 -m venv .venv` and `.\.venv\Scripts\Activate.ps1` in PowerShell, then the same installation and check commands. If you already use `backend/venv` on macOS or Linux, an optional `ln -s backend/venv .venv` at the root reuses it when `.venv` is absent. Skip the creation step in that case.
 
-The local command runs Ruff, Python suites, Pyright, TypeScript, ESLint, Prettier, Markdown linting, frontend tests, the browser fixture build, the production build and two isolated benchmark runs. For Chromium screenshots and visual assertions, install the [Chromium binary](docs/PHASE_0.md#browser-and-device-checks) and use `python -m tools.check --browser`.
+The local command runs Ruff, Python suites, [generated replay and mutation checks](docs/INTEGRITY.md), Pyright, TypeScript, ESLint, Prettier, Markdown linting, frontend tests, the browser fixture build, the production build and two isolated benchmark runs. For Chromium screenshots and visual assertions, install the [Chromium binary](docs/PHASE_0.md#browser-and-device-checks) and use `python -m tools.check --browser`.
 
 ### Run locally
 
@@ -63,13 +63,18 @@ In a terminal with the environment activated, use a local SQLite database. This 
 ```bash
 mkdir -p .howl
 HOWL_LOAD_DOTENV=0 DISCORD_WEBHOOK_URL='' DATABASE_URL=sqlite:///./.howl/dev.db \
-  AUTH_SECRET=local-admin GUEST_SECRET=local-guest \
   python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-In a second terminal at the root, run `VITE_API_URL=/api npm run dev --prefix frontend`. Open [local guest play](http://localhost:3000/?access=local-guest) or the [local API docs](http://127.0.0.1:8000/docs). These example credentials are for loopback development only.
+In a second terminal at the root, run `VITE_API_URL=/api npm run dev --prefix frontend`. Open [local play](http://localhost:3000/) or the [local API docs](http://127.0.0.1:8000/docs). Enter any player name to continue its shared standings. See [identity and credit](docs/ATTRIBUTION.md) for session limits and competitive rules.
 
 The existing `cd backend` followed by `python -m uvicorn main:app --reload` still works. That command loads the configured database and webhook. Check the [database map](docs/PHASE_0.md#data-and-output-locations) before using it.
+
+### Databases and historical recovery
+
+[Database operations](docs/DATABASES.md) covers the hosted PostgreSQL schema, isolated SQLite development, AlphaWolf pull and publish, and the [reviewed launch set](docs/CONSOLIDATION.md).
+
+The [Phase 1.5 rehearsal](docs/HISTORY_RECOVERY.md) checks an explicit pre-account snapshot, creates a separate research preview and verifies rollback. Keep its reports and databases private.
 
 ### Focused checks and AlphaWolf
 
@@ -86,14 +91,14 @@ python -m alphawolf.train --help
 python -m alphawolf.eval --help
 ```
 
-Training and evaluation can publish records and write checkpoints. Follow the [isolated run instructions](docs/PHASE_0.md#run-alphawolf-on-a-copy) before running jobs. For example, `--resume best` selects the best checkpoint from the configured run, `--resume` locates the latest generation and `--fresh` starts a new run.
+Training and evaluation write locally. Publishing improvements to PostgreSQL requires an explicit transfer. Follow the [isolated run instructions](docs/PHASE_0.md#run-alphawolf-on-a-copy) before running jobs. For example, `--resume best` selects the best checkpoint from the configured run, `--resume` locates the latest generation and `--fresh` starts a new run.
 
 ## Deployment
 
 The project has two deployment targets.
 
 - **Frontend**: Deployed as a static Vite/React application (e.g. on Vercel). Expects a `VITE_API_URL` environment variable pointing to the backend.
-- **Backend**: Deployed running FastAPI (e.g. on Render) with a persistent volume or PostgreSQL database. Requires an `AUTH_SECRET` environment variable for administrative gatekeeping, and optionally `GUEST_SECRET` (defaults to `howl-guest`) for visitor access.
+- **Backend** runs FastAPI with persistent storage. Configure `HOWL_ORIGINS` for the frontend and rotate legacy secrets. Follow the [deployment checklist](docs/ATTRIBUTION.md#deployment-checklist) before switching the frontend and API together.
 
 ## Architecture
 

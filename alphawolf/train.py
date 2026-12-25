@@ -16,13 +16,14 @@ if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from alphawolf.db.tablebase import (
-    query_tablebase,
-    validate_and_upsert_solution,
+    lookup_shape,
+    verify_training_result,
 )
 from alphawolf.envs.howl_env import HowlEnv
 from alphawolf.logger import TrainingLogger
 from alphawolf.models.net import AlphaWolfNet, batch_graphs
-from core_engine.hashing import generate_canonical_hash
+from core_engine.small_rank import connected_rank_floor
+from core_engine.submission import canonical_frame
 
 C_PUCT = 1.0
 
@@ -54,13 +55,17 @@ def clone_env_from_obs(obs, m, n, current_cuts=0):
     return sim_env
 
 
-def evaluate_fragment_rank(frag, m, n, net):
-    verts = [{"x": x, "y": y} for x, y in frag.vertices]
-    can_hash = generate_canonical_hash(verts)
-    db_res_dict = query_tablebase([can_hash])
-    db_res = db_res_dict.get(can_hash)
+def _estimate_rank(prediction: float, hit: dict | None, cells) -> float:
+    """Search heuristic only. A lookup miss says nothing about the minimum."""
+    if hit:
+        prediction = min(prediction, float(hit["best_rank"]))
+    return max(prediction, float(connected_rank_floor(cells)))
 
-    if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+
+def evaluate_fragment_rank(frag, m, n, net):
+    db_res = lookup_shape(frag.vertices)
+
+    if db_res and db_res["is_optimal"]:
         return float(db_res["best_rank"])
 
     frag_env = HowlEnv(m, n, generate=False)
@@ -73,12 +78,7 @@ def evaluate_fragment_rank(frag, m, n, net):
         _, v = net(state_tensor)
         nn_val = v.item()
 
-    if db_res and not db_res["is_optimal"]:
-        nn_val = min(nn_val, float(db_res["best_rank"]))
-    else:
-        nn_val = max(nn_val, 4.0)
-
-    return nn_val
+    return _estimate_rank(nn_val, db_res, frag.vertices)
 
 
 class MCTSNode:
@@ -231,11 +231,9 @@ def mcts_search(
                     if id(node) in scheduled:
                         entry = {"kind": "dup", "of": scheduled[id(node)]}
                     else:
-                        verts = [{"x": int(x), "y": int(y)} for x, y in sim_env.graph.vertices]
-                        can_hash = generate_canonical_hash(verts)
-                        db_res = query_tablebase([can_hash]).get(can_hash)
+                        db_res = lookup_shape(sim_env.graph.vertices)
 
-                        if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+                        if db_res and db_res["is_optimal"]:
                             value = db_res["best_rank"] + sim_env.cuts_made
                             node.is_terminal = True
                             node.terminal_rank = value
@@ -247,6 +245,7 @@ def mcts_search(
                                 "node": node,
                                 "pyg_data": pyg_data,
                                 "db_res": db_res,
+                                "cells": sim_env.graph.vertices,
                                 "cuts": sim_env.cuts_made,
                             }
                             scheduled[id(node)] = len(pending)
@@ -267,11 +266,9 @@ def mcts_search(
                 e["frag_values"] = [None] * len(e["fragments"])
                 e["frag_db"] = []
                 for j, frag in enumerate(e["fragments"]):
-                    verts = [{"x": x, "y": y} for x, y in frag.vertices]
-                    frag_hash = generate_canonical_hash(verts)
-                    db_res = query_tablebase([frag_hash]).get(frag_hash)
+                    db_res = lookup_shape(frag.vertices)
                     e["frag_db"].append(db_res)
-                    if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+                    if db_res and db_res["is_optimal"]:
                         e["frag_values"][j] = float(db_res["best_rank"])
                     else:
                         frag_env = HowlEnv(env.m, env.n, generate=False)
@@ -301,11 +298,7 @@ def mcts_search(
                 if kind == "leaf":
                     node = e["node"]
                     db_res = e["db_res"]
-                    nn_val = float(v_batch[s_idx])
-                    if db_res and not db_res["is_optimal"]:
-                        nn_val = min(nn_val, float(db_res["best_rank"]))
-                    elif not db_res:
-                        nn_val = max(nn_val, 4.0)
+                    nn_val = _estimate_rank(float(v_batch[s_idx]), db_res, e["cells"])
                     e["value"] = nn_val + e["cuts"]
 
                     node.is_expanded = True
@@ -324,12 +317,9 @@ def mcts_search(
                             )
                 else:
                     db_res = e["frag_db"][j]
-                    nn_val = float(v_batch[s_idx])
-                    if db_res and not db_res["is_optimal"]:
-                        nn_val = min(nn_val, float(db_res["best_rank"]))
-                    else:
-                        nn_val = max(nn_val, 4.0)
-                    e["frag_values"][j] = nn_val
+                    e["frag_values"][j] = _estimate_rank(
+                        float(v_batch[s_idx]), db_res, e["fragments"][j].vertices
+                    )
 
         # 3. Backpropagation: resolve in collection order, lift virtual loss
         for e in pending:
@@ -415,11 +405,25 @@ def play_episode(
 
         obs, reward, terminated, _, info = env.step(action)
 
-        if "duplicates" in info and info["duplicates"]:
-            for dup_frag in info["duplicates"]:
-                if len(dup_frag.vertices) > 1:
-                    dup_vertices = [[int(x), int(y)] for x, y in dup_frag.vertices]
-                    local_sequence.append({"t": "i", "v": dup_vertices})
+        if info.get("duplicates"):
+            # Only retained fragments can represent a removed duplicate.
+            kept = info.get("fragments", [env.graph])
+            frames = {}
+            for fragment in kept:
+                frame = canonical_frame(fragment.vertices)
+                frames[frozenset(frame)] = frame
+            for duplicate in info["duplicates"]:
+                if len(duplicate.vertices) <= 1:
+                    continue
+                target = canonical_frame(duplicate.vertices)
+                source = frames[frozenset(target)]
+                local_sequence.append(
+                    {
+                        "t": "i",
+                        "v": [list(target[cell]) for cell in target],
+                        "image": [list(source[cell]) for cell in target],
+                    }
+                )
 
         if terminated:
             frag_ranks = []
@@ -438,15 +442,13 @@ def play_episode(
                         frag_ranks.append(len(frag.vertices))
                         continue
 
-                    verts = [{"x": int(x), "y": int(y)} for x, y in frag.vertices]
-                    can_hash = generate_canonical_hash(verts)
-                    db_res_dict = query_tablebase([can_hash])
-                    db_res = db_res_dict.get(can_hash)
+                    db_res = lookup_shape(frag.vertices, with_proof=True)
 
-                    if db_res and (db_res["is_optimal"] or db_res["best_rank"] <= 3):
+                    if db_res and db_res["is_optimal"]:
                         frag_plans.append(
                             {
                                 "type": "tablebase",
+                                "proof": db_res["proof"],
                                 "rank": int(db_res["best_rank"]),
                                 "vertices": [[int(x), int(y)] for x, y in frag.vertices],
                             }
@@ -496,7 +498,14 @@ def play_episode(
                 for plan in frag_plans:
                     if plan["type"] == "tablebase":
                         frag_ranks.append(plan["rank"])
-                        recursive_cuts.append({"t": "v", "v": plan["vertices"], "r": plan["rank"]})
+                        recursive_cuts.append(
+                            {
+                                "t": "v",
+                                "v": plan["vertices"],
+                                "r": plan["rank"],
+                                "proof": plan["proof"],
+                            }
+                        )
                     else:
                         frag_traj, frag_rank, frag_discoveries = play_episode(
                             net,
@@ -653,6 +662,8 @@ def self_play(
 
         for future in concurrent.futures.as_completed(futures):
             game_id, m, n, traj_bytes, final_rank, discoveries = future.result()
+            if not verify_training_result(m, n, final_rank, discoveries, solver_name):
+                raise ValueError(f"Unverified self-play result for {m}x{n}, game {game_id}")
             traj = torch.load(io.BytesIO(traj_bytes), map_location="cpu", weights_only=False)
             replay_buffer.extend(traj)
 
@@ -660,13 +671,6 @@ def self_play(
             lengths.append(len(traj))
             completed += 1
             game_results.append((m, n, final_rank))
-
-            # Main Thread Gatekeeping: Replay Engine Validation & Sequential SQLite Writes
-            if discoveries:
-                final_sequence = discoveries[0][2]
-                validate_and_upsert_solution(
-                    m, n, final_rank, final_sequence, solver_name=solver_name
-                )
 
             if logger:
                 logger.log_game_completed(

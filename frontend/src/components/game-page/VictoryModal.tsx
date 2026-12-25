@@ -2,31 +2,40 @@ import { useMemo, useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import confetti from "canvas-confetti";
 
-import { submitScore } from "../../api/api";
+import { submitScore, type SubmitResponse } from "../../api/api";
 import type { Palette } from "../../state/settingsSlice";
-import type { CutHistoryAction } from "../../state/gameSlice";
+import type { Fork, CutHistoryAction } from "../../state/gameSlice";
 
 type VictoryModalProps = {
   rank: number;
   gridSize: { m: number; n: number };
   cutsApplied: CutHistoryAction[];
-  oldTopScore: { rank: number; solver_name: string } | null;
+  topScore: { rank: number; solver_name: string } | null;
   palette: Palette;
-  alias: string;
+  fork?: Fork;
   onPlayAgain: () => void;
   onReviewBoard: () => void;
   onScoreSubmitted?: () => void;
 };
 
-const DEFAULT_SOLVER = "Anonymous";
+const outcomeMessages: Record<SubmitResponse["outcome"], string> = {
+  first_solution: "First to solve this grid!",
+  grid_record: "New grid record!",
+  own_record_improved: "You beat your own record!",
+  grid_record_tied: "You tied the record!",
+  own_record_tied: "You matched your own record!",
+  personal_best: "New personal best!",
+  personal_best_tied: "You matched your personal best!",
+  personal_best_kept: "Well played! Your personal best stands.",
+};
 
 const VictoryModal = ({
   rank,
   gridSize,
   cutsApplied,
-  oldTopScore,
+  topScore,
   palette,
-  alias,
+  fork,
   onPlayAgain,
   onReviewBoard,
   onScoreSubmitted,
@@ -34,7 +43,7 @@ const VictoryModal = ({
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
 
-  const submitPromiseRef = useRef<Promise<string> | null>(null);
+  const submitPromiseRef = useRef<ReturnType<typeof submitScore> | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -44,43 +53,15 @@ const VictoryModal = ({
       setMessage(null);
       try {
         if (!submitPromiseRef.current) {
-          const latestAlias = localStorage.getItem("howl_alias") || alias;
-          const submitAlias = latestAlias.trim() || DEFAULT_SOLVER;
-
-          submitPromiseRef.current = submitScore(
-            gridSize.m,
-            gridSize.n,
-            rank,
-            submitAlias,
-            cutsApplied,
-          ).then(() => submitAlias);
+          submitPromiseRef.current = submitScore(gridSize.m, gridSize.n, rank, cutsApplied, fork);
         }
 
-        const usedAlias = await submitPromiseRef.current;
+        const { outcome } = await submitPromiseRef.current;
         if (!mounted) return;
 
         onScoreSubmitted?.();
 
-        let resultMsg = "";
-        if (!oldTopScore) {
-          resultMsg = `First to solve this grid! Saved as ${usedAlias}`;
-        } else if (rank < oldTopScore.rank) {
-          if (oldTopScore.solver_name === usedAlias) {
-            resultMsg = `You beat your own record! Saved as ${usedAlias}`;
-          } else {
-            resultMsg = `You beat ${oldTopScore.solver_name}'s record! Saved as ${usedAlias}`;
-          }
-        } else if (rank === oldTopScore.rank) {
-          if (oldTopScore.solver_name === usedAlias) {
-            resultMsg = `You matched your own record!`;
-          } else {
-            resultMsg = `You tied with ${oldTopScore.solver_name}'s record!`;
-          }
-        } else {
-          resultMsg = `Score submitted! (The record is ${oldTopScore.rank})`;
-        }
-
-        setMessage(resultMsg);
+        setMessage(outcomeMessages[outcome]);
         setStatus("success");
       } catch (error) {
         if (!mounted) return;
@@ -94,9 +75,8 @@ const VictoryModal = ({
     return () => {
       mounted = false;
     };
-  }, [gridSize.m, gridSize.n, rank, alias, cutsApplied, oldTopScore, onScoreSubmitted]);
+  }, [gridSize.m, gridSize.n, rank, fork, cutsApplied, onScoreSubmitted]);
 
-  const isNewRecord = !oldTopScore || rank < oldTopScore.rank;
   const rankColorHex = "#" + palette.highlight.toString(16).padStart(6, "0");
 
   // Capture palette hex codes once to avoid re-running on every render
@@ -143,7 +123,7 @@ const VictoryModal = ({
           transition={{ delay: 0.4, type: "spring", stiffness: 300 }}
           style={{ textAlign: "center", fontSize: "2rem", marginBottom: "8px" }}
         >
-          {isNewRecord ? "🎉 New Record! 🎉" : "🎉 Victory! 🎉"}
+          🎉 Victory! 🎉
         </motion.h2>
 
         <div
@@ -201,13 +181,13 @@ const VictoryModal = ({
             </span>
           </div>
 
-          {oldTopScore ? (
+          {topScore ? (
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ color: "var(--text-muted)" }}>Current Record</span>
               <span style={{ fontWeight: 600, color: "var(--text-main)" }}>
-                {oldTopScore.rank}{" "}
+                {topScore.rank}{" "}
                 <span style={{ color: "var(--text-muted)", fontSize: "0.9em", fontWeight: 400 }}>
-                  by {oldTopScore.solver_name}
+                  by {topScore.solver_name}
                 </span>
               </span>
             </div>

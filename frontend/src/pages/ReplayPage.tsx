@@ -1,13 +1,13 @@
 import React, { useEffect, useState, useRef } from "react";
 import "./ReplayPage.css";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useSearchParams, useParams, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { fetchTopScore } from "../api/api";
+import { fetchTopScore, type TopScoreResponse } from "../api/api";
 import { forkGame, GameState } from "../state/gameSlice";
 import PixiVisualizer from "../components/game-page/PixiVisualizer";
 import { RootState } from "../state/store";
 import { useReplayEngine } from "../hooks/useReplayEngine";
-import { checkShapes, decompactSequence } from "../api/api";
+import { decompactSequence } from "../api/api";
 import { selectActivePalette } from "../state/settingsSlice";
 import { DynamicEliminationTree } from "../components/replay-page/DynamicEliminationTree";
 import { OnboardingTooltip } from "../components/ui/OnboardingTooltip";
@@ -19,6 +19,9 @@ import { CutHistoryAction } from "../state/gameSlice";
 export default function ReplayPage() {
   const { m, n, solverName } = useParams();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const runId = params.get("run");
+  const [record, setRecord] = useState<TopScoreResponse | null>(null);
   const dispatch = useDispatch();
   const settings = useSelector((state: RootState) => state.settings);
   const activePalette = selectActivePalette({ settings });
@@ -27,109 +30,72 @@ export default function ReplayPage() {
   const canvasContainerRef = useRef<HTMLDivElement>(null);
   const { width, height } = useStageSize();
 
-  const mNum = parseInt(m || "0", 10);
-  const nNum = parseInt(n || "0", 10);
+  const mNum = Number(m);
+  const nNum = Number(n);
+  const validBoard = [mNum, nNum].every((v) => Number.isInteger(v) && v >= 1 && v <= 100);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [globalSequence, setGlobalSequence] = useState<CutHistoryAction[]>([]);
   const [rank, setRank] = useState(0);
   const [isTreeModalOpen, setIsTreeModalOpen] = useState(false);
-  const [actualM, setActualM] = useState<number>(mNum);
-  const [actualN, setActualN] = useState<number>(nNum);
+  const [actualM, setActualM] = useState<number>(1);
+  const [actualN, setActualN] = useState<number>(1);
 
   const engine = useReplayEngine(actualM, actualN, globalSequence);
 
   useEffect(() => {
-    if (mNum > 0 && nNum > 0 && solverName) {
-      setLoading(true);
-      fetchTopScore(mNum, nNum, solverName)
-        .then((data) => {
-          if (data && data.cut_sequence) {
-            setGlobalSequence(data.cut_sequence);
-            setRank(data.rank);
-            if (data.m) setActualM(data.m);
-            if (data.n) setActualN(data.n);
-          } else {
-            setError("Could not load replay data.");
-          }
-          setLoading(false);
-        })
-        .catch((err) => {
-          setError(err.message);
-          setLoading(false);
-        });
+    let active = true;
+    setError(null);
+    if (!validBoard || !solverName || !runId) {
+      setLoading(false);
+      setError("This link has no verified replay. Open a run from the leaderboard.");
+      return;
     }
-  }, [mNum, nNum, solverName]);
-
-  const [isFetchingDive, setIsFetchingDive] = useState(false);
-  const [diveError, setDiveError] = useState<string | null>(null);
-
-  const handleDeepDiveRequest = async (graphIndex: number) => {
-    if (isFetchingDive) return;
-    setDiveError(null);
-
-    const pendingAction = engine.activeContext.sequence[engine.currentStep];
-    if (pendingAction?.type !== "vaporize") {
-      return; // Only dive into vaporized shapes
-    }
-
-    const targetGraph =
-      engine.boardState.recentCutGraphs[graphIndex - 1] || engine.boardState.activeGraph;
-    if (!targetGraph) return;
-
-    setIsFetchingDive(true);
-    try {
-      const results = await checkShapes([targetGraph]);
-      const res = results[0];
-      if (res && res.best_rank && Array.isArray(res.best_cut_sequence)) {
-        const seq = decompactSequence(res.best_cut_sequence);
-
-        // Parse the canonical shape string to reconstruct the exact shape the sequence was built for
-        // (We use res.shape_str instead of res.hash since the hash is now MD5)
-        const canonicalStr = res.shape_str || "";
-        const canonicalVertices: { x: number; y: number }[] = canonicalStr
-          .split("|")
-          .filter(Boolean)
-          .map((pair: string) => {
-            const [x, y] = pair.split(",");
-            return { x: parseInt(x, 10), y: parseInt(y, 10) };
-          });
-
-        const w = Math.max(...canonicalVertices.map((v) => v.x)) + 1;
-        const h = Math.max(...canonicalVertices.map((v) => v.y)) + 1;
-
-        // Build the initial graph edges
-        const edges: { from: { x: number; y: number }; to: { x: number; y: number } }[] = [];
-        const canonicalKeys = new Set(canonicalVertices.map((v) => `${v.x},${v.y}`));
-        for (const v of canonicalVertices) {
-          const right = `${v.x + 1},${v.y}`;
-          const down = `${v.x},${v.y + 1}`;
-          if (canonicalKeys.has(right)) edges.push({ from: v, to: { x: v.x + 1, y: v.y } });
-          if (canonicalKeys.has(down)) edges.push({ from: v, to: { x: v.x, y: v.y + 1 } });
+    setLoading(true);
+    fetchTopScore(mNum, nNum, runId)
+      .then((data) => {
+        if (!active) return;
+        if (data && data.cut_sequence) {
+          setRecord(data);
+          setGlobalSequence(data.cut_sequence);
+          setRank(data.rank);
+          if (data.m) setActualM(data.m);
+          if (data.n) setActualN(data.n);
+        } else {
+          setError("Could not load replay data.");
         }
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.message);
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [mNum, nNum, solverName, runId, validBoard]);
 
-        const initialGraph = {
-          vertices: canonicalVertices,
-          edges,
-          baseRank: 0,
-        };
-
-        engine.diveIn(`Vaporized ${w}x${h}`, w, h, seq, initialGraph);
-      } else {
-        setDiveError(
-          "No recorded sequence found for this shape. The community has not saved a run for it yet.",
-        );
-      }
-    } catch (e) {
-      console.error(e);
-      setDiveError("Failed to fetch sequence from the server.");
-    } finally {
-      setIsFetchingDive(false);
-    }
+  const handleDeepDiveRequest = (graphIndex: number) => {
+    const { m, n, sequence } = engine.activeContext;
+    const pending = sequence[engine.currentStep];
+    if (pending?.type !== "vaporize" || !pending.proof) return;
+    const { activeGraph, recentCutGraphs } = engine.boardState;
+    const target = graphIndex === 0 ? activeGraph : recentCutGraphs[graphIndex - 1];
+    const first = pending.vertices[0];
+    if (!target?.vertices.some((v) => v.x === first.x && v.y === first.y)) return;
+    engine.diveIn("Saved cuts", m, n, decompactSequence(pending.proof), { ...target, baseRank: 0 });
   };
 
+  const canFork =
+    record &&
+    engine.activeContext.id === "root" &&
+    engine.currentStep > 0 &&
+    engine.currentStep < globalSequence.length &&
+    !!engine.boardState.activeGraph;
   const handleFork = () => {
+    if (!canFork) return;
     // Combine all current open graphs
     const allGraphs = [
       ...(engine.boardState.activeGraph ? [engine.boardState.activeGraph] : []),
@@ -153,6 +119,7 @@ export default function ReplayPage() {
     const newBanked = allGraphs.filter((_, i) => i !== selectedIndex);
 
     const forkedState: GameState = {
+      fork: { parent_id: record.id, prefix_steps: engine.boardState.cutsApplied.length },
       activeGraph: newActive,
       bankedGraphs: newBanked,
       recentCutGraphs: [], // Cleared to bypass the select screen
@@ -188,8 +155,26 @@ export default function ReplayPage() {
               Replay: {mNum} &times; {nNum}
             </h2>
             <div className="muted">
-              Solver: <strong className="replay-title-highlight">{solverName}</strong> &bull; Rank:{" "}
-              <strong>{rank}</strong>
+              Solver: <strong className="replay-title-highlight">{record?.solver_name}</strong>{" "}
+              &bull; Rank: <strong>{rank}</strong>
+              {record && record.prefix_steps > 0 && !record.parent_id && (
+                <>
+                  {" "}
+                  · Forked from {record.parent_alias} after {record.prefix_steps} steps
+                </>
+              )}
+              {record?.parent_id && (
+                <>
+                  {" "}
+                  · Forked from{" "}
+                  <Link
+                    to={`/replay/${actualM}/${actualN}/${encodeURIComponent(record.parent_alias ?? "parent")}?run=${record.parent_id}`}
+                  >
+                    {record.parent_alias}
+                  </Link>{" "}
+                  after {record.prefix_steps} steps
+                </>
+              )}
             </div>
           </div>
           <div className="replay-header-row">
@@ -197,16 +182,11 @@ export default function ReplayPage() {
               <button
                 className="btn primary"
                 onClick={handleFork}
-                disabled={engine.boardState.activeGraph === null}
-                style={
-                  engine.boardState.activeGraph === null
-                    ? { opacity: 0.5, cursor: "not-allowed" }
-                    : {}
-                }
+                disabled={!canFork}
                 title={
-                  engine.boardState.activeGraph === null
-                    ? "Cannot fork a completed run"
-                    : "Fork this run"
+                  canFork
+                    ? "Continue as a research fork"
+                    : "Choose an intermediate step of a verified replay"
                 }
               >
                 Fork Run
@@ -256,32 +236,12 @@ export default function ReplayPage() {
                 </span>
               </React.Fragment>
             ))}
-            {isFetchingDive && <span className="replay-timestamp">Fetching...</span>}
-            {diveError && (
-              <div className="replay-is-optimal">
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="12" y1="8" x2="12" y2="12"></line>
-                  <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                </svg>
-                {diveError}
-              </div>
-            )}
           </div>
         )}
       </div>
 
       {/* 3-Pane Layout */}
-      <div className="replay-container" style={{ opacity: isFetchingDive ? 0.6 : 1 }}>
+      <div className="replay-container">
         {/* Pane 1: Canvas */}
         <div ref={canvasContainerRef} className="replay-canvas-pane">
           <div className="replay-main-area">

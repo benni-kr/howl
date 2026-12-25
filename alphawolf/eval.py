@@ -12,6 +12,7 @@ from alphawolf.db.tablebase import validate_and_upsert_solution
 from alphawolf.envs.howl_env import HowlEnv
 from alphawolf.models.net import AlphaWolfNet
 from alphawolf.train import play_episode
+from core_engine.submission import verify_submission
 
 
 def evaluate_high_simulations(
@@ -62,6 +63,9 @@ def evaluate_high_simulations(
         traj, final_rank, discoveries = play_episode(
             net, env, obs, num_simulations=num_simulations, add_exploration_noise=True, batch_size=1
         )
+        if not discoveries:
+            continue
+        verify_submission(m, n, discoveries[0][2], claimed_score=final_rank, legacy_singletons=True)
         print(f"Game {game + 1}/{num_games} - Rank Achieved: {final_rank}")
 
         if best_rank is None or final_rank < best_rank:

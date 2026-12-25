@@ -4,3 +4,4 @@ gymnasium>=0.29.0
 numpy>=1.24.0
 pandas>=2.0.0
 -e ../core_engine
+sqlalchemy>=2.0.32
