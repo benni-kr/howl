@@ -24,7 +24,6 @@ export function useCutExecution() {
     activeGraph: Graph | null,
     pendingCutSet: Vertex[],
     setPendingCutSet: (set: Vertex[]) => void,
-    setSelectedGraphIndex: (val: number | null) => void,
     setResetToken: React.Dispatch<React.SetStateAction<number>>,
   ) => {
     if (finishOnUnmount.current || !activeGraph || pendingCutSet.length === 0) return;
@@ -55,7 +54,6 @@ export function useCutExecution() {
         unsubscribe = store.subscribe(() => {
           if (store.getState().game !== expected) {
             stop();
-            setSelectedGraphIndex(null);
             setResetToken((value) => value + 1);
             setIsExecuting(false);
           }
@@ -67,7 +65,6 @@ export function useCutExecution() {
         if (!removedSingletons) dispatch(removeSolvedSubgraphs());
         dispatch(pullFromBankIfNeeded());
         if (mounted) {
-          setSelectedGraphIndex(null);
           setResetToken((value) => value + 1);
           setIsExecuting(false);
         }

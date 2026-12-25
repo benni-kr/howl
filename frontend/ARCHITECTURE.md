@@ -85,7 +85,7 @@ To power the "Subset Vaporize" batch action, the frontend must check if a smalle
 
 ### Local Fingerprinting
 
-To manage active graph caching without complex geometry, the frontend implements an $O(V)$ localized graph fingerprinting algorithm (`getLocalGraphFingerprint`). This fingerprint is generated strictly from the coordinate data and is cached efficiently using the `baseRank` as a short-circuit. While not rotationally invariant like the backend's canonical hash, it is used strictly for exact-match coordinate deduplication within a single render cycle.
+To manage active graph caching without complex geometry, the frontend implements a localized graph fingerprinting algorithm (`getLocalGraphFingerprint`). This fingerprint sorts and joins exact board coordinates in $O(V\log V)$ time on first use and is cached by immutable vertex-array identity in a WeakMap. It is not rotationally invariant like the backend canonical hash; it correlates results and proofs with the exact piece coordinates across renders.
 
 ### Performance Optimizations for Large Grids ($100 \times 100$)
 
@@ -128,15 +128,11 @@ HOWL features a dedicated Replay system to view community solutions.
 
 All backend communication is centralized in `src/api/api.ts`. The frontend expects the backend to be available at the URL defined in `VITE_API_URL`.
 
-### The Polling Loop
+### Shape hint requests and cache
 
-When the graph state changes in Redux (e.g., after a cut or an undo), a `useEffect` hook in `GamePage.tsx` fires.
+[`useShapeHints`](src/hooks/useShapeHints.ts) reacts to the immutable active, recent and banked piece arrays. It requests uncached coordinates from `POST /api/check_shapes`. The API returns each request index, canonical hash, and when supported a replayable score, board-coordinate proof and an optimality flag.
 
-1. It extracts the raw coordinates of every disconnected subgraph currently on the board.
-2. It sends these coordinates to `POST /api/check_shapes`.
-3. The backend matches canonical geometry and supplies a replayable score, board-coordinate proof and an `is_optimal` indication when supported.
-4. The frontend stores these shape hints in a local React state (`optimalRanks` Map) mapped by a local, non-canonical fingerprint.
-5. `PixiVisualizer` reads this map to overlay the Magic Wand / Abacus icons.
+The frontend matches explicit indexes (not response order), drops ambiguous indexes, and keeps a result keyed by the exact board coordinates. A dictionary miss may still identify a duplicate, but never supplies a score. A missing or malformed response row remains uncached. Cache scope changes with a new grid snapshot, score publication or session; retired requests cannot repopulate it. Only current live pieces are published to the renderer and shortcut planner. There is no background polling interval.
 
 ### Replay evidence
 
@@ -164,7 +160,9 @@ The top-level `GamePage` layout was flattened by extracting heavy logic into sub
 
 - **`useCutExecution`**: A custom React Hook that abstracts the complex `executeCutLocal` logic and dispatches the resulting board fragments into Redux.
 - **`RankPanel`**: A specialized component that calculates the current active score by examining `cutsApplied` and active children.
-- **`BatchActionBar`**: Isolates the "Magic Wand", "Subset Vaporize", and "Mirror Duplicate" UI controls into a floating overlay that only renders when the `checkShapes` API polling returns a match.
+- **`planShortcuts`**: Pure [shortcut planning](src/utils/shortcutPlan.ts) from an immutable board and currently published hints. Produces individual and batch solve targets, duplicate targets retaining the highest inherited rank, and strictly larger subset witnesses. All include the proof or concrete image required for new submissions. The independent buttons do not silently perform each other's actions.
+- **`BatchActionBar`**: Presentation only; the parent dispatches the planned action against the same board. Individual Pixi wands use the same solve plan. The reducers resolve all targets against the original board, reject invalid/repeated ones before history or board writes, remove the resolved pieces by identity, and pull the next available piece. One batch is one history entry.
+- **Selection and bank switching**: The selected index is scoped to the Redux board on which it was chosen; pending cut cells are tied to the active graph. Changing boards invalidates them. Bank switches address only the bank array and are disabled during split selection and cut animation.
 
 ---
 

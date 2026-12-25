@@ -602,18 +602,10 @@ export class PixiEngine {
     // We pool text objects now, so don't clear textContainer here.
     destroyOverlayChildren(this.gridLinesContainer);
 
-    const seenHashes = new Set<string>();
     const usedTextKeys = new Set<string>();
 
     const pendingCutKeys = new Set<string>();
     pendingCutSet.forEach((v) => pendingCutKeys.add(`${v.x},${v.y}`));
-
-    if (splitView && optimalRanks) {
-      bankedGraphs.forEach((bg) => {
-        const h = optimalRanks.get(getLocalGraphFingerprint(bg))?.hash;
-        if (h) seenHashes.add(h);
-      });
-    }
 
     graphs.forEach((graph, graphIndex) => {
       const meta = graphMetas[graphIndex];

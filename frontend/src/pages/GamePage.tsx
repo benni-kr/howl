@@ -6,10 +6,10 @@ import { store } from "../state/store";
 
 import PixiVisualizer from "../components/game-page/PixiVisualizer";
 import VictoryModal from "../components/game-page/VictoryModal";
-import { shapeHint, fetchTopScore } from "../api/api";
+import { fetchTopScore } from "../api/api";
 
-import { isSubgraphOf } from "../utils/subgraphUtils";
-import { useShapeCache } from "../hooks/useShapeCache";
+import { planShortcuts } from "../utils/shortcutPlan";
+import { useShapeHints } from "../hooks/useShapeHints";
 import { useCutExecution } from "../hooks/useCutExecution";
 import { RankPanel } from "../components/game-page/RankPanel";
 import { BatchActionBar } from "../components/game-page/BatchActionBar";
@@ -17,24 +17,26 @@ import {
   selectIsGameWon,
   dismissVictory,
   confirmGraphSelection,
+  switchActiveGraph,
   undoCut,
   redoCut,
   autoSolveMultipleGraphs,
-  getLocalGraphFingerprint,
+  ignoreMultipleGraphs,
 } from "../state/gameSlice";
 import { useStageSize } from "../hooks/useStageSize";
 
-import type { Vertex, Graph, ShapeHint } from "../state/gameSlice";
+import type { Vertex, Graph, GameState } from "../state/gameSlice";
 import { selectActivePalette } from "../state/settingsSlice";
 import NewGameModal from "../components/game-page/NewGameModal";
 
 import { GameSidebar } from "../components/game-page/GameSidebar";
 import { OnboardingTooltip } from "../components/ui/OnboardingTooltip";
 
-const DEBUG_SPAWN_AREA = false;
+const EMPTY_CUT: Vertex[] = [];
 
 const GamePage: React.FC = () => {
   const dispatch = useDispatch();
+  const board = useSelector((state: RootState) => state.game);
   const {
     activeGraph,
     bankedGraphs,
@@ -46,7 +48,7 @@ const GamePage: React.FC = () => {
     cutsApplied,
     victoryDismissed,
     fork,
-  } = useSelector((state: RootState) => state.game);
+  } = board;
   const settings = useSelector((state: RootState) => state.settings);
   const activePalette = selectActivePalette({ settings });
   const isGameWon = useSelector((state: RootState) => selectIsGameWon(state.game));
@@ -57,84 +59,47 @@ const GamePage: React.FC = () => {
 
   const { width, height, containerRef } = useStageSize();
 
-  const [pendingCutSet, setPendingCutSet] = useState<Vertex[]>([]);
+  const [pendingCut, setPendingCut] = useState<{ graph: Graph | null; cells: Vertex[] } | null>(
+    null,
+  );
+  const pendingCutSet = pendingCut?.graph === activeGraph ? pendingCut.cells : EMPTY_CUT;
+  const setPendingCutSet = useCallback(
+    (cells: Vertex[]) => setPendingCut({ graph: activeGraph, cells }),
+    [activeGraph],
+  );
   const [resetTokenRaw, setResetTokenRaw] = useState(0);
 
   const setResetToken = useCallback((value: React.SetStateAction<number>) => {
-    setPendingCutSet([]);
+    setPendingCut(null);
     setResetTokenRaw(value);
   }, []);
 
-  const [optimalRanks, setOptimalRanks] = useState<Map<string, ShapeHint>>(new Map());
-
-  const { checkShapesCached, clearCache } = useShapeCache();
-
-  // Poll for optimal ranks when graphs change
-  useEffect(() => {
-    let isMounted = true;
-    const graphsToCheck = [
-      ...(activeGraph ? [activeGraph] : []),
-      ...recentCutGraphs,
-      ...bankedGraphs,
-    ];
-
-    if (graphsToCheck.length > 0) {
-      checkShapesCached(graphsToCheck).then((results) => {
-        if (!isMounted) return;
-        const newRanks = new Map<string, ShapeHint>();
-        results.forEach((res, index) => {
-          if (res.hash) {
-            newRanks.set(getLocalGraphFingerprint(graphsToCheck[index]), shapeHint(res));
-          }
-        });
-        setOptimalRanks(newRanks);
-      });
-    } else {
-      setOptimalRanks(new Map());
-    }
-
-    return () => {
-      isMounted = false;
-    };
-  }, [activeGraph, recentCutGraphs, bankedGraphs, checkShapesCached]);
+  const [recordRevision, setRecordRevision] = useState(0);
+  const refreshRecords = useCallback(() => {
+    setRecordRevision((revision) => revision + 1);
+  }, []);
+  const optimalRanks = useShapeHints(
+    activeGraph,
+    recentCutGraphs,
+    bankedGraphs,
+    gridSize,
+    recordRevision,
+  );
 
   const { isExecuting, errorMessage, handleCut: execCut } = useCutExecution();
   const splitView = recentCutGraphs.length > 0 && !isExecuting;
-  const [selectedGraphIndex, setSelectedGraphIndex] = useState<number | null>(null);
+  // A selected index belongs to the exact board on which it was chosen.
+  // Undo, redo, restart or a shortcut cannot inherit it from another split.
+  const [selection, setSelection] = useState<{ board: GameState; index: number } | null>(null);
+  const selectedGraphIndex = splitView && selection?.board === board ? selection.index : null;
   const [isNewGameModalOpen, setIsNewGameModalOpen] = useState(false);
 
   const [topScore, setTopScore] = useState<{ rank: number; solver_name: string } | null>(null);
 
-  const hasWand =
-    cutsApplied.length > 0 && Array.from(optimalRanks.values()).some((opt) => !!opt.proof);
-  const hasAbacus =
-    cutsApplied.length > 0 && Array.from(optimalRanks.values()).some((opt) => opt.is_optimal);
-
-  const hasSubgraphs = useMemo(() => {
-    if (cutsApplied.length === 0) return false;
-    const candidates: Graph[] = [];
-    if (activeGraph) candidates.push(activeGraph);
-    recentCutGraphs.forEach((g) => candidates.push(g));
-
-    for (let i = 0; i < candidates.length; i++) {
-      for (let j = 0; j < candidates.length; j++) {
-        if (i === j) continue;
-        if (
-          candidates[i].vertices.length < candidates[j].vertices.length &&
-          isSubgraphOf(candidates[i].vertices, candidates[j].vertices)
-        ) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }, [activeGraph, recentCutGraphs, cutsApplied.length]);
-
-  const [recordRevision, setRecordRevision] = useState(0);
-  const refreshRecords = useCallback(() => {
-    clearCache();
-    setRecordRevision((revision) => revision + 1);
-  }, [clearCache]);
+  const shortcutPlan = useMemo(() => planShortcuts(board, optimalRanks), [board, optimalRanks]);
+  const hasWand = !isExecuting && shortcutPlan.solvableTargets.some((target) => !target.isOptimal);
+  const hasAbacus = !isExecuting && shortcutPlan.solvableTargets.some((target) => target.isOptimal);
+  const hasSubgraphs = !isExecuting && shortcutPlan.subgraphTargets.length > 0;
 
   useEffect(() => {
     let current = true;
@@ -155,20 +120,44 @@ const GamePage: React.FC = () => {
   }, [isGameWon, victoryDismissed, isExecuting, isNewGameModalOpen]);
 
   const handleCut = () => {
-    execCut(activeGraph, pendingCutSet, setPendingCutSet, setSelectedGraphIndex, setResetToken);
+    if (store.getState().game !== board || splitView || isExecuting) return;
+    execCut(activeGraph, pendingCutSet, setPendingCutSet, setResetToken);
   };
 
-  const handleSelectGraph = useCallback((index: number) => {
-    setSelectedGraphIndex(index);
-  }, []);
+  const handleSelectGraph = useCallback(
+    (index: number) => {
+      if (
+        splitView &&
+        store.getState().game === board &&
+        Number.isInteger(index) &&
+        index >= 0 &&
+        index <= recentCutGraphs.length
+      ) {
+        setSelection({ board, index });
+      }
+    },
+    [board, splitView, recentCutGraphs.length],
+  );
 
-  const handleConfirmSelection = useCallback(() => {
-    if (selectedGraphIndex !== null) {
-      dispatch(confirmGraphSelection(selectedGraphIndex));
-      setSelectedGraphIndex(null);
-      setResetToken((value) => value + 1);
-    }
-  }, [dispatch, selectedGraphIndex, setResetToken]);
+  // A UI action planned against a superseded board must not touch the new one.
+  const applyBoardAction = (
+    action: ReturnType<
+      | typeof confirmGraphSelection
+      | typeof switchActiveGraph
+      | typeof undoCut
+      | typeof redoCut
+      | typeof autoSolveMultipleGraphs
+      | typeof ignoreMultipleGraphs
+    >,
+  ) => {
+    if (isExecuting || store.getState().game !== board) return;
+    dispatch(action);
+    setResetToken((value) => value + 1);
+  };
+
+  const handleConfirmSelection = () => {
+    if (selectedGraphIndex !== null) applyBoardAction(confirmGraphSelection(selectedGraphIndex));
+  };
 
   return (
     <>
@@ -177,6 +166,7 @@ const GamePage: React.FC = () => {
         topScore={topScore}
         isExecuting={isExecuting}
         splitView={splitView}
+        onSwitchGraph={(index) => applyBoardAction(switchActiveGraph(index))}
       />
 
       <main className="main-stage">
@@ -243,11 +233,7 @@ const GamePage: React.FC = () => {
 
         {/* Floating single-piece auto-solve button was removed in favor of Magic Wands inside Pixi */}
 
-        <div
-          ref={containerRef}
-          className="stage-shell"
-          style={DEBUG_SPAWN_AREA ? { border: "2px dashed red" } : undefined}
-        >
+        <div ref={containerRef} className="stage-shell">
           {width > 0 && height > 0 && (
             <PixiVisualizer
               width={width}
@@ -262,44 +248,42 @@ const GamePage: React.FC = () => {
               isExecuting={isExecuting}
               optimalRanks={optimalRanks}
               onAutoSolve={(graphIndex) => {
-                const graph = graphIndex === 0 ? activeGraph : recentCutGraphs[graphIndex - 1];
-                if (!graph) return;
-                const opt = optimalRanks.get(getLocalGraphFingerprint(graph));
-                if (opt?.proof) {
-                  dispatch(
-                    autoSolveMultipleGraphs({
-                      targets: [
-                        {
-                          location: graphIndex === 0 ? "active" : "recent",
-                          index: graphIndex === 0 ? undefined : graphIndex - 1,
-                          optimalRank: opt.best_rank,
-                          proof: opt.proof,
-                        },
-                      ],
-                    }),
-                  );
-                  // After vaporizing, check if multiple subgraphs remain — if so, enter split view
-                  const stateAfterSolve = store.getState().game;
-                  if (stateAfterSolve.recentCutGraphs.length > 0) {
-                    setSelectedGraphIndex(null);
-                  }
-                  setResetToken((v) => v + 1);
-                }
+                const target = shortcutPlan.solvableTargets.find((candidate) =>
+                  graphIndex === 0
+                    ? candidate.location === "active"
+                    : candidate.location === "recent" && candidate.index === graphIndex - 1,
+                );
+                if (target) applyBoardAction(autoSolveMultipleGraphs({ targets: [target] }));
               }}
               hasCutsApplied={cutsApplied.length > 0}
             />
           )}
           <BatchActionBar
-            activeGraph={activeGraph}
-            recentCutGraphs={recentCutGraphs}
-            bankedGraphs={bankedGraphs}
-            cutsApplied={cutsApplied}
-            maxRank={maxRank}
-            optimalRanks={optimalRanks}
+            plan={shortcutPlan}
             isExecuting={isExecuting}
             rankColorHex={rankColorHex}
-            setSelectedGraphIndex={setSelectedGraphIndex}
-            setResetToken={setResetToken}
+            onDeleteDuplicates={() =>
+              applyBoardAction(
+                ignoreMultipleGraphs({
+                  targets: shortcutPlan.duplicateTargets,
+                }),
+              )
+            }
+            onDeleteSubgraphs={() =>
+              applyBoardAction(
+                ignoreMultipleGraphs({
+                  targets: shortcutPlan.subgraphTargets,
+                  actionType: "subgraph",
+                }),
+              )
+            }
+            onAutoSolve={() =>
+              applyBoardAction(
+                autoSolveMultipleGraphs({
+                  targets: shortcutPlan.solvableTargets,
+                }),
+              )
+            }
           />
         </div>
 
@@ -309,10 +293,7 @@ const GamePage: React.FC = () => {
           <button
             className="btn secondary"
             disabled={history.length === 0 || isExecuting}
-            onClick={() => {
-              dispatch(undoCut());
-              setResetToken((v) => v + 1);
-            }}
+            onClick={() => applyBoardAction(undoCut())}
             title="Undo (Ctrl+Z)"
           >
             Undo
@@ -351,10 +332,7 @@ const GamePage: React.FC = () => {
           <button
             className="btn secondary"
             disabled={futureHistory.length === 0 || isExecuting}
-            onClick={() => {
-              dispatch(redoCut());
-              setResetToken((v) => v + 1);
-            }}
+            onClick={() => applyBoardAction(redoCut())}
             title="Redo (Ctrl+Y)"
           >
             Redo

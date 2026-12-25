@@ -33,13 +33,27 @@ The second topic fixes observed overflow and stale canvas state without changing
 
 The isolated [browser fixture](../frontend/tests/browser.tsx) covers same-size geometry changes, a palette change with an identical first tile color, a miss replaced by a proof, canceled pointer gestures, read-only input and unrelated animation survival. It also checks the actual replay canvas size and document bounds with a long alias. The fixture passed at 1280 and 390 px in the in-app browser. Resizing the settled board to 320 and 900 px kept it inside the document; the original logo was visibly present. The [Chromium checks](../tools/browser_check.py) additionally exercise resizing from desktop through tablet and 320 px widths and check the rendered wolf silhouette (not just the CSS property). Hosted CI and real touch-device observations are separate evidence.
 
+## Gameplay selection, banking and shortcuts
+
+The third topic keeps the scoring and live-action protocol unchanged while preventing incorrect local board transitions.
+
+| Problem                                                                                                                                                 | Correction                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Shape lookup rows were matched by position, and a response from a previous game could refill a cleared cache.                                           | Match the API's explicit index; ignore ambiguous, absent or malformed rows. Scope the cache to the current grid snapshot, record revision and session, and retire requests before publication. A real dictionary miss retains just its canonical hash. |
+| An invalid split selection could discard the other pieces, and an invalid or repeated batch index could remove a different piece after indexes shifted. | Reject invalid split/bank indexes; resolve the whole batch against the original board before changing history or removing pieces. Remove the resolved graphs by identity. No partial batch is committed.                                               |
+| Undo/redo, bank swaps and shortcuts could leave the selection belonging to another piece or earlier split.                                              | Bind selections and planned UI actions to their board. Any replacement makes the old action ineligible. Bank switching uses bank indexes only.                                                                                                         |
+| The subset tooltip and the batch toolbar independently searched for matches, and the tooltip could disagree with the actual eligibility rules.          | Use the same pure shortcut planner for the toolbar, onboarding and individual wands. Retain the highest inherited rank for duplicates, require a strictly larger valid subset witness, and record subsets smallest first.                              |
+| Auto-Solve All excluded some displayed pieces with their own valid proof.                                                                               | Auto-Solve All consumes every displayed piece with a usable proof (active/recent, not banked); Delete Duplicates remains an independent alternative. No copy actions are inserted implicitly.                                                          |
+
+The browser fixture drives the actual Pixi handlers, banking and action buttons with deliberately reordered and late synthetic responses, including an old response delivered before the same replacement geometry is split. The complete fixture passed at 1280 and 390 CSS px in the in-app browser; physical touch observation is still pending. The unit suite constructs the pieces from legal cuts, checks invalid actions leave the board unchanged, checks copy witnesses and inherited rank, and verifies that a batch is undone/redone together. Server-side replay verification remains the authoritative mathematical gate; the frontend does not duplicate that verifier.
+
 ### Remaining work
 
 - [x] Correct responsive layout (UI-02) and SVG mask quoting (UI-03); hosted visual checks and physical-device observations verify the fixes.
-- [ ] Verify hint availability and stale responses after a reset (UI-01); review selection consistency, bank switching and shortcut batches.
+- [x] Verify hint availability and stale responses after a reset (UI-01); correct selection, bank switching and shortcut batches (UI-04).
 - [ ] Exercise submission failure, retry, session expiry and completion preservation; agree any additional persistence behavior before introducing it.
 - [ ] Exercise replay, fork, deep dive and invalid navigation paths. Retain the compiled replay and generated parity checks from Phase 1.
-- [ ] Review custom grid validation, settings, onboarding and issue reporting.
+- [ ] Review custom grid validation, settings, onboarding and issue reporting. Resolve the advertised but unimplemented Undo/Redo keyboard shortcuts (UX-03).
 - [ ] Simplify implementation boundaries as journey tests cover them. Keep one current verified format and remove transitional history tooling at cutover.
 - [ ] Complete physical-device review and Phase 2 exit checks.
 

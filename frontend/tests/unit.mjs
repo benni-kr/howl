@@ -6,6 +6,7 @@ import examples from "../../fixtures/replays.json";
 import { signIn, signOut, cleanLink } from "../src/api/session";
 import {
   shapeHint,
+  checkShapes,
   compactSequence,
   decompactSequence,
   submitScore,
@@ -16,8 +17,10 @@ import { sanitizeCutSequence } from "../src/hooks/useReplayEngine";
 import { executeCutLocal, buildGridGraph } from "../src/utils/graphUtils";
 import { compileReplay } from "../src/utils/replay";
 import { findImage, isSubgraphOf } from "../src/utils/subgraphUtils";
+import { planShortcuts } from "../src/utils/shortcutPlan";
 import game, {
   initializeGame,
+  getLocalGraphFingerprint,
   dismissVictory,
   autoSolveMultipleGraphs,
   ignoreMultipleGraphs,
@@ -98,6 +101,155 @@ test("Redux bank swap, finish, undo and redo", () => {
   dispatch(redoCut());
   assert(selectIsGameWon(state));
   assert.equal(state.maxRank, example.score);
+});
+
+function cutPath(board, ...xs) {
+  const cutSet = xs.map((x) => ({ x, y: 0 }));
+  board = game(
+    board,
+    applyCutResult({
+      subgraphs: executeCutLocal(board.activeGraph, cutSet),
+      cutSet,
+    }),
+  );
+  return game(game(board, removeSolvedSubgraphs()), pullFromBankIfNeeded());
+}
+const livePieces = (board) => [
+  ...(board.activeGraph ? [board.activeGraph] : []),
+  ...board.recentCutGraphs,
+  ...board.bankedGraphs,
+];
+const boardSnapshot = (board) => ({
+  active: board.activeGraph,
+  recent: board.recentCutGraphs,
+  bank: board.bankedGraphs,
+  rank: board.maxRank,
+  moves: board.cutsApplied,
+  grid: board.gridSize,
+});
+function pathHints(board, withProof = true) {
+  return new Map(
+    livePieces(board).map((graph) => [
+      getLocalGraphFingerprint(graph),
+      {
+        hash: "path-" + graph.vertices.length,
+        is_optimal: false,
+        ...(withProof
+          ? {
+              best_rank: graph.vertices.length,
+              proof: graph.vertices.slice(0, -1).map(({ x, y }) => ({ t: "c", v: [[x, y]] })),
+            }
+          : {}),
+      },
+    ]),
+  );
+}
+function assertUndoRedo(before, after) {
+  const undone = game(after, undoCut());
+  assert.deepEqual(boardSnapshot(undone), boardSnapshot(before));
+  assert.deepEqual(boardSnapshot(game(undone, redoCut())), boardSnapshot(after));
+}
+
+test("invalid graph selection, bank swaps and batch targets are atomic no-ops", () => {
+  const split = cutPath(game(undefined, initializeGame({ m: 11, n: 1 })), 2, 6);
+  assert.equal(split.recentCutGraphs.length, 2);
+  for (const index of [-1, 0.5, 3, NaN]) {
+    assert.equal(game(split, confirmGraphSelection(index)), split);
+  }
+  assert.equal(game(split, switchActiveGraph(0)), split);
+  const banked = game(split, confirmGraphSelection(0));
+  for (const index of [-1, 0.5, 2, NaN]) {
+    assert.equal(game(banked, switchActiveGraph(index)), banked);
+  }
+  const bank = { location: "banked", index: 0, optimalRank: 3, proof: [{ t: "c", v: [[3, 0]] }] };
+  for (const invalid of [
+    bank,
+    { ...bank, index: -1 },
+    { ...bank, index: 2 },
+    { ...bank, index: 0.5 },
+    { ...bank, index: 1, optimalRank: NaN },
+  ]) {
+    assert.equal(game(banked, autoSolveMultipleGraphs({ targets: [bank, invalid] })), banked);
+  }
+  const copy = {
+    location: "banked",
+    index: 0,
+    image: [
+      [7, 0],
+      [8, 0],
+      [9, 0],
+    ],
+  };
+  assert.equal(game(banked, ignoreMultipleGraphs({ targets: [copy, copy] })), banked);
+  assert.equal(game(banked, confirmGraphSelection(0)), banked);
+});
+
+test("subset batches use live larger witnesses, smallest first, and undo/redo as one action", () => {
+  const before = cutPath(game(undefined, initializeGame({ m: 11, n: 1 })), 2, 6);
+  const plan = planShortcuts(before, pathHints(before, false));
+  assert.equal(plan.solvableTargets.length, 0);
+  assert.equal(plan.subgraphTargets.length, 2);
+  const after = game(
+    before,
+    ignoreMultipleGraphs({
+      targets: plan.subgraphTargets,
+      actionType: "subgraph",
+    }),
+  );
+  assert.equal(after.history.length, before.history.length + 1);
+  assert.equal(after.activeGraph.vertices.length, 4);
+  assert.equal(after.recentCutGraphs.length, 0);
+  const live = livePieces(before);
+  for (const move of after.cutsApplied.slice(1)) {
+    const index = live.findIndex((g) => g.vertices[0].x === move.vertices[0].x);
+    const [target] = live.splice(index, 1);
+    assert.deepEqual(move.vertices, target.vertices);
+    assert(
+      live.some(
+        (g) =>
+          g.baseRank >= target.baseRank &&
+          g.vertices.length > target.vertices.length &&
+          JSON.stringify(findImage(target.vertices, g.vertices)) === JSON.stringify(move.image),
+      ),
+    );
+  }
+  assertUndoRedo(before, after);
+});
+
+test("duplicate batches keep the highest inherited rank, including banked witnesses", () => {
+  let board = cutPath(game(undefined, initializeGame({ m: 10, n: 1 })), 3);
+  board = game(board, confirmGraphSelection(1));
+  board = cutPath(board, 7);
+  board = game(board, confirmGraphSelection(0));
+  // The old three-cell piece has the lower inherited rank; swap it back.
+  board = game(board, switchActiveGraph(0));
+  assert.equal(board.activeGraph.baseRank, 1);
+  const plan = planShortcuts(board, pathHints(board, false));
+  assert.deepEqual(
+    plan.duplicateTargets.map(({ location }) => location),
+    ["active"],
+  );
+  const after = game(board, ignoreMultipleGraphs({ targets: plan.duplicateTargets }));
+  assert(livePieces(after).some((g) => g.vertices.length === 3 && g.baseRank === 2));
+  assert(!livePieces(after).some((g) => g.vertices.length === 3 && g.baseRank === 1));
+  assertUndoRedo(board, after);
+});
+
+test("Auto-Solve All includes all visible proofs, independently of copy shortcuts", () => {
+  const before = cutPath(game(undefined, initializeGame({ m: 7, n: 1 })), 3);
+  const plan = planShortcuts(before, pathHints(before));
+  assert.equal(plan.duplicateTargets.length, 1);
+  assert.equal(plan.solvableTargets.length, 2);
+  const after = game(before, autoSolveMultipleGraphs({ targets: plan.solvableTargets }));
+  assert(selectIsGameWon(after));
+  assert.equal(after.maxRank, plan.maxResultingRank);
+  assert.equal(after.maxRank, 4);
+  assert.equal(after.cutsApplied.length, 3);
+  assertUndoRedo(before, after);
+  const banked = game(before, confirmGraphSelection(0));
+  const bankPlan = planShortcuts(banked, pathHints(banked));
+  assert.equal(bankPlan.solvableTargets.length, 1);
+  assert.equal(bankPlan.solvableTargets[0].location, "active");
 });
 
 test("local cut timings on the same column split", () => {
@@ -297,12 +449,55 @@ test("a missing shape proof keeps the duplicate key without offering a score", (
   for (const change of [
     { found: false },
     { proof: null },
+    { proof: [{ t: "v", v: [[1, 0]] }] },
+    { proof: [{ t: "c", v: [[1.5, 0]] }] },
     { best_rank: null },
     { best_rank: 999999 },
     { best_rank: 1.2 },
   ]) {
     assert.deepEqual(shapeHint({ ...hit, ...change }), { hash: "path", is_optimal: false });
   }
+});
+
+test("shape lookup matches explicit indexes and rejects ambiguous or unusable rows", async (t) => {
+  const graphs = [3, 4, 5, 6, 7, 8, 9].map((n) => buildGridGraph(n, 1));
+  const result = (index, extra = {}) => ({
+    index,
+    hash: "shape-" + index,
+    found: true,
+    best_rank: 3,
+    is_optimal: true,
+    proof: [{ t: "c", v: [[1, 0]] }],
+    ...extra,
+  });
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "/api/check_shapes");
+    assert.deepEqual(
+      JSON.parse(init.body).subgraphs.map((row) => row.index),
+      [0, 1, 2, 3, 4, 5, 6],
+    );
+    return Response.json({
+      results: [
+        result(6, { proof: [] }),
+        result(3, { found: false }),
+        result(2),
+        result(4, { best_rank: 8 }),
+        result(0),
+        result(2),
+        result(-1),
+        result(8),
+        result(1.5),
+        result(5, { hash: "" }),
+        null,
+      ],
+    });
+  });
+  const hints = await checkShapes(graphs);
+  assert.deepEqual([...hints.keys()].sort(), [0, 3, 4, 6]);
+  assert.equal(hints.get(0).best_rank, 3);
+  assert.deepEqual(hints.get(3), { hash: "shape-3", is_optimal: false });
+  assert.equal(hints.get(4).proof, undefined);
+  assert.equal(hints.get(6).proof, undefined);
 });
 
 test("returning players send just a name to the player endpoint", async (t) => {
