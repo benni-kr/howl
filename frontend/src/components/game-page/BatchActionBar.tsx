@@ -179,17 +179,7 @@ export const BatchActionBar: React.FC<BatchActionBarProps> = ({
   }
 
   return (
-    <div
-      style={{
-        position: "absolute",
-        bottom: "-12px",
-        display: "flex",
-        gap: "12px",
-        justifyContent: "center",
-        width: "100%",
-        pointerEvents: "none",
-      }}
-    >
+    <div className="batch-action-bar">
       {duplicateTargets.length > 0 && (
         <button
           className="dynamic-btn"

@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState, useMemo } from "react";
+import React, { useCallback, useEffect, useState, useMemo } from "react";
 import "./GamePage.css";
 import { useDispatch, useSelector } from "react-redux";
 import { RootState } from "../state/store";
 import { store } from "../state/store";
 
-import PixiVisualizer, { PixiVisualizerHandle } from "../components/game-page/PixiVisualizer";
+import PixiVisualizer from "../components/game-page/PixiVisualizer";
 import VictoryModal from "../components/game-page/VictoryModal";
 import { shapeHint, fetchTopScore } from "../api/api";
 
@@ -55,8 +55,7 @@ const GamePage: React.FC = () => {
   const rankColor = settings.mode === "light" ? activePalette.tileB : activePalette.highlight;
   const rankColorHex = "#" + rankColor.toString(16).padStart(6, "0");
 
-  const gridRef = useRef<PixiVisualizerHandle>(null);
-  const { width, height } = useStageSize({ hasSidebar: true });
+  const { width, height, containerRef } = useStageSize();
 
   const [pendingCutSet, setPendingCutSet] = useState<Vertex[]>([]);
   const [resetTokenRaw, setResetTokenRaw] = useState(0);
@@ -245,49 +244,51 @@ const GamePage: React.FC = () => {
         {/* Floating single-piece auto-solve button was removed in favor of Magic Wands inside Pixi */}
 
         <div
+          ref={containerRef}
           className="stage-shell"
           style={DEBUG_SPAWN_AREA ? { border: "2px dashed red" } : undefined}
         >
-          <PixiVisualizer
-            ref={gridRef}
-            width={width}
-            height={height}
-            splitView={splitView}
-            selectedGraphIndex={selectedGraphIndex}
-            onSelectGraph={handleSelectGraph}
-            onPendingCutSetChange={setPendingCutSet}
-            resetToken={resetTokenRaw}
-            bankedGraphs={bankedGraphs}
-            settings={settings}
-            isExecuting={isExecuting}
-            optimalRanks={optimalRanks}
-            onAutoSolve={(graphIndex) => {
-              const graph = graphIndex === 0 ? activeGraph : recentCutGraphs[graphIndex - 1];
-              if (!graph) return;
-              const opt = optimalRanks.get(getLocalGraphFingerprint(graph));
-              if (opt?.proof) {
-                dispatch(
-                  autoSolveMultipleGraphs({
-                    targets: [
-                      {
-                        location: graphIndex === 0 ? "active" : "recent",
-                        index: graphIndex === 0 ? undefined : graphIndex - 1,
-                        optimalRank: opt.best_rank,
-                        proof: opt.proof,
-                      },
-                    ],
-                  }),
-                );
-                // After vaporizing, check if multiple subgraphs remain — if so, enter split view
-                const stateAfterSolve = store.getState().game;
-                if (stateAfterSolve.recentCutGraphs.length > 0) {
-                  setSelectedGraphIndex(null);
+          {width > 0 && height > 0 && (
+            <PixiVisualizer
+              width={width}
+              height={height}
+              splitView={splitView}
+              selectedGraphIndex={selectedGraphIndex}
+              onSelectGraph={handleSelectGraph}
+              onPendingCutSetChange={setPendingCutSet}
+              resetToken={resetTokenRaw}
+              bankedGraphs={bankedGraphs}
+              settings={settings}
+              isExecuting={isExecuting}
+              optimalRanks={optimalRanks}
+              onAutoSolve={(graphIndex) => {
+                const graph = graphIndex === 0 ? activeGraph : recentCutGraphs[graphIndex - 1];
+                if (!graph) return;
+                const opt = optimalRanks.get(getLocalGraphFingerprint(graph));
+                if (opt?.proof) {
+                  dispatch(
+                    autoSolveMultipleGraphs({
+                      targets: [
+                        {
+                          location: graphIndex === 0 ? "active" : "recent",
+                          index: graphIndex === 0 ? undefined : graphIndex - 1,
+                          optimalRank: opt.best_rank,
+                          proof: opt.proof,
+                        },
+                      ],
+                    }),
+                  );
+                  // After vaporizing, check if multiple subgraphs remain — if so, enter split view
+                  const stateAfterSolve = store.getState().game;
+                  if (stateAfterSolve.recentCutGraphs.length > 0) {
+                    setSelectedGraphIndex(null);
+                  }
+                  setResetToken((v) => v + 1);
                 }
-                setResetToken((v) => v + 1);
-              }
-            }}
-            hasCutsApplied={cutsApplied.length > 0}
-          />
+              }}
+              hasCutsApplied={cutsApplied.length > 0}
+            />
+          )}
           <BatchActionBar
             activeGraph={activeGraph}
             recentCutGraphs={recentCutGraphs}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import "./ReplayPage.css";
 import { Link, useSearchParams, useParams, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
@@ -27,8 +27,7 @@ export default function ReplayPage() {
   const activePalette = selectActivePalette({ settings });
   const activeColor = "#" + activePalette.tileA.toString(16).padStart(6, "0");
 
-  const canvasContainerRef = useRef<HTMLDivElement>(null);
-  const { width, height } = useStageSize();
+  const { width, height, containerRef } = useStageSize(true);
 
   const mNum = Number(m);
   const nNum = Number(n);
@@ -243,27 +242,29 @@ export default function ReplayPage() {
       {/* 3-Pane Layout */}
       <div className="replay-container">
         {/* Pane 1: Canvas */}
-        <div ref={canvasContainerRef} className="replay-canvas-pane">
+        <div ref={containerRef} className="replay-canvas-pane">
           <div className="replay-main-area">
-            <PixiVisualizer
-              width={width}
-              height={height}
-              splitView={false}
-              onPendingCutSetChange={() => {}}
-              resetToken={0}
-              bankedGraphs={engine.boardState.bankedGraphs}
-              settings={{
-                ...settings,
-                showCoordinateSystem: false,
-                showGridLines: false,
-                showGridIndices: false,
-              }}
-              overrideState={engine.boardState}
-              readOnly={true}
-              onDeepDiveRequest={handleDeepDiveRequest}
-              overridePendingCutSet={overridePendingCutSet}
-              vaporizeActionType={vaporizeActionType}
-            />
+            {width > 0 && height > 0 && (
+              <PixiVisualizer
+                width={width}
+                height={height}
+                splitView={false}
+                onPendingCutSetChange={() => {}}
+                resetToken={0}
+                bankedGraphs={engine.boardState.bankedGraphs}
+                settings={{
+                  ...settings,
+                  showCoordinateSystem: false,
+                  showGridLines: false,
+                  showGridIndices: false,
+                }}
+                overrideState={engine.boardState}
+                readOnly={true}
+                onDeepDiveRequest={handleDeepDiveRequest}
+                overridePendingCutSet={overridePendingCutSet}
+                vaporizeActionType={vaporizeActionType}
+              />
+            )}
             {pendingAction?.type === "vaporize" && (
               <OnboardingTooltip
                 tutorialKey="hasSeenReplayDeepDive"

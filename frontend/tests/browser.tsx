@@ -18,6 +18,7 @@ import { markAsSeen } from "../src/state/userPreferencesSlice";
 import { useReplayEngine } from "../src/hooks/useReplayEngine";
 import GamePage from "../src/pages/GamePage";
 import LeaderboardPage from "../src/pages/LeaderboardPage";
+import ReplayPage from "../src/pages/ReplayPage";
 import TopNavBar from "../src/components/layout/TopNavBar";
 import { cancelTileTweens } from "../src/components/game-page/PixiEngine";
 import "../src/styles/styles.css";
@@ -33,6 +34,18 @@ window.fetch = async (input) => {
   const url = String(input);
   if (url.includes("/leaderboard/")) {
     return new Promise((resolve, reject) => leaderboardRequests.push({ url, resolve, reject }));
+  }
+  if (url.endsWith("/solution/1/3?run_id=2")) {
+    return Response.json({
+      id: 2,
+      m: 1,
+      n: 3,
+      rank: 2,
+      solver_name: "Fixture",
+      source: "player",
+      prefix_steps: 0,
+      cut_sequence: [{ t: "c", v: [[0, 1]] }],
+    });
   }
   if (url.endsWith("/check_shapes")) return Response.json({ results: [] });
   if (url.endsWith("/submit_solution")) {
@@ -82,11 +95,12 @@ function FixtureApp() {
   navigate = useNavigate();
   return (
     <div className={location.pathname === "/" ? "app-shell" : "app-shell no-sidebar"}>
-      <TopNavBar alias="Fixture" onEditAlias={() => {}} />
+      <TopNavBar alias="FixtureWithALongUnbrokenPlayerName" onEditAlias={() => {}} />
       <Routes>
         <Route path="/" element={<GamePage />} />
         <Route path="/leaderboard" element={<LeaderboardPage />} />
         <Route path="/leaderboard/:m/:n" element={<LeaderboardPage />} />
+        <Route path="/replay/:m/:n/:solverName" element={<ReplayPage />} />
       </Routes>
     </div>
   );
@@ -108,6 +122,38 @@ async function waitFor(condition: () => boolean, description: string) {
     await delay(100);
   }
   throw Error(description);
+}
+
+function assertDocumentFits() {
+  if (document.documentElement.scrollWidth > innerWidth + 1) {
+    throw Error(`document overflows: ${document.documentElement.scrollWidth} > ${innerWidth}`);
+  }
+  for (const selector of [
+    ".top-nav-bar",
+    ".top-nav-right",
+    ".sidebar",
+    ".stage-shell",
+    ".replay-toolbar",
+  ]) {
+    const element = document.querySelector(selector);
+    if (!element) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.left < -1 || rect.right > innerWidth + 1) throw Error(selector + " overflows");
+  }
+}
+
+async function checkReplaySizing() {
+  navigate("/replay/1/3/Fixture?run=2");
+  await waitFor(() => !!document.querySelector(".replay-canvas-pane canvas"), "replay canvas");
+  await delay(800);
+  const pane = document.querySelector(".replay-canvas-pane")!.getBoundingClientRect();
+  const canvas = document.querySelector(".replay-canvas-pane canvas")!.getBoundingClientRect();
+  if (Math.abs(canvas.width - pane.width) > 2 || Math.abs(canvas.height - pane.height) > 2) {
+    throw Error("replay canvas does not fit its pane");
+  }
+  assertDocumentFits();
+  navigate("/");
+  await waitFor(() => !!document.querySelector(".stage-shell canvas"), "return from replay");
 }
 
 async function checkSingleton() {
@@ -296,10 +342,13 @@ async function play() {
     () => !!document.querySelector(".stage-shell canvas") && !!result.dataset.replay,
     "canvas or replay",
   );
+  assertDocumentFits();
   await checkSingleton();
   await checkCutReset();
   await checkLeaderboard();
+  await checkReplaySizing();
   await delay(1100);
+  assertDocumentFits();
   const canvas = document.querySelector(".stage-shell canvas")!;
   const rect = canvas.getBoundingClientRect();
   if (rect.width < 250 || rect.height < 250) throw Error("board dimensions");
