@@ -1,38 +1,39 @@
-import { useState, useEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 
-export const useStageSize = (options?: { hasSidebar?: boolean }) => {
-  const [size, setSize] = useState(() => {
-    const isMobile = window.innerWidth <= 1024;
-    const sidebarWidth = options?.hasSidebar && !isMobile ? 280 : 0;
+/** Measure the actual canvas host's content box, not the window minus guessed padding. */
+export function useStageSize(fillHeight = false) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
 
-    const w = Math.max(300, Math.min(1000, window.innerWidth - sidebarWidth - 48));
-    const h = isMobile ? w : Math.max(300, Math.min(720, window.innerHeight - 230));
-
-    return { width: w, height: h };
-  });
-
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
+  useLayoutEffect(() => {
+    if (!container) return;
     const update = () => {
-      const isMobile = window.innerWidth <= 1024;
-      const sidebarWidth = options?.hasSidebar && !isMobile ? 280 : 0;
-
-      const width = Math.max(300, Math.min(1000, window.innerWidth - sidebarWidth - 48));
-
-      const height = isMobile ? width : Math.max(300, Math.min(720, window.innerHeight - 230));
-
-      setSize({ width, height });
+      const style = getComputedStyle(container);
+      const width = Math.floor(
+        container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      );
+      const height = fillHeight
+        ? Math.floor(
+            container.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+          )
+        : window.innerWidth <= 1024
+          ? width
+          : Math.max(300, Math.min(720, window.innerHeight - 230));
+      const next = { width: Math.max(0, width), height: Math.max(0, height) };
+      setSize((previous) =>
+        previous.width === next.width && previous.height === next.height ? previous : next,
+      );
     };
 
-    // Call update immediately in case the layout changed between initial render and effect execution
-    update();
-
+    const observer = new ResizeObserver(update);
+    observer.observe(container);
     window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, [options?.hasSidebar]);
+    update();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [container, fillHeight]);
 
-  return size;
-};
+  return { ...size, containerRef: setContainer };
+}

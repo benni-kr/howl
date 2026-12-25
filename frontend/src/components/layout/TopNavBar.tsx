@@ -13,10 +13,7 @@ const TopNavBar: React.FC<TopNavBarProps> = ({ alias, onEditAlias }) => {
 
   return (
     <div className="top-nav-bar">
-      <div
-        className={`top-nav-left ${isGameRoute ? "desktop-hidden" : ""}`}
-        style={{ display: "flex", alignItems: "center", gap: "24px" }}
-      >
+      <div className={`top-nav-left ${isGameRoute ? "desktop-hidden" : ""}`}>
         <Link
           to="/"
           className="logo-text"
@@ -44,6 +41,7 @@ const TopNavBar: React.FC<TopNavBarProps> = ({ alias, onEditAlias }) => {
 
         {!isGameRoute && (
           <div
+            className="top-nav-title"
             style={{
               fontSize: "1.2rem",
               fontWeight: 700,
@@ -65,11 +63,12 @@ const TopNavBar: React.FC<TopNavBarProps> = ({ alias, onEditAlias }) => {
         )}
       </div>
 
-      <div
-        className="top-nav-right"
-        style={{ display: "flex", alignItems: "center", gap: "16px", marginLeft: "auto" }}
-      >
-        <button className="btn secondary alias-pill" onClick={onEditAlias}>
+      <div className="top-nav-right">
+        <button
+          className="btn secondary alias-pill"
+          title={alias || "Anonymous"}
+          onClick={onEditAlias}
+        >
           <span className="alias-text">{alias || "Anonymous"}</span>
           <svg
             xmlns="http://www.w3.org/2000/svg"

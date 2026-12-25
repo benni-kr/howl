@@ -103,10 +103,10 @@ Because HTML/DOM elements become incredibly sluggish when rendering hundreds of 
 
 This component acts as a bridge between the React/Redux world and the WebGL canvas.
 
-1. **Reconciliation**: It translates the current `GridGraph` object from Redux into Pixi `Graphics` primitives based on the active `colorPalette`.
+1. **Reconciliation**: A layout effect passes the latest immutable graph and piece arrays, complete palette, hints and interaction state to `PixiEngine.syncState`. The async initialization effect owns the instance; it does not capture initial board props.
 2. **Viewport Management**: It wraps the scene in a `pixi-viewport` to allow for drag-to-pan and wheel-to-zoom controls. Panning requires the user to hold `Cmd`/`Ctrl` to avoid conflict with node selection. The camera automatically resets/re-centers when the active graph changes.
-3. **Split View**: If the user enables split-view (or makes a cut resulting in multiple fragments), the visualizer splits the canvas into two interactive panes, rendering `activeGraph` on the left and `recentCutGraphs[0]` on the right.
-4. **Interaction**: Clicks on nodes are registered as local component state (`pendingCutSet`). Committing a cut dispatches it to Redux.
+3. **Split View**: The engine lays out all current pieces in one canvas when a cut produces multiple fragments.
+4. **Interaction**: Selection is local component state (`pendingCutSet`). Drag updates are batched by animation frame and canceled on board replacement. The engine ends a gesture on native pointer cancellation or window blur and isolates its own tweens and event listeners during teardown. Committing a cut dispatches it to Redux.
 5. **Batch Actions Overlay**: If the backend reports that a subgraph has a known optimal rank or is mathematically perfect, the visualizer overlays a Magic Wand or Abacus icon on that subgraph.
 
 ---
@@ -185,5 +185,5 @@ On desktop, the layout is a strict `100vh` grid:
 On devices `< 768px`, the strict `100vh` constraint is removed to favor **native page scrolling**.
 
 - The `app-shell` stacks vertically: Top Nav → Game Board → Sidebar.
-- The `useStageSize` React hook detects the mobile viewport and ensures the `PixiVisualizer` canvas scales evenly (height matching width) to maximize playable area without being artificially cropped by flexbox containers.
+- The `useStageSize` hook observes the actual stage content box, keeping the board square at widths up to 1024 px and using the existing desktop height cap elsewhere. Replay uses the same hook in fill-height mode to match its surrounding pane.
 - The player naturally swipes down the page to access the Banked Graphs and Undo/Redo controls.

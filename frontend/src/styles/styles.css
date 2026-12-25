@@ -48,7 +48,7 @@ body {
 
 .app-shell {
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 280px minmax(0, 1fr);
   grid-template-rows: 64px 1fr;
   grid-template-areas:
     "sidebar topnav"
@@ -63,7 +63,7 @@ body {
 }
 
 .app-shell.no-sidebar {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     "topnav"
     "main";
@@ -358,7 +358,10 @@ body {
 }
 
 .top-nav-left {
-  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 24px;
 }
 
 .top-nav-center {
@@ -368,11 +371,12 @@ body {
 }
 
 .top-nav-right {
-  flex: 1;
+  min-width: 0;
+  margin-left: auto;
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
 }
 
 .alias-pill {
@@ -381,10 +385,20 @@ body {
   gap: 8px;
   padding: 8px 16px;
   font-size: 0.95rem;
+  min-width: 0;
+  max-width: 180px;
+}
+
+.alias-pill svg {
+  flex-shrink: 0;
 }
 
 .alias-text {
   font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nav-link {
@@ -494,7 +508,7 @@ body {
 /* MOBILE RESPONSIVENESS */
 @media (max-width: 768px) {
   .app-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto auto;
     grid-template-areas:
       "topnav"
@@ -514,27 +528,37 @@ body {
   }
 
   /* Shrink logo and nav elements slightly to fit on small screens */
-  .top-nav-left .logo-text span {
+  .top-nav-left .logo-text > span:not(.wolf-logo) {
     font-size: 1.5rem !important;
   }
 
-  .top-nav-left svg {
-    width: 24px;
-    height: 24px;
+  .top-nav-left .logo-text {
+    gap: 6px !important;
+  }
+
+  .top-nav-left .wolf-logo {
+    width: 24px !important;
+    height: 24px !important;
+  }
+
+  .top-nav-title {
+    display: none !important;
   }
 
   .top-nav-right {
-    gap: 8px !important;
+    gap: 6px;
+    flex: 1;
   }
 
   .alias-pill {
-    padding: 6px 10px;
+    padding: 6px 8px;
+    gap: 4px;
     font-size: 0.85rem;
   }
 
   .icon-btn {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
     font-size: 1rem;
   }
 
@@ -572,7 +596,7 @@ body {
   margin-top: -64px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1440px) {
   .rank-panel {
     margin-top: 0;
   }
@@ -707,5 +731,15 @@ body {
   }
   100% {
     background-position: -200% 0;
+  }
+}
+
+@media (max-width: 360px) {
+  .top-nav-bar {
+    flex-wrap: wrap;
+  }
+
+  .top-nav-right {
+    flex: 1 1 100%;
   }
 }
