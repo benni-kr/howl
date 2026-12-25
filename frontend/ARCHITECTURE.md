@@ -138,9 +138,11 @@ The frontend matches explicit indexes (not response order), drops ambiguous inde
 
 The [live action format](../docs/SCORING_RULES.md#live-action-protocol-v2) stores saved plain cuts alongside a vaporized shape. Mirror and Subset keep a positional map into another live piece. `findImage` returns the transformed coordinates in target order. Redux retains them across undo and redo. Compact serialization preserves the evidence on a fork. Public replays require a verified run ID and each shortcut carries its evidence.
 
-### Preventing Double-Submission (React Strict Mode)
+### Completion and submission
 
-During development, React 18's Strict Mode intentionally double-fires `useEffect` hooks. To prevent this from triggering concurrent duplicate POST requests (which would crash against backend database UNIQUE constraints), API submission hooks in modals (like `VictoryModal`) cache the resulting Promise using a `useRef`. If a second effect fires before the first finishes, it simply `await`s the exact same cached Promise, completely neutralizing the race condition.
+[The submission slice](src/state/submissionSlice.ts) owns the current game's latest submission attempt, independent of the dialog, route and sign-in view. A thunk checks the live board and claims the exact completed replay synchronously, before sending it. This prevents duplicate requests during React effect replay or navigation. The same completion retains its result across undo/redo; a new game, fork or different replay retires it. Request IDs guard result publication, and successful writes advance the record revision, including when a request finishes off-page.
+
+`VictoryModal` only presents pending/error/confirmed feedback and an explicit retry. The session identifies the sender; choosing a new name never automatically reassigns an attempted run. The login page does not reset Redux. No submission state or replay is persisted to localStorage. See [the lifecycle and limitations](../docs/PHASE_2.md#completion-and-score-submission).
 
 ---
 
