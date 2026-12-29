@@ -1,21 +1,21 @@
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useEffect } from "react";
 import { motion } from "framer-motion";
 import confetti from "canvas-confetti";
 
-import { submitScore, type SubmitResponse } from "../../api/api";
+import type { SubmitResponse } from "../../api/api";
 import type { Palette } from "../../state/settingsSlice";
-import type { Fork, CutHistoryAction } from "../../state/gameSlice";
+import type { Attempt } from "../../state/submissionSlice";
 
 type VictoryModalProps = {
   rank: number;
   gridSize: { m: number; n: number };
-  cutsApplied: CutHistoryAction[];
   topScore: { rank: number; solver_name: string } | null;
   palette: Palette;
-  fork?: Fork;
+  submission: Attempt | null;
+  currentActor?: { id: string; alias: string };
+  onRetry: () => void;
   onPlayAgain: () => void;
   onReviewBoard: () => void;
-  onScoreSubmitted?: () => void;
 };
 
 const outcomeMessages: Record<SubmitResponse["outcome"], string> = {
@@ -32,50 +32,23 @@ const outcomeMessages: Record<SubmitResponse["outcome"], string> = {
 const VictoryModal = ({
   rank,
   gridSize,
-  cutsApplied,
   topScore,
   palette,
-  fork,
+  submission,
+  currentActor,
+  onRetry,
   onPlayAgain,
   onReviewBoard,
-  onScoreSubmitted,
 }: VictoryModalProps) => {
-  const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
-  const [message, setMessage] = useState<string | null>(null);
-
-  const submitPromiseRef = useRef<ReturnType<typeof submitScore> | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-
-    const submit = async () => {
-      setStatus("submitting");
-      setMessage(null);
-      try {
-        if (!submitPromiseRef.current) {
-          submitPromiseRef.current = submitScore(gridSize.m, gridSize.n, rank, cutsApplied, fork);
-        }
-
-        const { outcome } = await submitPromiseRef.current;
-        if (!mounted) return;
-
-        onScoreSubmitted?.();
-
-        setMessage(outcomeMessages[outcome]);
-        setStatus("success");
-      } catch (error) {
-        if (!mounted) return;
-        setStatus("error");
-        setMessage(error instanceof Error ? error.message : "Failed to submit score.");
-      }
-    };
-
-    submit();
-
-    return () => {
-      mounted = false;
-    };
-  }, [gridSize.m, gridSize.n, rank, fork, cutsApplied, onScoreSubmitted]);
+  const status = submission?.status ?? "submitting";
+  const sameActor = submission?.actorId === currentActor?.id;
+  const message =
+    submission?.status === "success"
+      ? outcomeMessages[submission.outcome] +
+        (sameActor ? "" : ` (Submitted as ${submission.alias}.)`)
+      : submission?.status === "error"
+        ? "Score not confirmed. " + submission.message
+        : null;
 
   const rankColorHex = "#" + palette.highlight.toString(16).padStart(6, "0");
 
@@ -222,6 +195,15 @@ const VictoryModal = ({
             }}
           >
             {message}
+            {submission?.status === "error" && (
+              <div style={{ marginTop: "8px" }}>
+                {currentActor && (
+                  <button className="btn secondary" type="button" onClick={onRetry}>
+                    {sameActor ? "Retry submission" : `Submit as ${currentActor.alias}`}
+                  </button>
+                )}
+              </div>
+            )}
           </motion.div>
         ) : null}
 

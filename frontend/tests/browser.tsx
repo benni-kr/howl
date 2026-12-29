@@ -14,16 +14,21 @@ import { EventBoundary, FederatedPointerEvent, Graphics } from "pixi.js";
 import gsap from "gsap";
 import {
   initializeGame,
+  applyCutResult,
+  removeSolvedSubgraphs,
+  pullFromBankIfNeeded,
   getLocalGraphFingerprint,
   type Graph,
   type ShapeHint,
   type Vertex,
 } from "../src/state/gameSlice";
 import { type SettingsState, THEMES } from "../src/state/settingsSlice";
-import { buildGridGraph } from "../src/utils/graphUtils";
+import { buildGridGraph, executeCutLocal } from "../src/utils/graphUtils";
 import { store } from "../src/state/store";
 import { markAsSeen } from "../src/state/userPreferencesSlice";
 import { useReplayEngine } from "../src/hooks/useReplayEngine";
+import { signIn, useSession } from "../src/api/session";
+import LoginPage from "../src/pages/LoginPage";
 import GamePage from "../src/pages/GamePage";
 import LeaderboardPage from "../src/pages/LeaderboardPage";
 import ReplayPage from "../src/pages/ReplayPage";
@@ -33,6 +38,17 @@ import PixiVisualizer from "../src/components/game-page/PixiVisualizer";
 import "../src/styles/styles.css";
 
 let submissions = 0;
+let holdSubmissions = false;
+let sessionNumber = 0;
+const submitRequests: {
+  body: string;
+  authorization: string | null;
+  resolve: (response: Response) => void;
+  reject: (error: Error) => void;
+}[] = [];
+function submitResponse(outcome = "first_solution") {
+  return Response.json({ run_id: 1, updated: true, outcome, solution: singleton });
+}
 type ShapeQuery = { index: number; vertices: Vertex[] };
 type ShapeRequest = { graphs: ShapeQuery[]; resolve: (response: Response) => void };
 const shapeRequests: ShapeRequest[] = [];
@@ -66,6 +82,15 @@ const leaderboardRequests: {
 const singleton = { m: 1, n: 1, rank: 1, solver_name: "Fixture", cut_sequence: [] };
 window.fetch = async (input, init) => {
   const url = String(input);
+  if (url.endsWith("/auth/player")) {
+    const { username } = JSON.parse(String(init?.body));
+    if (username === "Unavailable") return new Response(null, { status: 503 });
+    return Response.json({
+      token: username + "-" + ++sessionNumber,
+      actor: { id: "player:" + username, role: "player", alias: username },
+      expires_at: 9999999999,
+    });
+  }
   if (url.includes("/leaderboard/")) {
     return new Promise((resolve, reject) => leaderboardRequests.push({ url, resolve, reject }));
   }
@@ -88,12 +113,17 @@ window.fetch = async (input, init) => {
   }
   if (url.endsWith("/submit_solution")) {
     submissions++;
-    return Response.json({
-      run_id: 1,
-      updated: true,
-      outcome: "first_solution",
-      solution: singleton,
-    });
+    if (holdSubmissions) {
+      return new Promise((resolve, reject) =>
+        submitRequests.push({
+          body: String(init?.body),
+          authorization: new Headers(init?.headers).get("Authorization"),
+          resolve,
+          reject,
+        }),
+      );
+    }
+    return submitResponse();
   }
   return Response.json(submissions && url.endsWith("/solution/1/1") ? singleton : null);
 };
@@ -203,6 +233,8 @@ let navigate: NavigateFunction;
 function FixtureApp() {
   const location = useLocation();
   navigate = useNavigate();
+  const session = useSession();
+  if (!session) return <LoginPage />;
   return (
     <div className={location.pathname === "/" ? "app-shell" : "app-shell no-sidebar"}>
       <TopNavBar alias="FixtureWithALongUnbrokenPlayerName" onEditAlias={() => {}} />
@@ -712,8 +744,8 @@ async function checkGameplayHints() {
     () => !board().activeGraph && !board().recentCutGraphs.length && board().maxRank === 3,
     "auto-solve all pieces",
   );
-  // Undo the batch before the victory submission timer; then reset the game
-  // so this synthetic case cannot modify the singleton submission test.
+  // A completed batch submits independently of the victory animation.
+  // Undo still restores all pieces as one history entry.
   actionButton("Undo").click();
   await waitFor(
     () => board().recentCutGraphs.length === 1 && board().cutsApplied.length === 1,
@@ -751,13 +783,173 @@ async function checkGameplayHints() {
     () => board().activeGraph?.vertices.length === 3 && board().recentCutGraphs.length === 0,
     "redo subset batch",
   );
-  if (submissions !== 1) throw Error("gameplay fixture unexpectedly submitted a run");
+  if (submissions !== 3) throw Error("completed shortcut runs were not submitted exactly once");
 
   store.dispatch(initializeGame({ m: 5, n: 5 }));
   assertDocumentFits();
 }
 
+async function checkSubmissionLifecycle() {
+  holdShapes = false;
+  holdSubmissions = true;
+  const victory = () => document.querySelector<HTMLElement>(".victory-overlay");
+  const message = (text: string) => victory()?.textContent?.includes(text) === true;
+  const button = (label: string) =>
+    Array.from(victory()?.querySelectorAll<HTMLButtonElement>("button") ?? []).find(
+      (candidate) => candidate.textContent?.trim() === label,
+    );
+  const takeRequest = async () => {
+    await waitFor(() => submitRequests.length > 0, "submission request");
+    return submitRequests.shift()!;
+  };
+  const away = async () => {
+    navigate("/leaderboard?view=solvers&solver=humans&square=false");
+    await waitFor(() => !document.querySelector(".stage-shell"), "left completed game");
+  };
+  const back = async (text: string) => {
+    navigate("/");
+    await waitFor(() => message(text), "returned to victory: " + text);
+  };
+  const cut = (y: number) => {
+    const graph = store.getState().game.activeGraph!;
+    const vertices = [{ x: 0, y }];
+    store.dispatch(
+      applyCutResult({ cutSet: vertices, subgraphs: executeCutLocal(graph, vertices) }),
+    );
+    store.dispatch(removeSolvedSubgraphs());
+    store.dispatch(pullFromBankIfNeeded());
+  };
+
+  // A committed completion may finish submitting while the modal is absent.
+  store.dispatch(initializeGame({ m: 1, n: 3 }));
+  cut(1);
+  const first = await takeRequest();
+  await waitFor(() => message("Submitting score"), "pending victory");
+  const count = submissions;
+  await away();
+  await back("Submitting score");
+  if (submissions !== count) throw Error("navigation duplicated pending submission");
+  await away();
+  first.resolve(submitResponse("grid_record"));
+  await waitFor(
+    () => store.getState().submission.current?.status === "success",
+    "unmounted response",
+  );
+  await back("New grid record!");
+  button("Review Run")!.click();
+  await waitFor(() => !victory() && !actionButton("Redo").disabled, "review committed run");
+  actionButton("Redo").click();
+  await waitFor(() => message("New grid record!"), "redo saved completion");
+  if (submissions !== count) throw Error("review or redo duplicated saved submission");
+
+  // A failed request remains available to retry, without an automatic retry
+  // on remount or duplicate requests from repeated clicks.
+  store.dispatch(initializeGame({ m: 1, n: 1 }));
+  const failed = await takeRequest();
+  failed.reject(new Error("Fixture connection lost"));
+  await waitFor(() => message("Score not confirmed. Fixture connection lost"), "network failure");
+  await away();
+  await back("Fixture connection lost");
+  const beforeRetry = submissions;
+  const retryButton = button("Retry submission")!;
+  retryButton.click();
+  retryButton.click();
+  const expired = await takeRequest();
+  if (submissions !== beforeRetry + 1 || expired.body !== failed.body)
+    throw Error("retry did not preserve the request");
+  const completedBoard = store.getState().game;
+  expired.resolve(new Response(null, { status: 401 }));
+  await waitFor(
+    () => !!document.querySelector('input[aria-label="Username"]'),
+    "expired session login",
+  );
+
+  // Use the real login form: a failed sign-in and a different name must not
+  // reset or automatically attribute the previously attempted run.
+  const enterName = (name: string) => {
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Username"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, name);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.closest("form")!.requestSubmit();
+  };
+  enterName("Unavailable");
+  await waitFor(() => document.body.textContent!.includes("Could not sign in"), "failed sign-in");
+  if (store.getState().game !== completedBoard) throw Error("failed sign-in reset board");
+  enterName("Other");
+  await waitFor(() => !!button("Submit as Other"), "different alias preserves run");
+  if (
+    store.getState().game !== completedBoard ||
+    button("Retry submission") ||
+    submissions !== beforeRetry + 1
+  )
+    throw Error("different alias automatically submitted or replaced the run");
+  await signIn("player", "Fixture");
+  await waitFor(() => !!button("Retry submission"), "same alias can retry");
+  button("Retry submission")!.click();
+  const renewed = await takeRequest();
+  if (renewed.body !== failed.body || renewed.authorization === expired.authorization)
+    throw Error("renewed session did not retry the same replay with its new token");
+  renewed.resolve(submitResponse("personal_best_tied"));
+  await waitFor(() => message("You matched your personal best!"), "retry succeeded");
+
+  // An intentional name change offers explicit attribution, not an
+  // automatic POST. The name selector remains the existing name-only login.
+  store.dispatch(initializeGame({ m: 1, n: 1 }));
+  const unconfirmed = await takeRequest();
+  unconfirmed.reject(new Error("Fixture connection lost"));
+  await waitFor(() => !!button("Retry submission"), "failed new run");
+  await signIn("player", "Other");
+  await waitFor(() => !!button("Submit as Other"), "explicit name choice");
+  button("Submit as Other")!.click();
+  const reassigned = await takeRequest();
+  if (
+    reassigned.body !== unconfirmed.body ||
+    !reassigned.authorization?.startsWith("Bearer Other-")
+  )
+    throw Error("explicit alternate name used a different run or actor");
+  reassigned.resolve(submitResponse("personal_best"));
+  await waitFor(() => message("New personal best!"), "explicit name submission");
+  await signIn("player", "Fixture");
+  await waitFor(() => message("Submitted as Other"), "saved attribution stays visible");
+
+  // A different completion on the same board is a fresh submission. Its
+  // outcome cannot be replaced by an older request, even with the same rank.
+  store.dispatch(initializeGame({ m: 1, n: 3 }));
+  cut(0);
+  cut(1);
+  const older = await takeRequest();
+  await waitFor(() => message("Submitting score"), "older pending completion");
+  button("Review Run")!.click();
+  await waitFor(() => !victory(), "review older completion");
+  cut(2);
+  const newer = await takeRequest();
+  if (
+    older.body === newer.body ||
+    JSON.parse(older.body).achieved_rank !== JSON.parse(newer.body).achieved_rank
+  )
+    throw Error("same-rank replay fixture is not distinct");
+  newer.resolve(submitResponse("personal_best"));
+  await waitFor(() => message("New personal best!"), "newer completion succeeded");
+  older.resolve(submitResponse("grid_record"));
+  await delay(350);
+  if (!message("New personal best!")) throw Error("older response replaced newer completion");
+
+  // Restarting even an identical completed grid retires its previous request.
+  store.dispatch(initializeGame({ m: 1, n: 1 }));
+  const retired = await takeRequest();
+  store.dispatch(initializeGame({ m: 1, n: 1 }));
+  const replacement = await takeRequest();
+  replacement.resolve(submitResponse("own_record_tied"));
+  await waitFor(() => message("You matched your own record!"), "replacement singleton result");
+  retired.reject(new Error("retired failure"));
+  await delay(350);
+  if (!message("You matched your own record!")) throw Error("retired request replaced new game");
+  store.dispatch(initializeGame({ m: 5, n: 5 }));
+  holdSubmissions = false;
+}
+
 async function play() {
+  await signIn("player", "Fixture");
   // Reproduce retirement before the first render of a delayed position tween.
   // A partial kill of a larger set of targets used to leave this tween queued.
   const tile = new Graphics();
@@ -781,6 +973,7 @@ async function play() {
   await checkReplaySizing();
   await checkRenderer();
   await checkGameplayHints();
+  await checkSubmissionLifecycle();
   await delay(1100);
   assertDocumentFits();
   const canvas = document.querySelector(".stage-shell canvas")!;

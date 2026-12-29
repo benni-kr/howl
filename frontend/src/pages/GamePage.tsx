@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState, useMemo } from "react";
 import "./GamePage.css";
 import { useDispatch, useSelector } from "react-redux";
-import { RootState } from "../state/store";
-import { store } from "../state/store";
+import { store, type AppDispatch, type RootState } from "../state/store";
+import { submitCompletedRun, completedRunKey } from "../state/submissionSlice";
+import { useSession } from "../api/session";
 
 import PixiVisualizer from "../components/game-page/PixiVisualizer";
 import VictoryModal from "../components/game-page/VictoryModal";
@@ -35,7 +36,7 @@ import { OnboardingTooltip } from "../components/ui/OnboardingTooltip";
 const EMPTY_CUT: Vertex[] = [];
 
 const GamePage: React.FC = () => {
-  const dispatch = useDispatch();
+  const dispatch = useDispatch<AppDispatch>();
   const board = useSelector((state: RootState) => state.game);
   const {
     activeGraph,
@@ -47,7 +48,6 @@ const GamePage: React.FC = () => {
     gridSize,
     cutsApplied,
     victoryDismissed,
-    fork,
   } = board;
   const settings = useSelector((state: RootState) => state.settings);
   const activePalette = selectActivePalette({ settings });
@@ -74,10 +74,8 @@ const GamePage: React.FC = () => {
     setResetTokenRaw(value);
   }, []);
 
-  const [recordRevision, setRecordRevision] = useState(0);
-  const refreshRecords = useCallback(() => {
-    setRecordRevision((revision) => revision + 1);
-  }, []);
+  const { current: attempt, recordRevision } = useSelector((state: RootState) => state.submission);
+  const session = useSession();
   const optimalRanks = useShapeHints(
     activeGraph,
     recentCutGraphs,
@@ -94,7 +92,12 @@ const GamePage: React.FC = () => {
   const selectedGraphIndex = splitView && selection?.board === board ? selection.index : null;
   const [isNewGameModalOpen, setIsNewGameModalOpen] = useState(false);
 
-  const [topScore, setTopScore] = useState<{ rank: number; solver_name: string } | null>(null);
+  const [record, setRecord] = useState<{
+    m: number;
+    n: number;
+    score: { rank: number; solver_name: string } | null;
+  } | null>(null);
+  const topScore = record?.m === gridSize.m && record.n === gridSize.n ? record.score : null;
 
   const shortcutPlan = useMemo(() => planShortcuts(board, optimalRanks), [board, optimalRanks]);
   const hasWand = !isExecuting && shortcutPlan.solvableTargets.some((target) => !target.isOptimal);
@@ -104,20 +107,32 @@ const GamePage: React.FC = () => {
   useEffect(() => {
     let current = true;
     fetchTopScore(gridSize.m, gridSize.n).then((data) => {
-      if (current) setTopScore(data ? { rank: data.rank, solver_name: data.solver_name } : null);
+      if (current)
+        setRecord({
+          m: gridSize.m,
+          n: gridSize.n,
+          score: data ? { rank: data.rank, solver_name: data.solver_name } : null,
+        });
     });
     return () => {
       current = false;
     };
-  }, [gridSize, recordRevision]);
+  }, [gridSize, recordRevision, session]);
 
-  const [showVictory, setShowVictory] = useState(false);
+  const runKey = useMemo(() => completedRunKey(board), [board]);
+  const submission = attempt && attempt.key === runKey ? attempt : null;
+  const completed = !!runKey && !victoryDismissed && !isExecuting;
   useEffect(() => {
-    if (isGameWon && !victoryDismissed && !isExecuting && !isNewGameModalOpen) {
-      const timer = setTimeout(() => setShowVictory(true), 300);
+    if (completed && session && !submission) void dispatch(submitCompletedRun(board));
+  }, [completed, session, submission, dispatch, board]);
+
+  const [visibleVictory, setVisibleVictory] = useState<GameState | null>(null);
+  useEffect(() => {
+    if (completed && !isNewGameModalOpen) {
+      const timer = setTimeout(() => setVisibleVictory(board), 300);
       return () => clearTimeout(timer);
     }
-  }, [isGameWon, victoryDismissed, isExecuting, isNewGameModalOpen]);
+  }, [completed, isNewGameModalOpen, board]);
 
   const handleCut = () => {
     if (store.getState().game !== board || splitView || isExecuting) return;
@@ -345,30 +360,31 @@ const GamePage: React.FC = () => {
         onClose={(started) => {
           setIsNewGameModalOpen(false);
           if (started) {
-            setShowVictory(false);
-            setTopScore(null); // Clear top score until fetched
+            setVisibleVictory(null);
             setResetToken((v) => v + 1); // Reset active selections
           }
         }}
       />
 
-      {/* Keep the submission mounted when setup is canceled. */}
-      {showVictory && isGameWon && !victoryDismissed && (
+      {/* The request is independent of the dialog and its animation. */}
+      {visibleVictory === board && completed && (
         <div hidden={isNewGameModalOpen}>
           <VictoryModal
             rank={maxRank}
             gridSize={gridSize}
-            cutsApplied={cutsApplied}
             topScore={topScore}
             palette={activePalette}
-            fork={fork}
+            submission={submission}
+            currentActor={session?.actor}
+            onRetry={() => {
+              if (session) void dispatch(submitCompletedRun(board, session.actor.id));
+            }}
             onPlayAgain={() => setIsNewGameModalOpen(true)}
             onReviewBoard={() => {
-              setShowVictory(false);
+              setVisibleVictory(null);
               dispatch(history.length ? undoCut() : dismissVictory());
               setResetToken((v) => v + 1);
             }}
-            onScoreSubmitted={refreshRecords}
           />
         </div>
       )}

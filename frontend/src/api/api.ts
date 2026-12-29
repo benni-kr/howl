@@ -145,6 +145,7 @@ export const submitScore = async (
   });
 
   if (!response.ok) {
+    if (response.status === 401) throw new Error("Your session expired.");
     if (response.status === 409)
       throw new Error("The stored evidence or attribution conflicts with this run.");
     if (fork && response.status === 400)

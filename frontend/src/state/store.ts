@@ -1,5 +1,6 @@
 import { configureStore } from "@reduxjs/toolkit";
 import gameSliceReducer from "./gameSlice";
+import submissionReducer from "./submissionSlice";
 import settingsSliceReducer from "./settingsSlice";
 import userPreferencesSliceReducer from "./userPreferencesSlice";
 
@@ -31,6 +32,7 @@ if (savedPrefs) {
 export const store = configureStore({
   reducer: {
     game: gameSliceReducer,
+    submission: submissionReducer,
     settings: settingsSliceReducer,
     userPreferences: userPreferencesSliceReducer,
   },

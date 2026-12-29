@@ -1,6 +1,4 @@
 import React, { useState } from "react";
-import { useDispatch } from "react-redux";
-import { initializeGame } from "../state/gameSlice";
 import { WolfLogo } from "../components/ui/WolfLogo";
 import { signIn } from "../api/session";
 
@@ -10,13 +8,11 @@ const LoginPage: React.FC = () => {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const privileged = ["admin", "evaluator"].includes(username.trim().toLowerCase());
-  const dispatch = useDispatch();
 
   async function enter(mode: "login" | "player") {
     setError("");
     setIsLoading(true);
     try {
-      dispatch(initializeGame({ m: 5, n: 5 }));
       await signIn(mode, username.trim(), password);
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not reach HOWL.");

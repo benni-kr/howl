@@ -47,11 +47,23 @@ The third topic keeps the scoring and live-action protocol unchanged while preve
 
 The browser fixture drives the actual Pixi handlers, banking and action buttons with deliberately reordered and late synthetic responses, including an old response delivered before the same replacement geometry is split. The complete fixture passed at 1280 and 390 CSS px in the in-app browser; physical touch observation is still pending. The unit suite constructs the pieces from legal cuts, checks invalid actions leave the board unchanged, checks copy witnesses and inherited rank, and verifies that a batch is undone/redone together. Server-side replay verification remains the authoritative mathematical gate; the frontend does not duplicate that verifier.
 
+## Completion and score submission
+
+The fourth topic retains automatic submission, name-only player entry, the eight existing server outcomes and best-per-player retention. It does not change mathematical scoring or the API payload.
+
+- Once the game has settled, the submission thunk synchronously claims an attempt in the existing Redux store before the POST. The victory dialog renders that status rather than owning the request. The 300 ms victory animation delay is no longer a prerequisite for submission; a completed shortcut batch counts even if immediately reviewed.
+- The current game's latest attempted completion is identified by its exact dimensions, rank, ordered actions (including inline proof/image) and fork metadata. Undo/redo copies replay arrays, so reference equality alone cannot identify the same completion. An identical completed replay retains its pending, failed or successful result through review and route changes. A new game or fork clears the current attempt; a different completion within a game claims a new attempt.
+- Request IDs prevent a retired response from replacing the current completion. A verified success invalidates the record and shape-hint cache even if the original dialog has unmounted. Grid record display is dimension-scoped.
+- Failure is explicitly unconfirmed, not proof the server did not save it. Retry sends the same evidence using the current session, with no automatic retry on remount. A 401 restores the login screen without clearing the board. A renewed session under the same name can retry; deliberately choosing a different name offers an explicit "Submit as" button, not automatic reassignment. Previously confirmed attribution remains visible after a name change.
+- The state is in memory only, like the existing board. Starting a new game or refreshing/closing the tab can discard an unconfirmed run; no persistent queue, browser score store, background sync or database migration is introduced. If a final cut settles while the player is away before its first submission, returning to the completed game initiates it. An already sent request may finish after a restart.
+
+The isolated [browser fixture](../frontend/tests/browser.tsx) covers pending navigation and remount, a response received off-page, review/redo, a network rejection, double-click retry, session expiry, failed login, same-name renewal, deliberate alternate-name selection, same-rank distinct replay evidence, and late responses after a same-grid restart. All network responses are synthetic. The server remains the sole gatekeeper for the score and its attribution.
+
 ### Remaining work
 
 - [x] Correct responsive layout (UI-02) and SVG mask quoting (UI-03); hosted visual checks and physical-device observations verify the fixes.
 - [x] Verify hint availability and stale responses after a reset (UI-01); correct selection, bank switching and shortcut batches (UI-04).
-- [ ] Exercise submission failure, retry, session expiry and completion preservation; agree any additional persistence behavior before introducing it.
+- [x] Exercise submission failure, retry, session expiry and completion preservation (UI-05); defer additional persistence unless requested.
 - [ ] Exercise replay, fork, deep dive and invalid navigation paths. Retain the compiled replay and generated parity checks from Phase 1.
 - [ ] Review custom grid validation, settings, onboarding and issue reporting. Resolve the advertised but unimplemented Undo/Redo keyboard shortcuts (UX-03).
 - [ ] Simplify implementation boundaries as journey tests cover them. Keep one current verified format and remove transitional history tooling at cutover.
