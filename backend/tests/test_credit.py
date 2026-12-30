@@ -1,7 +1,9 @@
 """Credit and session state never alter mathematical evidence."""
 
+import json
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 
@@ -197,3 +199,36 @@ def test_solver_filters_apply_before_ranking(client):
         ]
     assert client.get(TOP + "?square_only=true", headers=alice).json() == []
     assert client.get(TOP + "?solver_type=invalid", headers=alice).status_code == 422
+
+
+def test_fork_with_shared_replay_fixture_preserves_all_evidence(client):
+    fixture = json.loads(
+        (Path(__file__).resolve().parents[2] / "fixtures" / "replay_fork.json").read_text()
+    )
+    alice = session(client, "player")
+    bob = session(client, "player", "PlayerTwo")
+    parent = {
+        "m": fixture["m"],
+        "n": fixture["n"],
+        "achieved_rank": fixture["rank"],
+        "cut_sequence": fixture["moves"],
+    }
+    receipt = client.post(SUBMIT, json=parent, headers=alice)
+    assert receipt.status_code == 200, receipt.text
+    parent_id = receipt.json()["run_id"]
+    replay = client.get(
+        f"/api/solution/{parent['n']}/{parent['m']}?run_id={parent_id}", headers=bob
+    ).json()
+    assert replay["cut_sequence"] == fixture["moves"]
+    prefix = fixture["prefix_steps"]
+    child = parent | {
+        "achieved_rank": fixture["continued_rank"],
+        "cut_sequence": replay["cut_sequence"][:prefix] + fixture["continuation"],
+        "fork": {"parent_id": parent_id, "prefix_steps": prefix},
+    }
+    receipt = client.post(SUBMIT, json=child, headers=bob)
+    assert receipt.status_code == 200, receipt.text
+    solution = receipt.json()["solution"]
+    assert solution["rank"] == fixture["continued_rank"]
+    assert solution["cut_sequence"] == child["cut_sequence"]
+    assert solution["parent_id"] == parent_id and solution["prefix_steps"] == prefix

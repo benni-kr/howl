@@ -12,6 +12,7 @@ import {
 } from "react-router-dom";
 import { EventBoundary, FederatedPointerEvent, Graphics } from "pixi.js";
 import gsap from "gsap";
+import replayFork from "../../fixtures/replay_fork.json";
 import {
   initializeGame,
   applyCutResult,
@@ -26,7 +27,7 @@ import { type SettingsState, THEMES } from "../src/state/settingsSlice";
 import { buildGridGraph, executeCutLocal } from "../src/utils/graphUtils";
 import { store } from "../src/state/store";
 import { markAsSeen } from "../src/state/userPreferencesSlice";
-import { useReplayEngine } from "../src/hooks/useReplayEngine";
+import { prepareReplay, useReplayEngine } from "../src/hooks/useReplayEngine";
 import { signIn, useSession } from "../src/api/session";
 import LoginPage from "../src/pages/LoginPage";
 import GamePage from "../src/pages/GamePage";
@@ -80,6 +81,36 @@ const leaderboardRequests: {
   reject: (error: Error) => void;
 }[] = [];
 const singleton = { m: 1, n: 1, rank: 1, solver_name: "Fixture", cut_sequence: [] };
+const replayRequests: {
+  url: string;
+  signal: AbortSignal | null | undefined;
+  resolve: (response: Response) => void;
+  reject: (error: Error) => void;
+}[] = [];
+const replayMoves = replayFork.moves;
+const replayRecord = {
+  id: 12,
+  m: replayFork.m,
+  n: replayFork.n,
+  rank: replayFork.rank,
+  solver_name: "Fixture Child",
+  source: "player",
+  prefix_steps: 1,
+  parent_id: 11,
+  parent_alias: "Fixture Parent",
+  cut_sequence: replayMoves,
+};
+const parentRecord = {
+  ...replayRecord,
+  id: 11,
+  rank: replayFork.continued_rank,
+  solver_name: "Fixture Parent",
+  parent_id: null,
+  parent_alias: null,
+  prefix_steps: 0,
+  cut_sequence: [...replayMoves.slice(0, replayFork.prefix_steps), ...replayFork.continuation],
+};
+
 window.fetch = async (input, init) => {
   const url = String(input);
   if (url.endsWith("/auth/player")) {
@@ -105,6 +136,11 @@ window.fetch = async (input, init) => {
       prefix_steps: 0,
       cut_sequence: [{ t: "c", v: [[0, 1]] }],
     });
+  }
+  if (url.includes("/solution/") && url.includes("?run_id=")) {
+    return new Promise((resolve, reject) =>
+      replayRequests.push({ url, signal: init?.signal, resolve, reject }),
+    );
   }
   if (url.endsWith("/check_shapes")) {
     if (!holdShapes) return Response.json({ results: [] });
@@ -135,6 +171,7 @@ for (const key of [
   "hasSeenVaporize",
   "hasSeenAbacus",
   "hasSeenSubgraph",
+  "hasSeenReplayDeepDive",
 ])
   store.dispatch(markAsSeen(key));
 const result = document.querySelector("output")!;
@@ -155,8 +192,9 @@ window.addEventListener("error", (event) =>
 );
 window.addEventListener("unhandledrejection", (event) => report("Failure " + event.reason));
 
+const probeRoot = prepareReplay("Probe", 80, 1, path, 80);
 function ReplayProbe() {
-  const { currentStep, boardState, setStep } = useReplayEngine(80, 1, path);
+  const { currentStep, boardState, setStep } = useReplayEngine(probeRoot);
   useEffect(() => {
     if (currentStep === 0) setStep(79);
     if (currentStep === 79 && boardState.maxRank === 80 && !boardState.activeGraph) {
@@ -230,8 +268,10 @@ function RendererProbe() {
 }
 
 let navigate: NavigateFunction;
+let currentPath = "";
 function FixtureApp() {
   const location = useLocation();
+  currentPath = location.pathname;
   navigate = useNavigate();
   const session = useSession();
   if (!session) return <LoginPage />;
@@ -948,6 +988,257 @@ async function checkSubmissionLifecycle() {
   holdSubmissions = false;
 }
 
+async function checkReplayJourneys() {
+  const request = async (id: number) => {
+    await waitFor(
+      () => replayRequests.some((r) => r.url.endsWith("?run_id=" + id)),
+      "replay " + id,
+    );
+    return replayRequests.splice(
+      replayRequests.findIndex((r) => r.url.endsWith("?run_id=" + id)),
+      1,
+    )[0];
+  };
+  const button = (label: string) =>
+    Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        ".replay-page-root button, .replay-page-error button",
+      ),
+    ).find((b) => b.title === label || b.textContent?.trim() === label);
+  const title = () => document.querySelector(".replay-header")?.textContent ?? "";
+  const counter = () =>
+    document.querySelector(".replay-step-counter")?.textContent?.replace(/\s/g, "");
+  const step = async (index: number, total: number) => {
+    await waitFor(
+      () => counter() === String(index).padStart(2, "0") + "/" + String(total).padStart(2, "0"),
+      `replay step ${index}/${total}, got ${counter()}`,
+    );
+  };
+  const press = (label: string) => {
+    const control = button(label);
+    if (!control || control.disabled) throw Error("unavailable replay control: " + label);
+    control.click();
+  };
+  const rootLink = "/replay/1/12/Fixture%20Child?run=12";
+  const setSpeed = () => {
+    const speed = document.querySelector<HTMLSelectElement>(".replay-speed-btn")!;
+    speed.value = "200";
+    speed.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const seek = async (index: number, total: number) => {
+    const slider = document.querySelector<HTMLInputElement>(".replay-scrubber input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      slider,
+      String(index),
+    );
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    await step(index, total);
+  };
+
+  navigate(rootLink);
+  (await request(12)).resolve(Response.json(replayRecord));
+  await step(0, 4);
+  if (!title().includes("12 × 1") || !button("Fork Run")?.disabled)
+    throw Error("canonical dimensions or root fork availability incorrect");
+  setSpeed();
+  press("Play");
+  await step(4, 4);
+  if (!button("Play")?.disabled || !button("Fork Run")?.disabled || !button("Next Step")?.disabled)
+    throw Error("finished replay still permits play or fork");
+
+  await seek(2, 4);
+  await waitFor(
+    () =>
+      observed.current?.nodes.has("8,0") === true &&
+      observed.current.nodes.get("5,0")?.isPendingCut === true,
+    "split shown for proof",
+  );
+  tapGameTile("8,0");
+  if (counter() !== "02/04") throw Error("unrelated piece opened a deep dive");
+  tapGameTile("5,0");
+  await step(0, 1);
+  if (
+    button("Fork Run") ||
+    !document.querySelector(".replay-breadcrumbs")?.textContent?.includes("Saved cuts")
+  )
+    throw Error("deep dive can be forked or lacks context");
+  press("Next Step");
+  await step(1, 1);
+  press("Main Run");
+  await step(2, 4);
+  press("Next Step");
+  await step(3, 4);
+  await waitFor(
+    () => observed.current?.nodes.get("9,0")?.isPendingCut === true,
+    "saved path shown",
+  );
+  if (!document.querySelector(".active-step")?.textContent?.includes("Saved Rank: 4"))
+    throw Error("nonoptimal saved rank is mislabeled");
+  press("Play");
+  tapGameTile("9,0");
+  await step(0, 3);
+  await delay(350);
+  if (counter() !== "00/03" || !button("Play")) throw Error("parent tick advanced saved cuts");
+  press("Play");
+  await step(3, 3);
+  press("Main Run");
+  await step(3, 4);
+  if (!button("Play") || !button("Fork Run") || button("Fork Run")?.disabled)
+    throw Error("return to parent lost its playback/fork position");
+  assertDocumentFits();
+
+  // Parent links replace the complete viewer; Close restores the prior route.
+  document.querySelector<HTMLAnchorElement>(".replay-header a")!.click();
+  const parent = await request(11);
+  if (button("Fork Run") || document.querySelector(".replay-toolbar"))
+    throw Error("previous run controls exposed while loading");
+  parent.resolve(Response.json(parentRecord));
+  await step(0, 5);
+  if (!title().includes("Fixture Parent")) throw Error("parent replay not shown");
+  press("Close");
+  (await request(12)).resolve(Response.json(replayRecord));
+  await step(0, 4);
+  await seek(3, 4);
+  press("Fork Run");
+  await waitFor(
+    () =>
+      currentPath === "/" &&
+      !!document.querySelector(".stage-shell canvas") &&
+      observed.current?.nodes.has("9,0") === true,
+    "fork gameplay",
+  );
+  const fork = store.getState().game;
+  if (
+    fork.fork?.parent_id !== 12 ||
+    fork.fork.prefix_steps !== 3 ||
+    fork.history.length ||
+    fork.maxRank !== 4 ||
+    fork.activeGraph?.vertices.length !== 4 ||
+    !actionButton("Undo").disabled
+  )
+    throw Error("fork lost inherited state or permits undoing prefix");
+
+  holdSubmissions = true;
+  for (const x of [9, 10]) {
+    await waitFor(
+      () =>
+        observed.current?.nodes.has(x + ",0") === true && actionButton("Cut")?.disabled === true,
+      "fork piece " + x,
+    );
+    tapGameTile(x + ",0");
+    await waitFor(() => !actionButton("Cut").disabled, "cut in fork");
+    actionButton("Cut").click();
+    await waitFor(
+      () =>
+        store.getState().game.cutsApplied.length === (x === 9 ? 4 : 5) &&
+        (x === 10 || store.getState().game.activeGraph?.vertices.length === 2),
+      "settled fork cut",
+    );
+    if (x === 9)
+      await waitFor(
+        () => !actionButton("Undo").disabled && observed.current?.nodes.size === 2,
+        "fork continuation ready",
+      );
+  }
+  await waitFor(() => submitRequests.length === 1, "verified fork submission");
+  const posted = submitRequests.shift()!;
+  const body = JSON.parse(posted.body);
+  if (
+    body.m !== 12 ||
+    body.n !== 1 ||
+    body.achieved_rank !== 5 ||
+    body.fork?.parent_id !== 12 ||
+    body.fork?.prefix_steps !== 3 ||
+    JSON.stringify(body.cut_sequence) !== JSON.stringify(parentRecord.cut_sequence)
+  )
+    throw Error("fork post lost prefix evidence or continuation");
+  posted.resolve(submitResponse("personal_best"));
+  await waitFor(
+    () =>
+      document.querySelector(".victory-overlay")?.textContent?.includes("New personal best!") ===
+      true,
+    "fork submission result",
+  );
+  holdSubmissions = false;
+
+  // Deliver an old, deliberately unabortable response after the newer run.
+  navigate("/replay/12/1/Old?run=20");
+  const old = await request(20);
+  navigate("/replay/1/1/New?run=21");
+  const fresh = await request(21);
+  if (!old.signal?.aborted || document.querySelector(".replay-toolbar"))
+    throw Error("retired replay not canceled");
+  fresh.resolve(
+    Response.json({ ...singleton, id: 21, solver_name: "New", source: "player", prefix_steps: 0 }),
+  );
+  await step(0, 0);
+  old.resolve(Response.json({ ...replayRecord, id: 20 }));
+  await delay(150);
+  if (!title().includes("Solver: New") || counter() !== "00/00")
+    throw Error("late replay displaced newer run");
+
+  navigate("/replay/3/1/Fail?run=22");
+  (await request(22)).reject(new Error("Fixture replay connection failed"));
+  await waitFor(
+    () =>
+      !!button("Retry") &&
+      document.querySelector(".replay-page-error")?.textContent?.includes("connection failed") ===
+        true,
+    "replay network failure",
+  );
+  press("Retry");
+  (await request(22)).resolve(
+    Response.json({
+      id: 22,
+      m: 3,
+      n: 1,
+      rank: 2,
+      solver_name: "Fail",
+      cut_sequence: [{ t: "invalid", v: [[1, 0]] }],
+    }),
+  );
+  await waitFor(
+    () =>
+      document.querySelector(".replay-page-error")?.textContent?.includes("action evidence") ===
+      true,
+    "malformed replay error",
+  );
+  press("Retry");
+  (await request(22)).resolve(Response.json(null));
+  await waitFor(
+    () =>
+      document.querySelector(".replay-page-error")?.textContent?.includes("no longer available") ===
+      true,
+    "retired replay",
+  );
+  if (button("Retry")) throw Error("retired replay offered network retry");
+  press("Close");
+  await waitFor(() => currentPath === "/leaderboard/3/1", "direct replay close");
+
+  for (const url of [
+    "/replay/101/1/Invalid?run=12",
+    "/replay/1/1/Invalid?run=0",
+    "/replay/1/1/Invalid?run=1&run=2",
+    "/replay/1/1/Invalid?run=abc",
+  ]) {
+    navigate(url);
+    await waitFor(
+      () =>
+        document
+          .querySelector(".replay-page-error")
+          ?.textContent?.includes("no verified replay") === true,
+      "invalid replay link",
+    );
+  }
+  if (replayRequests.length) throw Error("invalid replay made a lookup");
+  store.dispatch(initializeGame({ m: 5, n: 5 }));
+  navigate("/");
+  await waitFor(
+    () => !!document.querySelector(".stage-shell canvas"),
+    "return from replay journeys",
+  );
+}
+
 async function play() {
   await signIn("player", "Fixture");
   // Reproduce retirement before the first render of a delayed position tween.
@@ -974,6 +1265,7 @@ async function play() {
   await checkRenderer();
   await checkGameplayHints();
   await checkSubmissionLifecycle();
+  await checkReplayJourneys();
   await delay(1100);
   assertDocumentFits();
   const canvas = document.querySelector(".stage-shell canvas")!;

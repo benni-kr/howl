@@ -2,7 +2,7 @@
 // serializer as the app, without a DOM, server or bundled copy of the fixtures.
 import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
-import { compactSequence, decompactSequence } from "../src/api/api";
+import { compactSequence, decodeReplayActions } from "../src/api/api";
 import { compileReplay } from "../src/utils/replay";
 import { getLowerBound } from "../src/utils/gridBoundLookup";
 
@@ -10,7 +10,7 @@ async function check() {
   let total = 0;
   for await (const line of createInterface({ input: process.stdin })) {
     const { m, n, moves, score, states, id } = JSON.parse(line);
-    const sequence = decompactSequence(moves);
+    const sequence = decodeReplayActions(moves, m, n);
     const frame = compileReplay({ m, n, sequence });
     const end = frame(sequence.length);
     assert.equal(end.maxRank, score, id);
