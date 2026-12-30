@@ -30,14 +30,14 @@ export const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
     if (!hasSeen && activeTooltip === null) {
       dispatch(requestShowTooltip(tutorialKey));
     }
-
-    // Cleanup if this tooltip unmounts while it is active
-    return () => {
-      if (activeTooltip === tutorialKey) {
-        dispatch(clearActiveTooltip(tutorialKey));
-      }
-    };
   }, [hasSeen, activeTooltip, tutorialKey, dispatch]);
+
+  // Release ownership only when this tooltip disappears, not on each update.
+  useEffect(() => {
+    return () => {
+      dispatch(clearActiveTooltip(tutorialKey));
+    };
+  }, [tutorialKey, dispatch]);
 
   const handleDismiss = () => {
     dispatch(markAsSeen(tutorialKey));
@@ -102,8 +102,7 @@ export const OnboardingTooltip: React.FC<OnboardingTooltipProps> = ({
         return {
           ...base,
           top: "100%",
-          left: "50%",
-          transform: "translateX(-50%)",
+          right: 0,
           marginTop: "12px",
         };
       case "left":

@@ -4,30 +4,7 @@ import submissionReducer from "./submissionSlice";
 import settingsSliceReducer from "./settingsSlice";
 import userPreferencesSliceReducer from "./userPreferencesSlice";
 
-const savedSettings = localStorage.getItem("howl_settings");
-const savedPrefs = localStorage.getItem("howl_user_prefs");
-const preloadedState: {
-  settings?: ReturnType<typeof settingsSliceReducer>;
-  userPreferences?: ReturnType<typeof userPreferencesSliceReducer>;
-} = {};
-if (savedSettings) {
-  try {
-    preloadedState.settings = JSON.parse(savedSettings);
-  } catch (e) {
-    console.error("Failed to parse settings from localStorage", e);
-  }
-}
-if (savedPrefs) {
-  try {
-    preloadedState.userPreferences = JSON.parse(savedPrefs);
-    // Reset activeTooltip on load so returning users don't get stuck with an active tooltip
-    if (preloadedState.userPreferences) {
-      preloadedState.userPreferences.activeTooltip = null;
-    }
-  } catch (e) {
-    console.error("Failed to parse user preferences from localStorage", e);
-  }
-}
+import { loadPreferences, writePreference } from "./preferencesStorage";
 
 export const store = configureStore({
   reducer: {
@@ -36,18 +13,24 @@ export const store = configureStore({
     settings: settingsSliceReducer,
     userPreferences: userPreferencesSliceReducer,
   },
-  preloadedState,
+  preloadedState: loadPreferences(),
 });
 
-let persistTimeout: ReturnType<typeof setTimeout> | null = null;
+// These small preferences change rarely. Persist them immediately, not on
+// game actions or tooltip ownership changes, so refresh cannot lose an update.
+let previous = store.getState();
 store.subscribe(() => {
-  if (persistTimeout) return;
-  persistTimeout = setTimeout(() => {
-    persistTimeout = null;
-    const state = store.getState();
-    localStorage.setItem("howl_settings", JSON.stringify(state.settings));
-    localStorage.setItem("howl_user_prefs", JSON.stringify(state.userPreferences));
-  }, 500);
+  const state = store.getState();
+  if (state.settings !== previous.settings) {
+    writePreference("howl_settings", JSON.stringify(state.settings));
+  }
+  if (state.userPreferences.tutorialsSeen !== previous.userPreferences.tutorialsSeen) {
+    writePreference(
+      "howl_user_prefs",
+      JSON.stringify({ tutorialsSeen: state.userPreferences.tutorialsSeen }),
+    );
+  }
+  previous = state;
 });
 
 export type RootState = ReturnType<typeof store.getState>;

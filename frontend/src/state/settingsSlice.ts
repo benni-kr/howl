@@ -116,7 +116,7 @@ export interface SettingsState {
   showGridLines: boolean;
 }
 
-const initialState: SettingsState = {
+export const defaultSettings: SettingsState = {
   mode: "dark",
   colorId: "purple",
   showGridIndices: false,
@@ -126,7 +126,7 @@ const initialState: SettingsState = {
 
 const settingsSlice = createSlice({
   name: "settings",
-  initialState,
+  initialState: defaultSettings,
   reducers: {
     setMode(state, action: PayloadAction<"light" | "dark">) {
       state.mode = action.payload;

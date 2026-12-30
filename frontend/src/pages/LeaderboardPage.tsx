@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from "../state/preferencesStorage";
 import React, { useState, useEffect, useCallback } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import MatrixView, { MatrixMode } from "../components/leaderboard-page/MatrixView";
@@ -11,7 +12,7 @@ import {
   TopSolverData,
   GridLeaderboardEntry,
 } from "../api/api";
-import { MAX_GRID_SIDE } from "../utils/gridBoundLookup";
+import { isGridSide } from "../utils/gridBoundLookup";
 import { OnboardingTooltip } from "../components/ui/OnboardingTooltip";
 
 // ─── Valid URL values ────────────────────────────────────────────────
@@ -102,12 +103,10 @@ const LeaderboardPage: React.FC = () => {
   const isDrillDown = !!(mParam && nParam);
   const drillM = Number(mParam);
   const drillN = Number(nParam);
-  const validGrid = [drillM, drillN].every(
-    (size) => Number.isInteger(size) && size >= 1 && size <= MAX_GRID_SIDE,
-  );
+  const validGrid = [drillM, drillN].every(isGridSide);
 
   const rawView = searchParams.get("view");
-  const storedView = localStorage.getItem("howl_leaderboard_view") as ViewTab | null;
+  const storedView = readPreference("howl_leaderboard_view") as ViewTab | null;
   const activeTab: ViewTab =
     rawView && VALID_VIEWS.includes(rawView as ViewTab)
       ? (rawView as ViewTab)
@@ -116,7 +115,7 @@ const LeaderboardPage: React.FC = () => {
         : "matrix";
 
   const rawMode = searchParams.get("mode");
-  const storedMode = localStorage.getItem("howl_matrix_mode") as MatrixMode | null;
+  const storedMode = readPreference("howl_matrix_mode") as MatrixMode | null;
   const matrixMode: MatrixMode =
     rawMode && VALID_MODES.includes(rawMode as MatrixMode)
       ? (rawMode as MatrixMode)
@@ -125,7 +124,7 @@ const LeaderboardPage: React.FC = () => {
         : "min_rank";
 
   const rawSolver = searchParams.get("solver");
-  const storedSolver = localStorage.getItem("howl_solver_filter") as SolverFilter | null;
+  const storedSolver = readPreference("howl_solver_filter") as SolverFilter | null;
   const solverFilter: SolverFilter =
     rawSolver && VALID_SOLVERS.includes(rawSolver as SolverFilter)
       ? (rawSolver as SolverFilter)
@@ -134,15 +133,15 @@ const LeaderboardPage: React.FC = () => {
         : "all";
 
   const squareOnlyRaw = searchParams.get("square");
-  const storedSquareOnly = localStorage.getItem("howl_square_only");
+  const storedSquareOnly = readPreference("howl_square_only");
   const squareOnly =
     squareOnlyRaw !== null ? squareOnlyRaw === "true" : storedSquareOnly === "true";
 
   useEffect(() => {
-    localStorage.setItem("howl_leaderboard_view", activeTab);
-    localStorage.setItem("howl_matrix_mode", matrixMode);
-    localStorage.setItem("howl_solver_filter", solverFilter);
-    localStorage.setItem("howl_square_only", String(squareOnly));
+    writePreference("howl_leaderboard_view", activeTab);
+    writePreference("howl_matrix_mode", matrixMode);
+    writePreference("howl_solver_filter", solverFilter);
+    writePreference("howl_square_only", String(squareOnly));
   }, [activeTab, matrixMode, solverFilter, squareOnly]);
 
   const [customFormula, setCustomFormula] = useState<string>("rank - m - n");
