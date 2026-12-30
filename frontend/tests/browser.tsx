@@ -23,12 +23,14 @@ import {
   type ShapeHint,
   type Vertex,
 } from "../src/state/gameSlice";
-import { type SettingsState, THEMES } from "../src/state/settingsSlice";
+import { type SettingsState, THEMES, setMode } from "../src/state/settingsSlice";
 import { buildGridGraph, executeCutLocal } from "../src/utils/graphUtils";
 import { store } from "../src/state/store";
-import { markAsSeen } from "../src/state/userPreferencesSlice";
+import { markAsSeen, resetTutorials } from "../src/state/userPreferencesSlice";
 import { prepareReplay, useReplayEngine } from "../src/hooks/useReplayEngine";
 import { signIn, useSession } from "../src/api/session";
+import IssuesPage from "../src/pages/IssuesPage";
+import type { Issue } from "../src/api/api";
 import LoginPage from "../src/pages/LoginPage";
 import GamePage from "../src/pages/GamePage";
 import LeaderboardPage from "../src/pages/LeaderboardPage";
@@ -111,16 +113,48 @@ const parentRecord = {
   cut_sequence: [...replayMoves.slice(0, replayFork.prefix_steps), ...replayFork.continuation],
 };
 
+const issueRequests: {
+  method: string;
+  body: string;
+  url: string;
+  resolve: (response: Response) => void;
+}[] = [];
+const issue: Issue = {
+  id: 8,
+  type: "Bug",
+  description: "Fixture issue",
+  influenced_runs: null,
+  status: "open",
+  created_by: "Fixture",
+  created_at: "2025-01-01T00:00:00Z",
+  last_changed_by: null,
+  updated_at: null,
+};
+
 window.fetch = async (input, init) => {
   const url = String(input);
-  if (url.endsWith("/auth/player")) {
+  if (url.endsWith("/auth/player") || url.endsWith("/auth/login")) {
     const { username } = JSON.parse(String(init?.body));
     if (username === "Unavailable") return new Response(null, { status: 503 });
     return Response.json({
       token: username + "-" + ++sessionNumber,
-      actor: { id: "player:" + username, role: "player", alias: username },
+      actor: {
+        id: "player:" + username,
+        role: url.endsWith("/auth/login") ? "admin" : "player",
+        alias: username,
+      },
       expires_at: 9999999999,
     });
+  }
+  if (url.includes("/issues/")) {
+    return new Promise((resolve) =>
+      issueRequests.push({
+        method: init?.method ?? "GET",
+        body: String(init?.body ?? ""),
+        url,
+        resolve,
+      }),
+    );
   }
   if (url.includes("/leaderboard/")) {
     return new Promise((resolve, reject) => leaderboardRequests.push({ url, resolve, reject }));
@@ -283,6 +317,7 @@ function FixtureApp() {
         <Route path="/leaderboard" element={<LeaderboardPage />} />
         <Route path="/leaderboard/:m/:n" element={<LeaderboardPage />} />
         <Route path="/replay/:m/:n/:solverName" element={<ReplayPage />} />
+        <Route path="/issues" element={<IssuesPage />} />
         <Route path="/renderer-probe" element={<RendererProbe />} />
       </Routes>
     </div>
@@ -1239,6 +1274,197 @@ async function checkReplayJourneys() {
   );
 }
 
+const button = (label: string, root: ParentNode = document) =>
+  Array.from(root.querySelectorAll<HTMLButtonElement>("button")).find(
+    (element) => element.textContent?.trim() === label,
+  )!;
+const enter = (input: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+  const prototype =
+    input instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+  Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+};
+const keyPress = (
+  key: string,
+  target: EventTarget = document.body,
+  options: KeyboardEventInit = {},
+) =>
+  target.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+      ...options,
+    }),
+  );
+
+async function checkGridAndPreferences() {
+  const previous = store.getState().game;
+  button("New Game").click();
+  await waitFor(() => !!document.querySelector('[aria-label="New Game Setup"]'), "grid setup");
+  const columns = document.querySelector<HTMLInputElement>('[aria-label="Columns (m)"]')!;
+  const start = button("Start Game");
+  for (const invalid of ["", "0", "-1", "1.5", "1e1", "101"]) {
+    enter(columns, invalid);
+    await waitFor(
+      () => start.disabled && columns.getAttribute("aria-invalid") === "true",
+      "invalid grid",
+    );
+    start.click();
+    if (store.getState().game !== previous) throw Error("invalid grid started");
+  }
+  enter(columns, "100");
+  await waitFor(() => !start.disabled, "upper grid limit");
+  enter(columns, "5");
+  await waitFor(() => columns.value === "5" && !start.disabled, "valid grid");
+  start.click();
+  await waitFor(() => !document.querySelector(".modal-overlay"), "grid dialog closed");
+  if (store.getState().game === previous || store.getState().game.gridSize.m !== 5)
+    throw Error("valid grid did not start");
+
+  const settings = store.getState().settings;
+  store.dispatch(setMode(settings.mode === "light" ? "dark" : "light"));
+  if (JSON.parse(localStorage.getItem("howl_settings")!).mode !== store.getState().settings.mode)
+    throw Error("settings not persisted");
+  store.dispatch(setMode(settings.mode));
+
+  store.dispatch(resetTutorials());
+  await waitFor(
+    () => store.getState().userPreferences.activeTooltip === "hasSeenZoomPan",
+    "reset onboarding",
+  );
+  navigate("/issues");
+  await waitFor(
+    () => currentPath === "/issues" && store.getState().userPreferences.activeTooltip === null,
+    "tooltip released on navigation",
+  );
+}
+
+async function checkIssues() {
+  const take = async (method: string) => {
+    await waitFor(
+      () => issueRequests.some((request) => request.method === method),
+      "issue " + method,
+    );
+    return issueRequests.splice(
+      issueRequests.findIndex((request) => request.method === method),
+      1,
+    )[0];
+  };
+  const modal = () => document.querySelector<HTMLElement>(".issue-modal")!;
+  const row = () => document.querySelector<HTMLElement>(".issues-table tbody tr")!;
+  const description = () => modal().querySelector<HTMLTextAreaElement>("textarea")!;
+  const fail = () => new Response(null, { status: 503 });
+
+  (await take("GET")).resolve(fail());
+  await waitFor(
+    () => !!button("Retry") && !document.querySelector(".empty-state"),
+    "issues list failure",
+  );
+  button("Retry").click();
+  (await take("GET")).resolve(Response.json([issue]));
+  await waitFor(
+    () => !!row() && store.getState().userPreferences.activeTooltip === "hasSeenFeatureRequest",
+    "issues list and tip",
+  );
+  assertDocumentFits();
+  const tip = button("Got it!").parentElement!.getBoundingClientRect();
+  if (tip.left < -1 || tip.right > innerWidth + 1) throw Error("issue tooltip overflows");
+  const list = document.querySelector<HTMLElement>(".issues-content")!;
+  if (list.scrollWidth > list.clientWidth && getComputedStyle(list).overflowX !== "auto")
+    throw Error("issue columns clipped");
+  button("Got it!").click();
+  await waitFor(() => store.getState().userPreferences.activeTooltip === null, "tip dismissed");
+  const persisted = JSON.parse(localStorage.getItem("howl_user_prefs")!);
+  if (!persisted.tutorialsSeen.hasSeenFeatureRequest || "activeTooltip" in persisted)
+    throw Error("tooltip persistence");
+  row().click();
+  await waitFor(() => !!modal(), "issue view");
+  if (modal().querySelector('[title="Edit Issue"], [title="Delete Issue"]'))
+    throw Error("player admin actions");
+  modal().querySelector<HTMLButtonElement>('[title="Close"]')!.click();
+  await waitFor(() => !modal(), "close issue");
+  button("Report Issue").click();
+  await waitFor(() => !!modal() && !!description(), "reopened create");
+  const bounds = modal().getBoundingClientRect();
+  if (bounds.left < 0 || bounds.right > innerWidth || bounds.top < 0 || bounds.bottom > innerHeight)
+    throw Error("issue form exceeds viewport");
+  enter(description(), "New report");
+  const submit = button("Submit Report", modal());
+  submit.click();
+  submit.click();
+  const post = await take("POST");
+  if (JSON.parse(post.body).description !== "New report" || issueRequests.length)
+    throw Error("duplicate or wrong report");
+  document.querySelector<HTMLElement>(".modal-backdrop")!.click();
+  await waitFor(
+    () => !!modal() && button("Saving...", modal()).disabled,
+    "pending report stays open",
+  );
+  post.resolve(fail());
+  await waitFor(() => !!modal().querySelector('[role="alert"]'), "report failure");
+  if (description().value !== "New report") throw Error("failed report lost draft");
+  button("Submit Report", modal()).click();
+  (await take("POST")).resolve(Response.json({ ...issue, id: 9, description: "New report" }));
+  await waitFor(
+    () => !modal() && document.querySelectorAll(".issues-table tbody tr").length === 2,
+    "report success",
+  );
+
+  await signIn("login", "Fixture admin", "synthetic");
+  (await take("GET")).resolve(Response.json([issue]));
+  await waitFor(() => !!row(), "admin issues list");
+  row().click();
+  await waitFor(() => !!modal()?.querySelector('[title="Edit Issue"]'), "admin issue edit");
+  modal().querySelector<HTMLButtonElement>('[title="Edit Issue"]')!.click();
+  await waitFor(() => !!description(), "edit form");
+  enter(description(), "Discard this draft");
+  button("Cancel", modal()).click();
+  await waitFor(() => !!modal().querySelector(".issue-view-body"), "cancel edit");
+  if (
+    !modal().textContent?.includes(issue.description) ||
+    modal().textContent?.includes("Discard this draft")
+  )
+    throw Error("cancel displayed unsaved changes");
+  modal().querySelector<HTMLButtonElement>('[title="Edit Issue"]')!.click();
+  await waitFor(() => !!description(), "edit again");
+  enter(description(), "Edited");
+  button("Save Changes", modal()).click();
+  const patch = await take("PATCH");
+  if (!patch.url.endsWith("/8") || JSON.parse(patch.body).description !== "Edited")
+    throw Error("wrong issue updated");
+  patch.resolve(Response.json({ ...issue, description: "Edited" }));
+  await waitFor(() => !modal(), "edit success");
+  row().click();
+  await waitFor(() => !!modal()?.querySelector('[title="Delete Issue"]'), "updated issue view");
+  if (!modal().textContent?.includes("Edited")) throw Error("updated issue missing");
+  modal().querySelector<HTMLButtonElement>('[title="Delete Issue"]')!.click();
+  await waitFor(() => !!button("Delete", modal()), "delete confirm");
+  button("Delete", modal()).click();
+  (await take("DELETE")).resolve(fail());
+  await waitFor(() => !!modal().querySelector('[role="alert"]'), "delete failure");
+  button("Delete", modal()).click();
+  (await take("DELETE")).resolve(new Response(null, { status: 204 }));
+  await waitFor(() => !modal() && !!document.querySelector(".empty-state"), "delete success");
+  await signIn("player", "Fixture");
+  (await take("GET")).resolve(Response.json([]));
+  navigate("/");
+  await waitFor(() => !!document.querySelector(".stage-shell canvas"), "return from issues");
+  await waitFor(
+    () => store.getState().userPreferences.activeTooltip === "hasSeenZoomPan",
+    "undismissed tooltip returns",
+  );
+  button("Got it!").click();
+  await waitFor(
+    () => store.getState().userPreferences.activeTooltip === null,
+    "zoom tooltip dismissed",
+  );
+  // The other tutorials are covered by prior gameplay journeys. Resetting them
+  // should not interfere with the remaining keyboard test.
+  store.dispatch(markAsSeen("hasSeenShiftClick"));
+}
+
 async function play() {
   await signIn("player", "Fixture");
   // Reproduce retirement before the first render of a delayed position tween.
@@ -1266,19 +1492,40 @@ async function play() {
   await checkGameplayHints();
   await checkSubmissionLifecycle();
   await checkReplayJourneys();
+  await checkGridAndPreferences();
+  await checkIssues();
   await delay(1100);
   assertDocumentFits();
   const canvas = document.querySelector(".stage-shell canvas")!;
   const rect = canvas.getBoundingClientRect();
   if (rect.width < 250 || rect.height < 250) throw Error("board dimensions");
   await selectCenterAndCut();
+  const pending = store.getState().game;
+  keyPress("z");
+  if (store.getState().game !== pending) throw Error("keyboard during animation");
   await waitFor(() => !actionButton("Undo").disabled, "cut");
   const size = () => store.getState().game.activeGraph?.vertices.length;
   if (size() !== 24) throw Error("cut count");
+  button("New Game").click();
+  await waitFor(() => !!document.querySelector(".modal-overlay"), "keyboard modal");
+  keyPress("z");
+  if (size() !== 24) throw Error("undo behind modal");
+  button("Cancel").click();
+  await waitFor(() => !document.querySelector(".modal-overlay"), "modal closed");
+  const input = document.createElement("input");
+  document.body.append(input);
+  input.focus();
+  keyPress("z", input);
+  input.remove();
+  if (size() !== 24) throw Error("undo while typing");
+  keyPress("z");
+  await waitFor(() => size() === 25 && !actionButton("Redo").disabled, "keyboard undo");
+  keyPress("Z", document.body, { ctrlKey: false, metaKey: true, shiftKey: true });
+  await waitFor(() => size() === 24, "keyboard redo");
   actionButton("Undo").click();
-  await waitFor(() => size() === 25 && !actionButton("Redo").disabled, "undo");
-  actionButton("Redo").click();
-  await waitFor(() => size() === 24, "redo");
+  await waitFor(() => size() === 25, "button undo");
+  keyPress("y");
+  await waitFor(() => size() === 24, "Ctrl+Y redo");
   await delay(1200);
 
   if (!result.dataset.status) report("PASS");

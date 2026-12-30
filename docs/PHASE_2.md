@@ -75,13 +75,25 @@ The [shared fork fixture](../fixtures/replay_fork.json) has a 12×1 run of rank 
 
 Only the currently retained verified runs can be opened or forked. The existing server requirement for a still-retained parent, matching prefix and different continuation is unchanged. A parent superseded while a fork is being played can still cause a submission to be rejected; no archival store or alternate validation path has been added. Physical-device checks remain part of the Phase 2 exit review.
 
+## Grid setup, preferences, onboarding and issue reporting
+
+The sixth topic retains the existing grid limit, player and admin roles, issue API, and scoring rules.
+
+- Custom grid dimensions must be whole decimal numbers from 1 to the shared catalog limit. Empty, fractional and out-of-range values are explained, not silently truncated or clamped on Start. The steppers remain within the limit. The new-game reducer and submission reset both reject invalid dimensions; leaderboard links use the same numeric range.
+- Browser storage is optional. Read only validated settings fields, fall back independently to the existing defaults, and retain only dismissed tutorial keys. Storage access and writes may fail without crashing sign-in, gameplay or the leaderboard. Persist settings and dismissals only when they change; tooltip ownership, session and board/score state remain transient.
+- Each mounted tutorial requests the single active slot; its unmount (rather than each state update) releases the slot. Dismissal is persistent and reset re-enables tutorials. The issue tip aligns with the right edge of its button so it stays visible at narrow widths.
+- Issue loading distinguishes failure from an empty list and supports retry. A dialog exists only for the selected issue or a new report; closing it has no delayed selection reset. Canceling an edit restores the saved values. A synchronous in-flight guard blocks duplicate writes and backdrop/cancel actions while saving. Failures keep the draft or confirmation open with an inline error. Successful writes update the current list from its latest state. A session change or navigation retires the old view; requests already sent can still complete on the server. No background queue, automatic retry or new authorization rule is introduced. On narrow screens the issue table scrolls horizontally and dialogs fit and scroll within the viewport.
+- Game-page Undo and Redo now implement the advertised shortcuts: Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, and Ctrl+Y (Cmd+Y also works). They use the same board-scoped actions and animation lock as the buttons, and never intercept typing, a modal, repeated/composing keys, or an unavailable action.
+
+The frontend unit tests exercise invalid dimensions and malformed/blocked preference storage. The isolated browser fixture exercises the actual grid form, mode persistence, tutorial reset and ownership across routes, list failure/retry, player versus admin controls, rapid close/reopen, report failure and duplicate prevention, edit/cancel, delete failure/retry, and keyboard focus and animation guards. The API responses are all synthetic; existing backend authorization and score verification remain authoritative. No production data was accessed or changed.
+
 ### Remaining work
 
 - [x] Correct responsive layout (UI-02) and SVG mask quoting (UI-03); hosted visual checks and physical-device observations verify the fixes.
 - [x] Verify hint availability and stale responses after a reset (UI-01); correct selection, bank switching and shortcut batches (UI-04).
 - [x] Exercise submission failure, retry, session expiry and completion preservation (UI-05); defer additional persistence unless requested.
 - [x] Exercise replay, fork, deep dive and invalid navigation paths (UI-06). Retain compiled replay and generated parity checks from Phase 1.
-- [ ] Review custom grid validation, settings, onboarding and issue reporting. Resolve the advertised but unimplemented Undo/Redo keyboard shortcuts (UX-03).
+- [x] Review custom grid validation, settings, onboarding and issue reporting. Implement and test Undo/Redo keyboard shortcuts (UX-03).
 - [ ] Simplify implementation boundaries as journey tests cover them. Keep one current verified format and remove transitional history tooling at cutover.
 - [ ] Complete physical-device review and Phase 2 exit checks.
 

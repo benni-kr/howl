@@ -147,6 +147,16 @@ The [live action format](../docs/SCORING_RULES.md#live-action-protocol-v2) store
 
 ---
 
+## Interface preferences and transient state
+
+[`preferencesStorage`](src/state/preferencesStorage.ts) is the local-storage boundary. It validates existing settings against the slice defaults and theme list, accepts only dismissed tutorial keys, and tolerates unavailable storage. The store writes settings and tutorial dismissals on change only; neither authentication, score submissions, boards nor the active tutorial are persisted. Leaderboard filters retain their existing string keys and validate their values on read.
+
+[`NewGameModal`](src/components/game-page/NewGameModal.tsx) validates whole decimal dimensions using the shared [grid bounds catalog](src/utils/gridBoundLookup.ts). The game and submission slices agree on the valid dimension range. Game keyboard shortcuts use the same board-scoped dispatch path as the Undo/Redo buttons.
+
+Issue dialogs are mounted per selection instead of retaining delayed state from a previous dialog. The list owns server-confirmed issues; the dialog owns the draft, confirmation, write lock and error. The backend still decides which actor may write or delete an issue. See [Phase 2 interface reliability](../docs/PHASE_2.md#grid-setup-preferences-onboarding-and-issue-reporting).
+
+---
+
 ## UI Component Architecture
 
 ### Decoupling React & WebGL

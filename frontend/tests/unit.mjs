@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import catalog from "../src/utils/gridBounds.json";
-import { boundGap, getLowerBound, MAX_GRID_SIDE } from "../src/utils/gridBoundLookup";
+import {
+  boundGap,
+  getLowerBound,
+  MAX_GRID_SIDE,
+  parseGridSide,
+} from "../src/utils/gridBoundLookup";
+import { defaultSettings } from "../src/state/settingsSlice";
+import {
+  loadPreferences,
+  readPreference,
+  writePreference,
+  removePreference,
+} from "../src/state/preferencesStorage";
 import examples from "../../fixtures/replays.json";
 import replayFork from "../../fixtures/replay_fork.json";
 import { signIn, signOut, cleanLink } from "../src/api/session";
@@ -36,6 +48,77 @@ import game, {
   undoCut,
   redoCut,
 } from "../src/state/gameSlice";
+
+test("grid dimensions must be whole decimal numbers inside the catalog", () => {
+  for (const value of ["", " ", "0", "-1", "1.5", "1e1", "101", "Infinity", "0x12", "2x"]) {
+    assert.equal(parseGridSide(value), null, value);
+  }
+  for (const size of [1, 5, MAX_GRID_SIDE]) assert.equal(parseGridSide(String(size)), size);
+  const state = game(undefined, initializeGame({ m: 3, n: 5 }));
+  for (const size of [0, -1, 1.5, 101, NaN, Infinity, "5"]) {
+    assert.equal(game(state, initializeGame({ m: size, n: 5 })), state);
+    assert.equal(game(state, initializeGame({ m: 5, n: size })), state);
+  }
+});
+
+test("stored preferences recover independently and tolerate unavailable storage", () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const values = new Map([
+    [
+      "howl_settings",
+      JSON.stringify({
+        mode: "light",
+        colorId: "unknown",
+        showGridIndices: true,
+        showGridLines: "false",
+      }),
+    ],
+    [
+      "howl_user_prefs",
+      JSON.stringify({
+        tutorialsSeen: { seen: true, unseen: false, malformed: "true" },
+        activeTooltip: "old",
+      }),
+    ],
+  ]);
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  try {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: storage });
+    assert.deepEqual(loadPreferences(), {
+      settings: { ...defaultSettings, mode: "light", showGridIndices: true },
+      userPreferences: { tutorialsSeen: { seen: true }, activeTooltip: null },
+    });
+    for (const invalid of ["{", "null", "[]", "false", "42"]) {
+      values.set("howl_settings", invalid);
+      values.set("howl_user_prefs", invalid);
+      assert.deepEqual(loadPreferences(), {
+        settings: defaultSettings,
+        userPreferences: { tutorialsSeen: {}, activeTooltip: null },
+      });
+    }
+    writePreference("filter", "human");
+    assert.equal(readPreference("filter"), "human");
+    removePreference("filter");
+    assert.equal(readPreference("filter"), null);
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new Error("storage blocked");
+      },
+    });
+    assert.equal(readPreference("filter"), null);
+    assert.doesNotThrow(() => writePreference("filter", "human"));
+    assert.doesNotThrow(() => removePreference("filter"));
+    assert.deepEqual(loadPreferences().settings, defaultSettings);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor);
+    else delete globalThis.localStorage;
+  }
+});
 
 for (const example of examples) {
   test(example.id, () => {
