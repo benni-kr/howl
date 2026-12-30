@@ -16,8 +16,9 @@
   background: var(--bg-card);
   padding: 32px;
   border-radius: 12px;
-  width: 100%;
-  max-width: 600px;
+  width: min(600px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
   border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
   box-shadow: 0 12px 48px rgba(0, 0, 0, 0.6);
   position: relative;
@@ -295,4 +296,23 @@
   background: rgba(239, 68, 68, 0.25);
   color: #fef2f2;
   border-color: rgba(239, 68, 68, 0.4);
+}
+
+@media (max-width: 600px) {
+  .modal-content.issue-modal {
+    padding: 20px;
+  }
+
+  .issue-view-header,
+  .form-row {
+    flex-wrap: wrap;
+  }
+
+  .modal-actions-top {
+    margin-left: 0;
+  }
+
+  .form-group.half {
+    min-width: 0;
+  }
 }

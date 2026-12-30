@@ -8,91 +8,64 @@ import { OnboardingTooltip } from "../components/ui/OnboardingTooltip";
 import "./IssuesPage.css";
 
 const IssuesPage: React.FC = () => {
+  const session = useSession();
+  if (session?.actor.role === "evaluator") return <p>Issues are unavailable to evaluators.</p>;
+  return <IssuesList key={session?.token} admin={session?.actor.role === "admin"} />;
+};
+
+function IssuesList({ admin }: { admin: boolean }) {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  // Modal State
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const role = useSession()?.actor.role;
+  const [revision, setRevision] = useState(0);
+  const [dialog, setDialog] = useState<{ issue: Issue | null } | null>(null);
 
   useEffect(() => {
-    if (role !== "evaluator") loadIssues();
-  }, [role]);
-  if (role === "evaluator") return <p>Issues are unavailable to evaluators.</p>;
+    let current = true;
+    fetchIssues()
+      .then((data) => {
+        if (current) setIssues(data);
+      })
+      .catch((err) => {
+        if (current) setError(err instanceof Error ? err.message : "Failed to load issues.");
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [revision]);
 
-  const loadIssues = async () => {
-    try {
-      setLoading(true);
-      const data = await fetchIssues();
-      setIssues(data);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load issues.");
-    } finally {
-      setLoading(false);
-    }
+  const retry = () => {
+    setLoading(true);
+    setError(null);
+    setRevision((value) => value + 1);
   };
 
   const handleModalSubmit = async (data: Partial<Issue>) => {
-    try {
-      setSubmitting(true);
-      if (selectedIssue) {
-        // Edit mode
-        const updatedIssue = await updateIssue(selectedIssue.id, {
-          ...data,
-        });
-        setIssues(issues.map((i) => (i.id === updatedIssue.id ? updatedIssue : i)));
-      } else {
-        // Create mode
-        const newIssue = await submitIssue(
-          data.type as string,
-          data.description as string,
-          data.influenced_runs as string | null,
-        );
-        setIssues([newIssue, ...issues]);
-      }
-      closeModal();
-    } catch (err) {
-      alert(
-        `Failed to ${selectedIssue ? "update" : "submit"} issue: ` +
-          (err instanceof Error ? err.message : String(err)),
+    if (dialog?.issue) {
+      const updated = await updateIssue(dialog.issue.id, data);
+      setIssues((previous) => previous.map((issue) => (issue.id === updated.id ? updated : issue)));
+    } else {
+      const created = await submitIssue(
+        data.type as string,
+        data.description as string,
+        data.influenced_runs as string | null,
       );
-    } finally {
-      setSubmitting(false);
+      setIssues((previous) => [created, ...previous]);
     }
+    setDialog(null);
   };
 
-  const handleDelete = async (issueId: number) => {
-    try {
-      setSubmitting(true);
-      await deleteIssue(issueId);
-      setIssues(issues.filter((i) => i.id !== issueId));
-      closeModal();
-    } catch (err) {
-      alert("Failed to delete issue: " + (err instanceof Error ? err.message : String(err)));
-    } finally {
-      setSubmitting(false);
-    }
+  const handleDelete = async (id: number) => {
+    await deleteIssue(id);
+    setIssues((previous) => previous.filter((issue) => issue.id !== id));
+    setDialog(null);
   };
 
-  const openCreateModal = () => {
-    setSelectedIssue(null);
-    setIsModalOpen(true);
-  };
-
-  const openEditModal = (issue: Issue) => {
-    setSelectedIssue(issue);
-    setIsModalOpen(true);
-  };
-
-  const closeModal = () => {
-    setIsModalOpen(false);
-    setTimeout(() => setSelectedIssue(null), 200); // Wait for transition
-  };
+  const openCreateModal = () => setDialog({ issue: null });
+  const openEditModal = (issue: Issue) => setDialog({ issue });
 
   const sortedIssues = [...issues].sort((a, b) => {
     const statusOrder: Record<string, number> = { open: 1, in_progress: 2, closed: 3 };
@@ -108,7 +81,7 @@ const IssuesPage: React.FC = () => {
     <div className="issues-page">
       <div className="issues-header">
         <div style={{ flex: 1 }}></div>
-        {(issues.length > 0 || loading) && (
+        {!loading && !error && issues.length > 0 && (
           <OnboardingTooltip
             tutorialKey="hasSeenFeatureRequest"
             position="bottom"
@@ -121,11 +94,16 @@ const IssuesPage: React.FC = () => {
         )}
       </div>
 
-      {error && <div className="error-message">{error}</div>}
-
       <div className="issues-content">
         {loading ? (
           <div className="loading">Loading issues...</div>
+        ) : error ? (
+          <div className="error-message" role="alert">
+            <p>{error}</p>
+            <button className="btn secondary" onClick={retry}>
+              Retry
+            </button>
+          </div>
         ) : issues.length === 0 ? (
           <EmptyState onReport={openCreateModal} />
         ) : (
@@ -133,16 +111,16 @@ const IssuesPage: React.FC = () => {
         )}
       </div>
 
-      <IssueModal
-        isOpen={isModalOpen}
-        onClose={closeModal}
-        onSubmit={handleModalSubmit}
-        onDelete={role === "admin" ? handleDelete : undefined}
-        initialData={selectedIssue}
-        submitting={submitting}
-      />
+      {dialog && (
+        <IssueModal
+          onClose={() => setDialog(null)}
+          onSubmit={handleModalSubmit}
+          onDelete={admin ? handleDelete : undefined}
+          initialData={dialog.issue}
+        />
+      )}
     </div>
   );
-};
+}
 
 export default IssuesPage;

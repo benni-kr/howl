@@ -1,4 +1,7 @@
 .issues-page {
+  grid-area: main;
+  width: 100%;
+  min-width: 0;
   padding: 32px;
   max-width: 1200px;
   margin: 0 auto;
@@ -15,7 +18,7 @@
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
-  overflow: hidden;
+  overflow-x: auto;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
 }
 

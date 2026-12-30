@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Issue } from "../../api/api";
 import "./IssueModal.css";
 // Need these for the tags in view mode
@@ -9,79 +9,91 @@ const ISSUE_TYPES = ["Bug", "Feature Request", "UI/UX Issue", "Math Logic Error"
 const ISSUE_STATUSES = ["open", "in_progress", "closed"];
 
 interface IssueModalProps {
-  isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: Partial<Issue>) => Promise<void>;
   onDelete?: (id: number) => Promise<void>;
   initialData?: Issue | null;
-  submitting: boolean;
 }
 
 export const IssueModal: React.FC<IssueModalProps> = ({
-  isOpen,
   onClose,
   onSubmit,
   onDelete,
   initialData,
-  submitting,
 }) => {
   const isExisting = !!initialData;
   const [isEditing, setIsEditing] = useState(!isExisting);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [type, setType] = useState(ISSUE_TYPES[0]);
-  const [description, setDescription] = useState("");
-  const [runs, setRuns] = useState("");
-  const [status, setStatus] = useState(ISSUE_STATUSES[0]);
+  const [type, setType] = useState(initialData?.type ?? ISSUE_TYPES[0]);
+  const [description, setDescription] = useState(initialData?.description ?? "");
+  const [runs, setRuns] = useState(initialData?.influenced_runs ?? "");
+  const [status, setStatus] = useState(initialData?.status ?? ISSUE_STATUSES[0]);
+  const [submitting, setSubmitting] = useState(false);
+  const pending = useRef(false);
 
-  React.useLayoutEffect(() => {
-    if (isOpen) {
-      if (initialData) {
-        setType(initialData.type);
-        setDescription(initialData.description);
-        setRuns(initialData.influenced_runs || "");
-        setStatus(initialData.status);
-        setIsEditing(false);
-      } else {
-        setType(ISSUE_TYPES[0]);
-        setDescription("");
-        setRuns("");
-        setStatus(ISSUE_STATUSES[0]);
-        setIsEditing(true);
-      }
-      setShowDeleteConfirm(false);
-      setError(null);
+  const close = () => {
+    if (!pending.current) onClose();
+  };
+
+  // The ref claims the action synchronously, including double clicks before
+  // React renders the disabled controls. Failures keep the form open.
+  const save = async (action: () => Promise<void>) => {
+    if (pending.current) return;
+    pending.current = true;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      pending.current = false;
+      setSubmitting(false);
     }
-  }, [isOpen, initialData]);
-
-  if (!isOpen) return null;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (pending.current) return;
     if (!description.trim()) {
       setError("Please provide a description for the issue.");
       return;
     }
-    setError(null);
-    await onSubmit({
-      type,
-      description,
-      influenced_runs: runs.trim() || null,
-      status: isExisting ? status : undefined,
-    });
+    await save(() =>
+      onSubmit({
+        type,
+        description,
+        influenced_runs: runs.trim() || null,
+        status: isExisting ? status : undefined,
+      }),
+    );
   };
 
   const handleDelete = async () => {
-    if (onDelete && initialData) {
-      await onDelete(initialData.id);
-    }
+    if (onDelete && initialData) await save(() => onDelete(initialData.id));
+  };
+
+  const cancelEdit = () => {
+    if (pending.current) return;
+    if (!initialData) return close();
+    setType(initialData.type);
+    setDescription(initialData.description);
+    setRuns(initialData.influenced_runs ?? "");
+    setStatus(initialData.status);
+    setError(null);
+    setIsEditing(false);
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={close}>
       <div
         className={`modal-content issue-modal ${showDeleteConfirm ? "delete-modal" : ""}`}
+        role="dialog"
+        aria-label={
+          showDeleteConfirm ? "Delete Issue" : isExisting ? "Issue Details" : "Report an Issue"
+        }
         onClick={(e) => e.stopPropagation()}
       >
         {showDeleteConfirm ? (
@@ -107,8 +119,20 @@ export const IssueModal: React.FC<IssueModalProps> = ({
             </div>
             <h2>Delete Issue</h2>
             <p>Are you sure you want to delete this issue? This action cannot be undone.</p>
+            {error && (
+              <p className="error-message" role="alert">
+                {error}
+              </p>
+            )}
             <div className="form-actions equal-buttons">
-              <button className="btn secondary" onClick={() => setShowDeleteConfirm(false)}>
+              <button
+                className="btn secondary"
+                disabled={submitting}
+                onClick={() => {
+                  setShowDeleteConfirm(false);
+                  setError(null);
+                }}
+              >
                 Cancel
               </button>
               <button
@@ -182,7 +206,7 @@ export const IssueModal: React.FC<IssueModalProps> = ({
                     </button>
                   </>
                 )}
-                <button className="icon-btn" onClick={onClose} title="Close">
+                <button className="icon-btn" onClick={close} title="Close">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     width="20"
@@ -267,7 +291,11 @@ export const IssueModal: React.FC<IssueModalProps> = ({
                 {isExisting && (
                   <div className="form-group half">
                     <label>Status</label>
-                    <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                    <select
+                      disabled={submitting}
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value)}
+                    >
                       {ISSUE_STATUSES.map((s) => (
                         <option key={s} value={s}>
                           {s.replace("_", " ")}
@@ -278,7 +306,11 @@ export const IssueModal: React.FC<IssueModalProps> = ({
                 )}
                 <div className={`form-group ${isExisting ? "half" : ""}`}>
                   <label>Issue Type</label>
-                  <select value={type} onChange={(e) => setType(e.target.value)}>
+                  <select
+                    disabled={submitting}
+                    value={type}
+                    onChange={(e) => setType(e.target.value)}
+                  >
                     {ISSUE_TYPES.map((t) => (
                       <option key={t} value={t}>
                         {t}
@@ -291,6 +323,7 @@ export const IssueModal: React.FC<IssueModalProps> = ({
               <div className="form-group">
                 <label>Description</label>
                 <textarea
+                  disabled={submitting}
                   placeholder="Describe the issue..."
                   value={description}
                   onChange={(e) => {
@@ -305,6 +338,7 @@ export const IssueModal: React.FC<IssueModalProps> = ({
                 <label>Influenced Runs (Optional)</label>
                 <input
                   type="text"
+                  disabled={submitting}
                   placeholder="e.g. 5x5 by Wolf, all even grids, etc."
                   value={runs}
                   onChange={(e) => setRuns(e.target.value)}
@@ -313,7 +347,7 @@ export const IssueModal: React.FC<IssueModalProps> = ({
               </div>
 
               {error && (
-                <div className="error-message" style={{ marginBottom: "16px" }}>
+                <div className="error-message" role="alert" style={{ marginBottom: "16px" }}>
                   {error}
                 </div>
               )}
@@ -322,10 +356,8 @@ export const IssueModal: React.FC<IssueModalProps> = ({
                 <button
                   type="button"
                   className="btn secondary"
-                  onClick={() => {
-                    if (isExisting) setIsEditing(false);
-                    else onClose();
-                  }}
+                  disabled={submitting}
+                  onClick={cancelEdit}
                 >
                   Cancel
                 </button>
