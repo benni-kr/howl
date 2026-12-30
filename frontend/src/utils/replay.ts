@@ -1,4 +1,4 @@
-import type { Graph, CutHistoryAction } from "../state/gameSlice";
+import type { Graph, CutHistoryAction, GameState } from "../state/gameSlice";
 import { buildGridGraph, executeCutLocal } from "./graphUtils";
 
 export type EliminationNode = {
@@ -42,11 +42,29 @@ export function compileReplay({
   };
   register(root);
   for (const [step, action] of sequence.entries()) {
+    if (
+      action.vertices.some(
+        ({ x, y }) =>
+          !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= m || y < 0 || y >= n,
+      )
+    )
+      throw new Error(`Invalid coordinates at step ${step + 1}`);
     const first = action.vertices[0];
     const index = first && live.get(first.x * n + first.y);
     if (index === undefined) throw new Error(`Missing live piece at step ${step + 1}`);
     const node = nodes[index];
     const { graph } = node;
+    if (action.type !== "cut") {
+      // The decoder checks evidence shape; a shortcut must still identify the
+      // precise displayed piece, rather than removing any piece containing its first cell.
+      const cells = new Set(action.vertices.map(({ x, y }) => x * n + y));
+      if (
+        cells.size !== action.vertices.length ||
+        cells.size !== graph.vertices.length ||
+        graph.vertices.some(({ x, y }) => !cells.has(x * n + y))
+      )
+        throw new Error(`Shortcut does not match a live piece at step ${step + 1}`);
+    }
     node.step = step;
     for (const { x, y } of graph.vertices) live.delete(x * n + y);
     if (action.type === "cut") {
@@ -97,5 +115,41 @@ export function compileReplay({
       cutsApplied: sequence.slice(0, step),
       treeRoot,
     };
+  };
+}
+
+/** Copy the exact verified root prefix into a playable game. History starts
+ * after the prefix; a fork cannot undo into its parent's evidence. */
+export function buildForkState(
+  parentId: number,
+  sequence: CutHistoryAction[],
+  step: number,
+  board: ReturnType<ReturnType<typeof compileReplay>>,
+): GameState | null {
+  if (
+    !Number.isInteger(step) ||
+    step <= 0 ||
+    step >= sequence.length ||
+    board.cutsApplied.length !== step
+  )
+    return null;
+  const first = sequence[step].vertices[0];
+  const graphs = [board.activeGraph, ...board.recentCutGraphs, ...board.bankedGraphs].filter(
+    (graph): graph is Graph => graph !== null,
+  );
+  const selected = graphs.find((graph) =>
+    graph.vertices.some(({ x, y }) => x === first.x && y === first.y),
+  );
+  if (!selected) return null;
+  return {
+    fork: { parent_id: parentId, prefix_steps: step },
+    activeGraph: selected,
+    bankedGraphs: graphs.filter((graph) => graph !== selected),
+    recentCutGraphs: [],
+    maxRank: board.maxRank,
+    gridSize: board.gridSize,
+    cutsApplied: board.cutsApplied,
+    history: [],
+    futureHistory: [],
   };
 }

@@ -983,6 +983,7 @@ const LeaderboardPage: React.FC = () => {
                               onClick={() =>
                                 navigate(
                                   `/replay/${drillM}/${drillN}/${encodeURIComponent(entry.solver_name)}?run=${entry.run_id}`,
+                                  { state: { replayBack: true } },
                                 )
                               }
                               className="hover-row"

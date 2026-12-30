@@ -1,80 +1,180 @@
 import React, { useEffect, useState } from "react";
 import "./ReplayPage.css";
-import { Link, useSearchParams, useParams, useNavigate } from "react-router-dom";
+import { Link, useSearchParams, useParams, useNavigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { fetchTopScore, type TopScoreResponse } from "../api/api";
-import { forkGame, GameState } from "../state/gameSlice";
+import { fetchReplay, decodeReplayActions, type TopScoreResponse } from "../api/api";
+import { forkGame } from "../state/gameSlice";
 import PixiVisualizer from "../components/game-page/PixiVisualizer";
 import { RootState } from "../state/store";
-import { useReplayEngine } from "../hooks/useReplayEngine";
-import { decompactSequence } from "../api/api";
+import { useReplayEngine, prepareReplay, type PlaybackContext } from "../hooks/useReplayEngine";
 import { selectActivePalette } from "../state/settingsSlice";
 import { DynamicEliminationTree } from "../components/replay-page/DynamicEliminationTree";
 import { OnboardingTooltip } from "../components/ui/OnboardingTooltip";
-
 import { ActionLog } from "../components/replay-page/ActionLog";
 import { useStageSize } from "../hooks/useStageSize";
-import { CutHistoryAction } from "../state/gameSlice";
+import { MAX_GRID_SIDE } from "../utils/gridBoundLookup";
+import { buildForkState } from "../utils/replay";
+
+function positiveInteger(value: string | null | undefined, maximum: number) {
+  if (!value || !/^[1-9]\d*$/.test(value)) return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number <= maximum ? number : null;
+}
 
 export default function ReplayPage() {
   const { m, n, solverName } = useParams();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
-  const runId = params.get("run");
-  const [record, setRecord] = useState<TopScoreResponse | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const mNum = positiveInteger(m, MAX_GRID_SIDE);
+  const nNum = positiveInteger(n, MAX_GRID_SIDE);
+  const runId =
+    params.getAll("run").length === 1 ? positiveInteger(params.get("run"), 2147483647) : null;
+  const close = () => {
+    if (location.state?.replayBack === true) navigate(-1);
+    else
+      navigate(mNum && nNum ? `/leaderboard/${mNum}/${nNum}` : "/leaderboard", { replace: true });
+  };
+
+  if (!mNum || !nNum || !solverName || !runId) {
+    return (
+      <ReplayError
+        message="This link has no verified replay. Open a run from the leaderboard."
+        onClose={close}
+      />
+    );
+  }
+
+  // A new run owns a new loader and viewer, so not even the first render
+  // after navigation can expose the previous run's fork or playback controls.
+  return (
+    <ReplayLoader
+      key={`${mNum}/${nNum}/${runId}`}
+      m={mNum}
+      n={nNum}
+      runId={runId}
+      onClose={close}
+    />
+  );
+}
+
+function ReplayError({
+  message,
+  onClose,
+  onRetry,
+}: {
+  message: string;
+  onClose: () => void;
+  onRetry?: () => void;
+}) {
+  return (
+    <div className="replay-page-error" role="alert">
+      <p>{message}</p>
+      <div className="replay-header-row">
+        {onRetry && (
+          <button className="btn primary" type="button" onClick={onRetry}>
+            Retry
+          </button>
+        )}
+        <button className="btn secondary" type="button" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type LoadState =
+  | { status: "loading" }
+  | { status: "error"; message: string; retry: boolean }
+  | { status: "ready"; record: TopScoreResponse; root: PlaybackContext };
+
+function ReplayLoader({
+  m,
+  n,
+  runId,
+  onClose,
+}: {
+  m: number;
+  n: number;
+  runId: number;
+  onClose: () => void;
+}) {
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [revision, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const record = await fetchReplay(m, n, runId, controller.signal);
+        if (controller.signal.aborted) return;
+        if (!record) {
+          setState({
+            status: "error",
+            message: "This replay is no longer available. Open a current run from the leaderboard.",
+            retry: false,
+          });
+          return;
+        }
+        const root = prepareReplay(
+          "Main Run",
+          record.m,
+          record.n,
+          record.cut_sequence,
+          record.rank,
+        );
+        setState({ status: "ready", record, root });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setState({
+          status: "error",
+          message: error instanceof Error ? error.message : "Could not load replay.",
+          retry: true,
+        });
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [m, n, runId, revision]);
+
+  if (state.status === "loading")
+    return <div className="replay-page-loading">Loading replay...</div>;
+  if (state.status === "error")
+    return (
+      <ReplayError
+        message={state.message}
+        onClose={onClose}
+        onRetry={
+          state.retry
+            ? () => {
+                setState({ status: "loading" });
+                retry((value) => value + 1);
+              }
+            : undefined
+        }
+      />
+    );
+  return <ReplayViewer record={state.record} root={state.root} onClose={onClose} />;
+}
+
+function ReplayViewer({
+  record,
+  root,
+  onClose,
+}: {
+  record: TopScoreResponse;
+  root: PlaybackContext;
+  onClose: () => void;
+}) {
+  const navigate = useNavigate();
   const dispatch = useDispatch();
   const settings = useSelector((state: RootState) => state.settings);
   const activePalette = selectActivePalette({ settings });
   const activeColor = "#" + activePalette.tileA.toString(16).padStart(6, "0");
-
   const { width, height, containerRef } = useStageSize(true);
-
-  const mNum = Number(m);
-  const nNum = Number(n);
-  const validBoard = [mNum, nNum].every((v) => Number.isInteger(v) && v >= 1 && v <= 100);
-
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [globalSequence, setGlobalSequence] = useState<CutHistoryAction[]>([]);
-  const [rank, setRank] = useState(0);
   const [isTreeModalOpen, setIsTreeModalOpen] = useState(false);
-  const [actualM, setActualM] = useState<number>(1);
-  const [actualN, setActualN] = useState<number>(1);
-
-  const engine = useReplayEngine(actualM, actualN, globalSequence);
-
-  useEffect(() => {
-    let active = true;
-    setError(null);
-    if (!validBoard || !solverName || !runId) {
-      setLoading(false);
-      setError("This link has no verified replay. Open a run from the leaderboard.");
-      return;
-    }
-    setLoading(true);
-    fetchTopScore(mNum, nNum, runId)
-      .then((data) => {
-        if (!active) return;
-        if (data && data.cut_sequence) {
-          setRecord(data);
-          setGlobalSequence(data.cut_sequence);
-          setRank(data.rank);
-          if (data.m) setActualM(data.m);
-          if (data.n) setActualN(data.n);
-        } else {
-          setError("Could not load replay data.");
-        }
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setError(err.message);
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [mNum, nNum, solverName, runId, validBoard]);
+  const [diveError, setDiveError] = useState<string | null>(null);
+  const engine = useReplayEngine(root);
 
   const handleDeepDiveRequest = (graphIndex: number) => {
     const { m, n, sequence } = engine.activeContext;
@@ -83,57 +183,33 @@ export default function ReplayPage() {
     const { activeGraph, recentCutGraphs } = engine.boardState;
     const target = graphIndex === 0 ? activeGraph : recentCutGraphs[graphIndex - 1];
     const first = pending.vertices[0];
-    if (!target?.vertices.some((v) => v.x === first.x && v.y === first.y)) return;
-    engine.diveIn("Saved cuts", m, n, decompactSequence(pending.proof), { ...target, baseRank: 0 });
+    if (!first || !target?.vertices.some((v) => v.x === first.x && v.y === first.y)) return;
+    try {
+      const proof = decodeReplayActions(pending.proof, m, n);
+      const context = prepareReplay("Saved cuts", m, n, proof, pending.optimal_rank, target);
+      setDiveError(null);
+      engine.diveIn(context);
+    } catch {
+      engine.pause();
+      setDiveError("The saved cuts could not be displayed.");
+    }
   };
 
-  const canFork =
-    record &&
-    engine.activeContext.id === "root" &&
-    engine.currentStep > 0 &&
-    engine.currentStep < globalSequence.length &&
-    !!engine.boardState.activeGraph;
+  const seek = (step: number) => {
+    setDiveError(null);
+    engine.setStep(step);
+  };
+
+  const forkedState =
+    engine.stack.length === 1
+      ? buildForkState(record.id, root.sequence, engine.currentStep, engine.boardState)
+      : null;
   const handleFork = () => {
-    if (!canFork) return;
-    // Combine all current open graphs
-    const allGraphs = [
-      ...(engine.boardState.activeGraph ? [engine.boardState.activeGraph] : []),
-      ...engine.boardState.recentCutGraphs,
-      ...engine.boardState.bankedGraphs,
-    ];
-
-    let selectedIndex = 0;
-    const pendingAction = engine.activeContext.sequence[engine.currentStep];
-    if (pendingAction && pendingAction.vertices && pendingAction.vertices.length > 0) {
-      const firstVertexKey = `${pendingAction.vertices[0].x},${pendingAction.vertices[0].y}`;
-      const foundIndex = allGraphs.findIndex((g) =>
-        g.vertices.some((v) => `${v.x},${v.y}` === firstVertexKey),
-      );
-      if (foundIndex !== -1) {
-        selectedIndex = foundIndex;
-      }
-    }
-
-    const newActive = allGraphs[selectedIndex] || null;
-    const newBanked = allGraphs.filter((_, i) => i !== selectedIndex);
-
-    const forkedState: GameState = {
-      fork: { parent_id: record.id, prefix_steps: engine.boardState.cutsApplied.length },
-      activeGraph: newActive,
-      bankedGraphs: newBanked,
-      recentCutGraphs: [], // Cleared to bypass the select screen
-      maxRank: engine.boardState.maxRank,
-      gridSize: engine.boardState.gridSize,
-      cutsApplied: engine.boardState.cutsApplied,
-      history: [],
-      futureHistory: [],
-    };
+    if (!forkedState) return;
+    engine.pause();
     dispatch(forkGame(forkedState));
     navigate("/");
   };
-
-  if (loading) return <div className="replay-page-loading">Loading replay...</div>;
-  if (error) return <div className="replay-page-error">Error: {error}</div>;
 
   const pendingAction = engine.activeContext.sequence[engine.currentStep];
   const overridePendingCutSet = pendingAction?.vertices || [];
@@ -151,25 +227,26 @@ export default function ReplayPage() {
         <div className="replay-header-top">
           <div>
             <h2 className="replay-title">
-              Replay: {mNum} &times; {nNum}
+              Replay: {record.m} &times; {record.n}
             </h2>
             <div className="muted">
-              Solver: <strong className="replay-title-highlight">{record?.solver_name}</strong>{" "}
-              &bull; Rank: <strong>{rank}</strong>
-              {record && record.prefix_steps > 0 && !record.parent_id && (
+              Solver: <strong className="replay-title-highlight">{record.solver_name}</strong>{" "}
+              &bull; Rank: <strong>{record.rank}</strong>
+              {record.prefix_steps > 0 && !record.parent_id && (
                 <>
                   {" "}
                   · Forked from {record.parent_alias} after {record.prefix_steps} steps
                 </>
               )}
-              {record?.parent_id && (
+              {record.parent_id && (
                 <>
                   {" "}
                   · Forked from{" "}
                   <Link
-                    to={`/replay/${actualM}/${actualN}/${encodeURIComponent(record.parent_alias ?? "parent")}?run=${record.parent_id}`}
+                    to={`/replay/${record.m}/${record.n}/${encodeURIComponent(record.parent_alias ?? "parent")}?run=${record.parent_id}`}
+                    state={{ replayBack: true }}
                   >
-                    {record.parent_alias}
+                    {record.parent_alias ?? "parent"}
                   </Link>{" "}
                   after {record.prefix_steps} steps
                 </>
@@ -181,21 +258,17 @@ export default function ReplayPage() {
               <button
                 className="btn primary"
                 onClick={handleFork}
-                disabled={!canFork}
+                disabled={!forkedState}
                 title={
-                  canFork
-                    ? "Continue as a research fork"
+                  forkedState
+                    ? "Continue with a different solution"
                     : "Choose an intermediate step of a verified replay"
                 }
               >
                 Fork Run
               </button>
             )}
-            <button
-              className="btn secondary replay-control-btn"
-              onClick={() => navigate(-1)}
-              title="Close"
-            >
+            <button className="btn secondary replay-control-btn" onClick={onClose} title="Close">
               <svg
                 width="20"
                 height="20"
@@ -216,28 +289,34 @@ export default function ReplayPage() {
         {/* Breadcrumbs */}
         {engine.stack.length > 0 && (
           <div className="replay-breadcrumbs">
-            {engine.stack.map((ctx, idx) => (
-              <React.Fragment key={ctx.id}>
+            {engine.stack.map(({ context }, idx) => (
+              <React.Fragment key={idx}>
                 {idx > 0 && <span className="replay-breadcrumb-separator">/</span>}
-                <span
-                  onClick={() => idx < engine.stack.length - 1 && engine.diveOut(idx)}
-                  style={{
-                    cursor: idx < engine.stack.length - 1 ? "pointer" : "default",
-                    color:
-                      idx === engine.stack.length - 1
-                        ? "var(--text-main)"
-                        : "var(--text-highlight)",
-                    fontWeight: idx === engine.stack.length - 1 ? "bold" : "normal",
-                    textDecoration: idx < engine.stack.length - 1 ? "underline" : "none",
-                  }}
-                >
-                  {ctx.title}
-                </span>
+                {idx < engine.stack.length - 1 ? (
+                  <button
+                    className="replay-breadcrumb-link"
+                    type="button"
+                    onClick={() => {
+                      setDiveError(null);
+                      engine.diveOut(idx);
+                    }}
+                  >
+                    {context.title}
+                  </button>
+                ) : (
+                  <strong>{context.title}</strong>
+                )}
               </React.Fragment>
             ))}
           </div>
         )}
       </div>
+
+      {diveError && (
+        <p className="replay-page-error" role="alert">
+          {diveError}
+        </p>
+      )}
 
       {/* 3-Pane Layout */}
       <div className="replay-container">
@@ -279,6 +358,7 @@ export default function ReplayPage() {
         <div className="replay-side-pane">
           {/* Pane 2: Action Log */}
           <ActionLog
+            key={engine.stack.length}
             sequence={engine.activeContext.sequence}
             currentStep={engine.currentStep}
             activeColor={activeColor}
@@ -326,7 +406,7 @@ export default function ReplayPage() {
         <div className="replay-controls">
           <button
             className="btn secondary replay-control-btn"
-            onClick={() => engine.setStep(engine.currentStep - 1)}
+            onClick={() => seek(engine.currentStep - 1)}
             disabled={engine.currentStep === 0}
             title="Previous Step"
           >
@@ -344,6 +424,7 @@ export default function ReplayPage() {
           <button
             className="btn primary replay-play-btn"
             onClick={engine.isPlaying ? engine.pause : engine.play}
+            disabled={engine.currentStep === engine.totalSteps}
             title={engine.isPlaying ? "Pause" : "Play"}
           >
             {engine.isPlaying ? (
@@ -371,7 +452,7 @@ export default function ReplayPage() {
           </button>
           <button
             className="btn secondary replay-control-btn"
-            onClick={() => engine.setStep(engine.currentStep + 1)}
+            onClick={() => seek(engine.currentStep + 1)}
             disabled={engine.currentStep === engine.totalSteps}
             title="Next Step"
           >
@@ -398,7 +479,7 @@ export default function ReplayPage() {
             min={0}
             max={engine.totalSteps}
             value={engine.currentStep}
-            onChange={(e) => engine.setStep(parseInt(e.target.value, 10))}
+            onChange={(e) => seek(parseInt(e.target.value, 10))}
             style={{ flex: 1, cursor: "pointer", accentColor: activeColor }}
           />
         </div>

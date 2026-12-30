@@ -110,7 +110,7 @@ export const ActionLog: React.FC<ActionLogProps> = ({ sequence, currentStep, act
               }}
             >
               {action.type === "vaporize"
-                ? `Optimal Rank: ${action.optimal_rank}`
+                ? `Saved Rank: ${action.optimal_rank}`
                 : action.type === "ignore"
                   ? `Duplicate shape trimmed`
                   : action.type === "subgraph"
