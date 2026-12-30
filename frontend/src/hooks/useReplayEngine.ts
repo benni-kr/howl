@@ -3,142 +3,109 @@ import type { Graph, CutHistoryAction } from "../state/gameSlice";
 import { compileReplay } from "../utils/replay";
 
 export type PlaybackContext = {
-  id: string;
   title: string;
   m: number;
   n: number;
   sequence: CutHistoryAction[];
-  savedStep: number;
-  initialGraph?: Graph;
+  frame: ReturnType<typeof compileReplay>;
 };
 
-/**
- * Strips 1x1 ghost operations (vaporize or duplicate actions on single vertices).
- * In HOWL, single vertices (1x1) have intrinsic rank 1 and require 0 cuts.
- * They are automatically auto-solved by the engine, so explicit 1x1 vaporize/ignore
- * steps are redundant and produce no visual change on the canvas.
- */
-export const sanitizeCutSequence = (sequence: CutHistoryAction[]): CutHistoryAction[] => {
-  if (!sequence || !Array.isArray(sequence)) return [];
-  return sequence.filter((action) => {
-    if (!action) return false;
-    if (
-      (action.type === "vaporize" || action.type === "ignore") &&
-      action.vertices &&
-      action.vertices.length <= 1
-    ) {
-      return false;
-    }
-    return true;
+/** Compile once, and refuse to show a completed replay whose display disagrees
+ * with the saved score. Mathematical proof verification remains server-side. */
+export function prepareReplay(
+  title: string,
+  m: number,
+  n: number,
+  sequence: CutHistoryAction[],
+  expectedRank: number,
+  initialGraph?: Graph,
+): PlaybackContext {
+  const frame = compileReplay({ m, n, sequence, initialGraph });
+  const end = frame(sequence.length);
+  if (end.activeGraph || end.recentCutGraphs.length || end.maxRank !== expectedRank)
+    throw new Error("Replay does not finish at its saved rank.");
+  return { title, m, n, sequence, frame };
+}
+
+type Entry = { context: PlaybackContext; step: number };
+type Playback = { stack: Entry[]; playing: boolean; speed: number };
+
+/** The root is fixed for this mounted replay viewer. A new run mounts a new viewer. */
+export function useReplayEngine(root: PlaybackContext) {
+  const [playback, setPlayback] = useState<Playback>({
+    stack: [{ context: root, step: 0 }],
+    playing: false,
+    speed: 1000,
   });
-};
-
-export const useReplayEngine = (
-  initialM: number,
-  initialN: number,
-  globalSequence: CutHistoryAction[],
-) => {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentStep, setCurrentStep] = useState(0);
-  const [playbackSpeed, setPlaybackSpeed] = useState(1000);
-
-  const cleanGlobalSequence = useMemo(() => sanitizeCutSequence(globalSequence), [globalSequence]);
-
-  // The playback stack starts with the Main Run
-  const [stack, setStack] = useState<PlaybackContext[]>([]);
-
-  // A parent link can change the run without unmounting the replay route.
-  useEffect(() => {
-    setCurrentStep(0);
-    setIsPlaying(false);
-    setStack([
-      {
-        id: "root",
-        title: "Main Run",
-        m: initialM,
-        n: initialN,
-        sequence: cleanGlobalSequence,
-        savedStep: 0,
-      },
-    ]);
-  }, [initialM, initialN, cleanGlobalSequence]);
-
-  const activeContext = useMemo(() => {
-    if (stack.length > 0) return stack[stack.length - 1];
-    return {
-      id: "root",
-      title: "Main Run",
-      m: initialM,
-      n: initialN,
-      sequence: cleanGlobalSequence,
-      savedStep: 0,
-    };
-  }, [stack, initialM, initialN, cleanGlobalSequence]);
-
+  const { stack, playing: isPlaying, speed: playbackSpeed } = playback;
+  const entry = stack[stack.length - 1];
+  const { context: activeContext, step: currentStep } = entry;
   const totalSteps = activeContext.sequence.length;
 
+  // A single scheduled tick belongs to the exact playback state. It cannot
+  // advance a replacement context, a scrubbed step, or a paused replay.
   useEffect(() => {
-    let interval: ReturnType<typeof setInterval>;
-    if (isPlaying && currentStep < totalSteps) {
-      interval = setInterval(() => {
-        setCurrentStep((prev) => prev + 1);
-      }, playbackSpeed);
-    } else if (currentStep >= totalSteps) {
-      setIsPlaying(false);
-    }
-    return () => clearInterval(interval);
-  }, [isPlaying, currentStep, totalSteps, playbackSpeed]);
+    if (!isPlaying || currentStep >= totalSteps) return;
+    const timer = setTimeout(() => {
+      setPlayback((previous) => {
+        if (previous !== playback) return previous;
+        const step = currentStep + 1;
+        return {
+          ...previous,
+          stack: [...stack.slice(0, -1), { context: activeContext, step }],
+          playing: step < totalSteps,
+        };
+      });
+    }, playbackSpeed);
+    return () => clearTimeout(timer);
+  }, [playback, stack, activeContext, currentStep, totalSteps, isPlaying, playbackSpeed]);
 
-  const frame = useMemo(() => compileReplay(activeContext), [activeContext]);
-  const boardState = useMemo(() => frame(currentStep), [frame, currentStep]);
+  const boardState = useMemo(() => activeContext.frame(currentStep), [activeContext, currentStep]);
 
-  const play = useCallback(() => setIsPlaying(true), []);
-  const pause = useCallback(() => setIsPlaying(false), []);
   const setStep = useCallback(
     (step: number) => {
-      setCurrentStep(Math.max(0, Math.min(step, totalSteps)));
-      setIsPlaying(false);
-    },
-    [totalSteps],
-  );
-
-  const diveIn = useCallback(
-    (title: string, m: number, n: number, sequence: CutHistoryAction[], initialGraph?: Graph) => {
-      setIsPlaying(false);
-      setStack((prev) => {
-        const updatedPrev = [...prev];
-        if (updatedPrev.length > 0) {
-          updatedPrev[updatedPrev.length - 1] = {
-            ...updatedPrev[updatedPrev.length - 1],
-            savedStep: currentStep,
-          };
-        }
-        return [
-          ...updatedPrev,
-          {
-            id: `dive_${Date.now()}`,
-            title,
-            m,
-            n,
-            sequence: sanitizeCutSequence(sequence),
-            savedStep: 0,
-            initialGraph,
-          },
-        ];
+      if (!Number.isInteger(step)) return;
+      setPlayback((previous) => {
+        if (previous.stack[previous.stack.length - 1] !== entry) return previous;
+        return {
+          ...previous,
+          stack: [
+            ...previous.stack.slice(0, -1),
+            { context: activeContext, step: Math.max(0, Math.min(step, totalSteps)) },
+          ],
+          playing: false,
+        };
       });
-      setCurrentStep(0);
     },
-    [currentStep],
+    [entry, activeContext, totalSteps],
   );
 
-  const diveOut = useCallback((targetIndex: number) => {
-    setIsPlaying(false);
-    setStack((prev) => {
-      const sliced = prev.slice(0, targetIndex + 1);
-      setCurrentStep(sliced[sliced.length - 1].savedStep);
-      return sliced;
-    });
-  }, []);
+  const setPlaybackSpeed = (speed: number) => {
+    if (Number.isFinite(speed) && speed > 0) setPlayback((previous) => ({ ...previous, speed }));
+  };
+  const play = () =>
+    setPlayback((previous) =>
+      previous.stack[previous.stack.length - 1] === entry && currentStep < totalSteps
+        ? { ...previous, playing: true }
+        : previous,
+    );
+  const pause = () => setPlayback((previous) => ({ ...previous, playing: false }));
+
+  const diveIn = (context: PlaybackContext) =>
+    setPlayback((previous) =>
+      previous.stack[previous.stack.length - 1] === entry
+        ? { ...previous, stack: [...previous.stack, { context, step: 0 }], playing: false }
+        : previous,
+    );
+  const diveOut = (index: number) =>
+    setPlayback((previous) =>
+      previous.stack[previous.stack.length - 1] === entry &&
+      Number.isInteger(index) &&
+      index >= 0 &&
+      index < previous.stack.length - 1
+        ? { ...previous, stack: previous.stack.slice(0, index + 1), playing: false }
+        : previous,
+    );
 
   return {
     boardState,
@@ -155,4 +122,4 @@ export const useReplayEngine = (
     stack,
     activeContext,
   };
-};
+}

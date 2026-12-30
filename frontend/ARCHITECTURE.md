@@ -113,14 +113,15 @@ This component acts as a bridge between the React/Redux world and the WebGL canv
 
 ## The Replay Engine UI
 
-HOWL features a dedicated Replay system to view community solutions.
+A replay URL identifies a current verified run by its numeric ID and grid dimensions. The keyed loader validates the response identity, decodes the current compact action protocol, and prepares one compiled root before mounting the viewer. Transposed links use the returned canonical dimensions and their matching coordinates. Missing IDs and retired runs are not redirected to another solution; transport failures can be retried.
 
-- **`ReplayPage.tsx`**: Uses a custom `useReplayEngine` hook to step through the decompressed action history block by block.
-- **VCR Controls**: Allows users to step forward, backward, play/pause, or skip to the end of a replay.
-- **Seeking** uses the [compiled replay](src/utils/replay.ts). Each piece records its consumption step and children once. Seeking visits visible nodes and shares immutable geometry. [Generated games](../docs/INTEGRITY.md) compare every frame with an independent component calculation.
-- **Ghost Operation Sanitization (`sanitizeCutSequence`)**: Automatically filters loaded sequences (root and dive-in sub-sequences) to strip redundant $1 \times 1$ actions (`type in ("vaporize", "ignore")` where `vertices.length <= 1`). Because single vertices have intrinsic rank 1 and are visually pruned upon creation, this ensures that scrubbing and action logs only display meaningful operations on the canvas.
+- **Playback**: [`useReplayEngine`](src/hooks/useReplayEngine.ts) keeps context entries and their step positions together with play state and speed. Each tick belongs to the exact state that scheduled it. Seeking, pausing, loading another run, entering a saved proof or returning to its parent retires the old tick.
+- **Seeking** uses the [compiled replay](src/utils/replay.ts). Each piece records its consumption step and children once. Seeking visits visible nodes and shares immutable geometry. [Generated games](../docs/INTEGRITY.md) compare every frame with an independent component calculation. Before opening the viewer, the final frame must be complete and match the saved rank. The server remains the mathematical authority.
+- **Deep dives** prepare the clicked pending vaporization's plain-cut proof in the target piece's original board coordinates, with inherited rank reset to zero. Returning restores the exact parent step. Forking is unavailable inside a saved proof.
 - **Elimination tree** shows the actions visible at this step. The [tree component](src/components/replay-page/DynamicEliminationTree.tsx) groups terminal leaves.
-- **Forking** starts at an intermediate step of a verified main run. Embedded proofs open in a separate context where forking is disabled.
+- **Forking** uses the same current root frame to derive an immutable verified prefix, inherited ranks and remaining pieces. History begins after that prefix, and the next pending action's piece becomes active. No runtime singleton-marker sanitization changes step indexes. The historical regression fixture is handled only in tests.
+
+See the [Phase 2 replay reliability notes](../docs/PHASE_2.md#replay-fork-and-deep-dive-reliability).
 
 ---
 

@@ -83,7 +83,9 @@ def main():
             try:
                 page.goto("https://howl.test/")
                 result = page.locator("output[data-status]")
-                result.wait_for(timeout=45000)
+                # The full synthetic journey includes real playback and cut
+                # animation timers. Individual fixture waits remain bounded.
+                result.wait_for(timeout=60000)
                 print(name, result.inner_text())
                 assert result.get_attribute("data-status") == "PASS", (result.inner_text(), errors)
                 canvas = page.locator(".stage-shell canvas")

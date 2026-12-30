@@ -3,6 +3,7 @@ import test from "node:test";
 import catalog from "../src/utils/gridBounds.json";
 import { boundGap, getLowerBound, MAX_GRID_SIDE } from "../src/utils/gridBoundLookup";
 import examples from "../../fixtures/replays.json";
+import replayFork from "../../fixtures/replay_fork.json";
 import { signIn, signOut, cleanLink } from "../src/api/session";
 import {
   shapeHint,
@@ -12,10 +13,12 @@ import {
   submitScore,
   submitIssue,
   fetchTopSolvers,
+  fetchReplay,
+  decodeReplayActions,
 } from "../src/api/api";
-import { sanitizeCutSequence } from "../src/hooks/useReplayEngine";
+import { prepareReplay } from "../src/hooks/useReplayEngine";
 import { executeCutLocal, buildGridGraph } from "../src/utils/graphUtils";
-import { compileReplay } from "../src/utils/replay";
+import { compileReplay, buildForkState } from "../src/utils/replay";
 import { findImage, isSubgraphOf } from "../src/utils/subgraphUtils";
 import { planShortcuts } from "../src/utils/shortcutPlan";
 import game, {
@@ -37,7 +40,12 @@ import game, {
 for (const example of examples) {
   test(example.id, () => {
     const [m, n] = example.grid;
-    const moves = sanitizeCutSequence(decompactSequence(example.moves));
+    // Historical fixture only: these redundant singleton markers are not
+    // valid current replay actions. The live decoder does not strip indexes.
+    const moves = decompactSequence(example.moves).filter(
+      (action) =>
+        !((action.type === "vaporize" || action.type === "ignore") && action.vertices.length <= 1),
+    );
     let live = [buildGridGraph(m, n)];
     let score = 0;
     const states = [];
@@ -523,4 +531,116 @@ test("Top Solvers combines solver and square filters", async (t) => {
     "/api/leaderboard/top_solvers?solver_type=ai&square_only=true",
     "/api/leaderboard/top_solvers?solver_type=humans",
   ]);
+});
+
+test("public replay decoder rejects missing evidence, unknown operations and invalid coordinates", () => {
+  for (const actions of [
+    null,
+    {},
+    [null],
+    [{ t: "unknown", v: [[0, 0]] }],
+    [{ t: "c", v: [] }],
+    [{ t: "c", v: [[0, 1]] }],
+    [
+      {
+        t: "v",
+        v: [
+          [0, 0],
+          [1, 0],
+        ],
+        r: 2,
+      },
+    ],
+    [
+      {
+        t: "v",
+        v: [
+          [0, 0],
+          [1, 0],
+        ],
+        r: 2,
+        proof: [{ t: "v", v: [[1, 0]] }],
+      },
+    ],
+    [
+      {
+        t: "i",
+        v: [
+          [0, 0],
+          [1, 0],
+        ],
+        image: [[2, 0]],
+      },
+    ],
+    [{ type: "cut", vertices: [{ x: 0, y: 0 }] }],
+    [{ t: "c", v: [[1, 0]], type: "ignore", vertices: [{ x: 0, y: 0 }] }],
+  ])
+    assert.throws(() => decodeReplayActions(actions, 3, 1), /action evidence/);
+  const sequence = decodeReplayActions([{ t: "c", v: [[1, 0]] }], 3, 1);
+  assert.throws(() => prepareReplay("Bad rank", 3, 1, sequence, 3), /saved rank/);
+  assert.throws(() => prepareReplay("Incomplete", 3, 1, [], 2), /saved rank/);
+  const incompleteTarget = decodeReplayActions(
+    [
+      {
+        t: "v",
+        v: [
+          [0, 0],
+          [1, 0],
+        ],
+        r: 2,
+        proof: [{ t: "c", v: [[1, 0]] }],
+      },
+    ],
+    3,
+    1,
+  );
+  assert.throws(() => prepareReplay("Bad target", 3, 1, incompleteTarget, 2), /live piece/);
+  assert.equal(prepareReplay("Singleton", 1, 1, [], 1).frame(0).maxRank, 1);
+});
+
+test("replay lookup requires the exact ID and dimensions, including transposed links", async (t) => {
+  const record = {
+    id: 8,
+    m: 3,
+    n: 1,
+    rank: 2,
+    solver_name: "Player",
+    cut_sequence: [{ t: "c", v: [[1, 0]] }],
+  };
+  let reply = Response.json(record);
+  const mock = t.mock.method(globalThis, "fetch", async () => reply);
+  const replay = await fetchReplay(1, 3, 8);
+  assert.equal(replay.m, 3);
+  assert.equal(replay.n, 1);
+  assert.equal(mock.mock.calls[0].arguments[0], "/api/solution/1/3?run_id=8");
+  assert.deepEqual(compactSequence(replay.cut_sequence), record.cut_sequence);
+  reply = Response.json({ ...record, id: 9 });
+  await assert.rejects(() => fetchReplay(1, 3, 8), /does not match/);
+  reply = Response.json({ ...record, m: 1, n: 4 });
+  await assert.rejects(() => fetchReplay(1, 3, 8), /does not match/);
+  reply = Response.json({ ...record, parent_alias: { unknown: true } });
+  await assert.rejects(() => fetchReplay(1, 3, 8), /parent information/);
+  reply = Response.json(null);
+  assert.equal(await fetchReplay(1, 3, 8), null);
+  reply = new Response(null, { status: 503 });
+  await assert.rejects(() => fetchReplay(1, 3, 8), /503/);
+});
+
+test("fork keeps exact prefix, banks the other live pieces and cannot undo the parent", () => {
+  const { moves, m, n, rank } = replayFork;
+  const sequence = decodeReplayActions(moves, m, n);
+  const root = prepareReplay("Main", m, n, sequence, rank);
+  assert.equal(buildForkState(12, sequence, 0, root.frame(0)), null);
+  assert.equal(buildForkState(12, sequence, 4, root.frame(4)), null);
+  assert.equal(buildForkState(12, sequence, 2, root.frame(1)), null);
+  const split = buildForkState(12, sequence, 1, root.frame(1));
+  assert.equal(split.activeGraph.vertices[0].x, 0);
+  assert.equal(split.bankedGraphs.length, 2);
+  const fork = buildForkState(12, sequence, 3, root.frame(3));
+  assert.deepEqual(fork.fork, { parent_id: 12, prefix_steps: 3 });
+  assert.equal(fork.activeGraph.baseRank, 2);
+  assert.equal(fork.maxRank, 4);
+  assert.equal(fork.bankedGraphs.length, 0);
+  assert.deepEqual(compactSequence(fork.cutsApplied), moves.slice(0, 3));
+  assert.equal(game(fork, undoCut()), fork);
 });
