@@ -155,20 +155,66 @@ const GamePage: React.FC = () => {
   );
 
   // A UI action planned against a superseded board must not touch the new one.
-  const applyBoardAction = (
-    action: ReturnType<
-      | typeof confirmGraphSelection
-      | typeof switchActiveGraph
-      | typeof undoCut
-      | typeof redoCut
-      | typeof autoSolveMultipleGraphs
-      | typeof ignoreMultipleGraphs
-    >,
-  ) => {
-    if (isExecuting || store.getState().game !== board) return;
-    dispatch(action);
-    setResetToken((value) => value + 1);
-  };
+  const applyBoardAction = useCallback(
+    (
+      action: ReturnType<
+        | typeof confirmGraphSelection
+        | typeof switchActiveGraph
+        | typeof undoCut
+        | typeof redoCut
+        | typeof autoSolveMultipleGraphs
+        | typeof ignoreMultipleGraphs
+      >,
+    ) => {
+      if (isExecuting || store.getState().game !== board) return;
+      dispatch(action);
+      setResetToken((value) => value + 1);
+    },
+    [board, dispatch, isExecuting, setResetToken],
+  );
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        (!event.ctrlKey && !event.metaKey) ||
+        event.altKey ||
+        isExecuting ||
+        isNewGameModalOpen ||
+        (visibleVictory === board && completed) ||
+        store.getState().game !== board ||
+        document.querySelector(".modal-overlay, .victory-overlay") ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable || event.target.closest("input, textarea, select")))
+      )
+        return;
+
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey && history.length > 0) {
+        event.preventDefault();
+        applyBoardAction(undoCut());
+      } else if (
+        ((key === "y" && !event.shiftKey) || (key === "z" && event.shiftKey)) &&
+        futureHistory.length > 0
+      ) {
+        event.preventDefault();
+        applyBoardAction(redoCut());
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    applyBoardAction,
+    board,
+    completed,
+    futureHistory.length,
+    history.length,
+    isExecuting,
+    isNewGameModalOpen,
+    visibleVictory,
+  ]);
 
   const handleConfirmSelection = () => {
     if (selectedGraphIndex !== null) applyBoardAction(confirmGraphSelection(selectedGraphIndex));
@@ -309,7 +355,7 @@ const GamePage: React.FC = () => {
             className="btn secondary"
             disabled={history.length === 0 || isExecuting}
             onClick={() => applyBoardAction(undoCut())}
-            title="Undo (Ctrl+Z)"
+            title="Undo (Ctrl/⌘+Z)"
           >
             Undo
           </button>
@@ -348,7 +394,7 @@ const GamePage: React.FC = () => {
             className="btn secondary"
             disabled={futureHistory.length === 0 || isExecuting}
             onClick={() => applyBoardAction(redoCut())}
-            title="Redo (Ctrl+Y)"
+            title="Redo (Ctrl/⌘+Shift+Z or Ctrl+Y)"
           >
             Redo
           </button>

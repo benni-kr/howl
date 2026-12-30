@@ -1,4 +1,5 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { isGridSide } from "../utils/gridBoundLookup";
 import { buildGridGraph } from "../utils/graphUtils";
 
 export interface Vertex {
@@ -189,6 +190,7 @@ const gameSlice = createSlice({
      */
     initializeGame(state, action: PayloadAction<{ m: number; n: number }>) {
       const { m, n } = action.payload;
+      if (!isGridSide(m) || !isGridSide(n)) return;
       state.activeGraph = buildGridGraph(m, n);
       state.bankedGraphs = [];
       state.recentCutGraphs = [];

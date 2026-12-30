@@ -1,5 +1,6 @@
 import { createSlice, nanoid, type PayloadAction } from "@reduxjs/toolkit";
 import { submitScore, type SubmitResponse } from "../api/api";
+import { isGridSide } from "../utils/gridBoundLookup";
 import { getSession } from "../api/session";
 import { forkGame, initializeGame, selectIsGameWon, type GameState } from "./gameSlice";
 import type { AppDispatch, RootState } from "./store";
@@ -48,8 +49,8 @@ const submissionSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    builder.addCase(initializeGame, (state) => {
-      state.current = null;
+    builder.addCase(initializeGame, (state, { payload: { m, n } }) => {
+      if (isGridSide(m) && isGridSide(n)) state.current = null;
     });
     builder.addCase(forkGame, (state) => {
       state.current = null;
